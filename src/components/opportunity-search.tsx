@@ -15,10 +15,12 @@ import { Icon, type IconName } from "@/components/icon";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/feedback";
 import {
+  EMAIL_SCAN_LIMIT,
   SEARCH_SOURCE_LIMIT,
   WORKPLACE_CITIES,
   parseSearchUrlState,
   serializeSearchState,
+  type EmailScanResponse,
   type Opportunity,
   type OpportunitySearchResponse,
   type SearchFilterCounts,
@@ -238,6 +240,14 @@ export function OpportunitySearch({
   const [filterCounts, setFilterCounts] = useState<SearchFilterCounts | null>(
     null,
   );
+  /** Bounded e-mail scan meta (the "Add to application only" view): how many
+   *  results were checked and the underlying search total — the honest bound
+   *  behind the count. Null outside the e-mail-only view. */
+  const [scanMeta, setScanMeta] = useState<{
+    scanned: number;
+    total: number;
+    exhausted: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Non-blocking source-status notice (degraded window) or retryable
    *  failure context (source_status from a structured 502). */
@@ -366,10 +376,15 @@ export function OpportunitySearch({
     setError(null);
     setSourceStatus(null);
     try {
+      // "Add to application only" is NOT a search filter: the source's
+      // listing carries no e-mail, so the server scans the first result
+      // pages of THIS exact search and returns only the real e-mail offers.
+      const emailScan = next.contact_email === "available";
       const query = new URLSearchParams({
         goal: next.goal,
-        page: String(next.page),
-        pageSize: String(PAGE_SIZE),
+        ...(emailScan
+          ? {}
+          : { page: String(next.page), pageSize: String(PAGE_SIZE) }),
         match: next.match ? "1" : "0",
       });
       if (next.keyword) query.set("q", next.keyword);
@@ -388,15 +403,14 @@ export function OpportunitySearch({
       if (next.employment !== "any") query.set("employment", next.employment);
       if (next.training_type !== "any")
         query.set("training_type", next.training_type);
-      if (next.home_office !== "any")
-        query.set("home_office", next.home_office);
+      if (next.home_office !== "any") query.set("home_office", next.home_office);
       if (next.salary !== "any") query.set("salary", next.salary);
-      if (next.contact_email !== "any")
+      if (!emailScan && next.contact_email !== "any")
         query.set("email", next.contact_email);
       if (next.distance_max !== null)
         query.set("distance_max", String(next.distance_max));
       const response = await fetch(
-        `/api/opportunities/search?${query.toString()}`,
+        `${emailScan ? "/api/opportunities/email-scan" : "/api/opportunities/search"}?${query.toString()}`,
         { signal: controller.signal },
       );
       const data = (await response.json().catch(() => null)) as
@@ -404,6 +418,7 @@ export function OpportunitySearch({
             error?: string;
             source_status?: SourceStatus;
           })
+        | (EmailScanResponse & { error?: string; source_status?: SourceStatus })
         | null;
       if (seq !== searchSeqRef.current) return; // superseded
       if (!response.ok) {
@@ -419,18 +434,44 @@ export function OpportunitySearch({
         throw new Error(data?.error || t("search.error"));
       }
       if (!data) throw new Error(t("search.error"));
-      setResults(data.results);
-      setTotal(data.total);
-      setScanTruncated(data.scan_truncated);
-      setMode(data.mode);
-      setMatchAvailable(data.match_available);
-      setFilterCounts(data.filter_counts ?? null);
+      if (emailScan) {
+        // The scan returns ONLY the real e-mail offers of this search (the
+        // found count IS the headline number) plus the honest bound it was
+        // computed over — no paging: the list is complete for the window.
+        const scan = data as EmailScanResponse & {
+          error?: string;
+          source_status?: SourceStatus;
+        };
+        setResults(scan.results);
+        setTotal(scan.results.length);
+        setScanTruncated(false);
+        setMode("scan");
+        setMatchAvailable(scan.match_available);
+        setFilterCounts(null);
+        setScanMeta({
+          scanned: scan.scanned,
+          total: scan.total,
+          exhausted: scan.exhausted,
+        });
+        return;
+      }
+      const page = data as OpportunitySearchResponse & {
+        error?: string;
+        source_status?: SourceStatus;
+      };
+      setScanMeta(null);
+      setResults(page.results);
+      setTotal(page.total);
+      setScanTruncated(page.scan_truncated);
+      setMode(page.mode);
+      setMatchAvailable(page.match_available);
+      setFilterCounts(page.filter_counts ?? null);
       // Stale-page self-heal: the server may serve a reachable page different
       // from the one requested (out-of-range scan page, or an upstream page
       // beyond the source total). Sync state to the page the rows ACTUALLY
       // belong to — silently, without triggering a new search.
-      if (typeof data.page === "number" && data.page !== next.page) {
-        const synced = { ...next, page: data.page };
+      if (typeof page.page === "number" && page.page !== next.page) {
+        const synced = { ...next, page: page.page };
         stateRef.current = synced;
         setState(synced);
         const syncedQs = serializeSearchState(synced);
@@ -439,7 +480,7 @@ export function OpportunitySearch({
         );
       }
       // Non-blocking notice only when a source actually degraded.
-      const failed = data.sources?.find((s) => s.status !== "ok");
+      const failed = page.sources?.find((s) => s.status !== "ok");
       if (failed) setSourceStatus(failed);
     } catch (searchError) {
       if (controller.signal.aborted || seq !== searchSeqRef.current) return;
@@ -448,6 +489,7 @@ export function OpportunitySearch({
       setScanTruncated(false);
       setSourceStatus(null);
       setFilterCounts(null);
+      setScanMeta(null);
       setError(
         searchError instanceof Error
           ? searchError.message
@@ -554,14 +596,16 @@ export function OpportunitySearch({
       contact_email: "any",
     }));
 
-  // --- "Add to application" view filter -----------------------------------
-  // The source's search listing carries NO contact data — it arrives with the
-  // page's bounded enrichment (enrichContactForPage). The filter therefore
-  // runs over the LOADED page with the exact button condition
-  // (cardHasApplicationEmail): a card is shown iff it carries the
-  // "Add to application" button. It is a view filter (instant, no re-fetch):
-  // every page the user opens is filtered the same way, and the note below
-  // states honestly how many of THIS page's offers carry the button.
+  // --- "Add to application only" (e-mail scan) ----------------------------
+  // The source's search listing carries NO contact data, so this cannot be a
+  // search filter: `emailOnly` makes the data request hit the bounded
+  // e-mail SCAN (see search() → /api/opportunities/email-scan), which walks
+  // the first result pages of THIS exact search and returns only the offers
+  // whose details document a real application e-mail — exactly the offers
+  // that carry the "Add to application" button. The note under the toggle
+  // states the honest bound; `visibleResults` keeps the exact button
+  // condition as a client-side safety net (never render a card without the
+  // button while this view is on).
   const emailOnly = state.contact_email === "available";
   const visibleResults =
     emailOnly && results !== null
@@ -775,18 +819,22 @@ export function OpportunitySearch({
                   : ""}
               </span>
             </button>
-            {emailOnly && results !== null && results.length > 0 && (
+            {/* The count is the REAL number of e-mail offers found in the
+                bounded scan — and the reason it is bounded (e-mails exist
+                only in offer details) is stated, never faked. */}
+            {emailOnly && results !== null && (
               <div className="mt-2 space-y-1 px-1">
                 <p className="text-[11px] leading-4 text-muted">
                   {t("search.applicableOnlyNote", {
                     visible: (visibleResults?.length ?? 0).toLocaleString(locale),
-                    total: results.length.toLocaleString(locale),
+                    scanned: (scanMeta?.scanned ?? EMAIL_SCAN_LIMIT).toLocaleString(locale),
                   })}
                 </p>
-                {/* Why the number is per page and cannot be a global total:
-                    the source documents emails only in offer details. */}
                 <p className="text-[11px] leading-4 text-faint">
-                  {t("search.applicableOnlyWhy")}
+                  {t("search.applicableOnlyWhy", {
+                    scanned: (scanMeta?.scanned ?? EMAIL_SCAN_LIMIT).toLocaleString(locale),
+                    total: (scanMeta?.total ?? 0).toLocaleString(locale),
+                  })}
                 </p>
               </div>
             )}
@@ -1111,6 +1159,21 @@ export function OpportunitySearch({
             </div>
           )}
 
+          {/* E-mail scan in flight: one request walks the first result pages
+              and opens each offer's details — say what is happening instead
+              of a silent ~10 s skeleton. */}
+          {loading && emailOnly && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-xs font-bold text-accent"
+            >
+              <Icon name="mail" size={14} />
+              {t("search.applicableOnlyScanning", {
+                count: EMAIL_SCAN_LIMIT.toLocaleString(locale),
+              })}
+            </div>
+          )}
+
           {/* ------------------------------------ result summary -------- */}
           {results !== null && (
             <div className="space-y-3">
@@ -1300,11 +1363,24 @@ export function OpportunitySearch({
                 ))}
               </div>
             )}
-            {!loading && results !== null && results.length === 0 && (
+            {!loading && results !== null && results.length === 0 && !emailOnly && (
               <EmptyState icon="search" title={t("search.none")} />
             )}
-            {/* The view filter hid every offer on THIS page (the search itself
-                found results) — say so honestly instead of a blank list. */}
+            {/* The e-mail scan found no applicable offer within its bound —
+                say so honestly instead of a blank list or "no results". */}
+            {!loading &&
+              results !== null &&
+              results.length === 0 &&
+              emailOnly && (
+                <EmptyState
+                  icon="mail"
+                  title={t("search.applicableOnlyEmpty", {
+                    scanned: (scanMeta?.scanned ?? EMAIL_SCAN_LIMIT).toLocaleString(locale),
+                  })}
+                />
+              )}
+            {/* Safety net: the scan only returns e-mail offers, but if a card
+                ever lacked one (enrichment failure), it is still hidden. */}
             {!loading &&
               results !== null &&
               results.length > 0 &&
@@ -1312,7 +1388,9 @@ export function OpportunitySearch({
               emailOnly && (
                 <EmptyState
                   icon="mail"
-                  title={t("search.applicableOnlyEmpty")}
+                  title={t("search.applicableOnlyEmpty", {
+                    scanned: (scanMeta?.scanned ?? EMAIL_SCAN_LIMIT).toLocaleString(locale),
+                  })}
                 />
               )}
             {visibleResults?.map((opportunity) => {

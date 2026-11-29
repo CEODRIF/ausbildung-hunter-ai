@@ -12,13 +12,16 @@ import {
   OpportunityNotFoundError,
   OpportunityProviderError,
   fetchOpportunityWindow,
+  hasRealContactEmail,
   resolveOpportunity,
 } from "@/lib/opportunities/providers/arbeitsagentur";
 import { applyMatch } from "@/lib/opportunities/matching";
 import {
+  EMAIL_SCAN_LIMIT,
   OPPORTUNITY_SCHEMA_VERSION,
   opportunitySchema,
   usesScanWindow,
+  type EmailScanResponse,
   type Opportunity,
   type OpportunitySearchParams,
   type OpportunitySearchResponse,
@@ -402,6 +405,76 @@ export async function searchOpportunities(
     filter_counts,
     ...(sources ? { sources } : {}),
   };
+}
+
+/**
+ * Bounded "which offers can I apply to BY E-MAIL" scan.
+ *
+ * The source's search listing carries NO contact data (the e-mail lives on the
+ * details record), so "show me only the e-mail offers" cannot be a search
+ * filter — it is a walk over the first pages of the user's CURRENT search
+ * (same query, filters and sort), collecting the offers whose details document
+ * a real application e-mail: exactly the offers that carry the "Add to
+ * application" button.
+ *
+ * Cost model (deliberate, bounded):
+ * - at most EMAIL_SCAN_MAX_PAGES pages = EMAIL_SCAN_LIMIT offers — beyond
+ *   that the result set is too large for an exhaustive answer, and the UI says
+ *   so honestly instead of faking a global total;
+ * - every page comes from the shared search cache (a repeat scan is a cache
+ *   hit) and every details lookup from the 15-minute details cache, with the
+ *   same bounded concurrency + graceful per-item failure as
+ *   enrichContactForPage;
+ * - a wall-clock deadline returns the honest partial result rather than
+ *   hanging the request.
+ * One user action = one call = one search-quota operation (charged by the
+ * route, released on failure — same rules as a plain search).
+ */
+export const EMAIL_SCAN_PAGE_SIZE = 20;
+export const EMAIL_SCAN_MAX_PAGES = EMAIL_SCAN_LIMIT / EMAIL_SCAN_PAGE_SIZE;
+const EMAIL_SCAN_DEADLINE_MS = 45_000;
+
+export async function scanEmailOffers(
+  params: OpportunitySearchParams,
+  auth: { userId: string } | null,
+): Promise<EmailScanResponse> {
+  const found: Opportunity[] = [];
+  const seen = new Set<string>();
+  let scanned = 0;
+  let total = 0;
+  let exhausted = false;
+  let matchAvailable = false;
+  const deadline = Date.now() + EMAIL_SCAN_DEADLINE_MS;
+  for (let page = 1; page <= EMAIL_SCAN_MAX_PAGES; page++) {
+    // Honest partial result instead of an unbounded request.
+    if (Date.now() >= deadline) break;
+    const res = await searchOpportunities(
+      {
+        ...params,
+        page,
+        pageSize: EMAIL_SCAN_PAGE_SIZE,
+        // The scan itself supplies the e-mail filtering — never a matcher.
+        contact_email: "any",
+      },
+      auth,
+      { enrichContact: true },
+    );
+    total = res.total;
+    scanned += res.results.length;
+    matchAvailable = matchAvailable || res.match_available;
+    for (const item of res.results) {
+      // Dedupe by id: pages must not interleave, but a duplicate must never
+      // reach the user twice (nor inflate the count).
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (hasRealContactEmail(item)) found.push(item);
+    }
+    if (res.results.length < EMAIL_SCAN_PAGE_SIZE || scanned >= total) {
+      exhausted = true;
+      break;
+    }
+  }
+  return { results: found, scanned, total, exhausted, match_available: matchAvailable };
 }
 
 /** In-flight detail promises (per process): concurrent lookups for the same
