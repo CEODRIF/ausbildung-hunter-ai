@@ -336,11 +336,6 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
   // "sent today" headline number, which it still reports truthfully.
   const usageSnapshot = usageSnapshotResult;
 
-  // Recent applications: campaigns (post-migration) or, pre-migration,
-  // the historical draft + campaign/message join.
-  const recentApplications = await loadRecentApplications(admin, userId);
-  const hasApplication = recentApplications.some((item) => item.has_content);
-
   // Saved preview with Phase 7 staleness semantics (never silently current).
   const savedPreview: SavedPreviewItem[] = saved.slice(0, 5).map((row) => {
     const staleness = evaluateSnapshotStaleness(row, {
@@ -362,12 +357,45 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     };
   });
 
-  // Recommendations: existing search + matcher v2, server-side only.
-  const recommendations = await loadRecommendations(
-    candidateProfile,
-    userId,
-    savedKeys,
-  );
+  // Recent applications, recommendations, subscription and AI entitlement are
+  // FOUR INDEPENDENT lookups — run them together: the dashboard's latency is
+  // now the SLOWEST one (recommendations includes a cached search) instead of
+  // their sum. Semantics are unchanged: recommendations never throws (it
+  // degrades to an explicit empty state), the subscription lookup keeps its
+  // own failure containment (null = card omitted — never a guessed billing
+  // state), and a recentApplications failure still fails the page as before.
+  const [recentApplications, recommendations, subscription, aiEntitlement] =
+    await Promise.all([
+      // Campaigns (post-migration) or, pre-migration, the historical draft +
+      // campaign/message join.
+      loadRecentApplications(admin, userId),
+      // Existing search + matcher v2, server-side only.
+      loadRecommendations(candidateProfile, userId, savedKeys),
+      (async () => {
+        try {
+          const sub = await resolveSubscription(userId);
+          return {
+            planLabel: displayPlanLabel(sub),
+            status: sub.status,
+            provider: sub.provider,
+            periodStartMs: sub.periodStartMs,
+            periodEndMs: sub.periodEndMs,
+            lookupFailed: sub.lookupFailed,
+          } as DashboardSubscription;
+        } catch {
+          return null;
+        }
+      })(),
+      // Plan-aware AI limit (billing meter): active plans surface their
+      // ai_requests_per_day value. Display-only and honest — there is NO
+      // permanent Free plan (removed 2026-10-24, PR #72 revision), so a
+      // no-entitlement state or a lookup failure displays 0 (the feature is
+      // denied; checkFeature already resolves both to limit 0). An unmetered
+      // AI plan (limit null — none in the current catalogue) also displays 0.
+      checkFeature(userId, "ai_assistant"),
+    ]);
+  const hasApplication = recentApplications.some((item) => item.has_content);
+  const aiLimit = aiEntitlement.limit ?? 0;
 
   const nextAction = resolveNextAction({
     hasProfile: Boolean(candidateProfile),
@@ -376,34 +404,6 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     hasApplication,
     hasEmailAccount: Boolean(emailAccountResult.data),
   });
-
-  // Display-only subscription summary for the dashboard card.
-  // resolveSubscription never throws; the outer try/catch still covers
-  // admin-client construction. On ANY failure the card is omitted
-  // (subscription = null) — the dashboard never guesses a billing state.
-  let subscription: DashboardSubscription | null = null;
-  try {
-    const sub = await resolveSubscription(userId);
-    subscription = {
-      planLabel: displayPlanLabel(sub),
-      status: sub.status,
-      provider: sub.provider,
-      periodStartMs: sub.periodStartMs,
-      periodEndMs: sub.periodEndMs,
-      lookupFailed: sub.lookupFailed,
-    };
-  } catch {
-    subscription = null;
-  }
-
-  // Plan-aware AI limit (billing meter): active plans surface their
-  // ai_requests_per_day value. Display-only and honest — there is NO
-  // permanent Free plan (removed 2026-10-24, PR #72 revision), so a
-  // no-entitlement state or a lookup failure displays 0 (the feature is
-  // denied; checkFeature already resolves both to limit 0). An unmetered
-  // AI plan (limit null — none in the current catalogue) also displays 0.
-  const aiEntitlement = await checkFeature(userId, "ai_assistant");
-  const aiLimit = aiEntitlement.limit ?? 0;
 
   return {
     profile: profileResult.data,
