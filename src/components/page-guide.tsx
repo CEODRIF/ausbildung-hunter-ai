@@ -91,7 +91,7 @@ export function PageGuide({ page }: { page: GuidePageKey }) {
 
   return (
     <div
-      className="fixed bottom-4 end-4 z-50 w-[min(92vw,22rem)] rounded-2xl border border-line bg-surface p-4 shadow-xl shadow-ink/10"
+      className="fixed inset-x-3 bottom-[calc(6rem_+_env(safe-area-inset-bottom))] z-50 flex max-h-[min(42dvh,19rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-xl shadow-ink/10 sm:inset-x-auto sm:bottom-4 sm:end-4 sm:max-h-[min(70vh,32rem)] sm:w-[min(92vw,22rem)] sm:p-4"
       role="dialog"
       aria-label={content.heading}
     >
@@ -108,23 +108,23 @@ export function PageGuide({ page }: { page: GuidePageKey }) {
       </div>
 
       {/* Keyed by step index: the fade-up animation re-triggers per paragraph. */}
-      <div key={step} className="anim-fade-up mt-2">
+      <div key={step} className="anim-fade-up mt-2 min-h-0 overflow-y-auto overscroll-contain">
         <h3 className="text-sm font-bold text-ink">{current.title}</h3>
         <p className="mt-1 text-sm leading-6 text-muted">{current.body}</p>
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
+      <div className="mt-3 flex shrink-0 items-center gap-2 sm:mt-4">
         <button
           type="button"
           onClick={handleGotIt}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-accent-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-h-10 flex-1 rounded-lg bg-accent px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:flex-none sm:px-4 sm:text-sm"
         >
           {t("account.pageGuideGotIt")}
         </button>
         <button
           type="button"
           onClick={handleDontShowAgain}
-          className="rounded-lg border border-line px-3 py-2 text-sm font-semibold text-muted transition-colors hover:bg-ink/5 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-line"
+          className="min-h-10 flex-1 rounded-lg border border-line px-2 py-2 text-[11px] font-semibold leading-tight text-muted transition-colors hover:bg-ink/5 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-line sm:flex-none sm:px-3 sm:text-sm"
         >
           {t("account.pageGuideDontShowAgain")}
         </button>
@@ -132,7 +132,7 @@ export function PageGuide({ page }: { page: GuidePageKey }) {
 
       {/* Progress dots (visual only, not buttons — the spec allows exactly
           two buttons per paragraph). */}
-      <div className="mt-3 flex items-center gap-1.5">
+      <div className="mt-2 flex shrink-0 items-center gap-1.5 sm:mt-3">
         {content.steps.map((_, index) => (
           <span
             key={index}

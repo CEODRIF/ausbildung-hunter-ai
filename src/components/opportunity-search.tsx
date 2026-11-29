@@ -216,7 +216,7 @@ function ViewDetailsButton({
       onClick={() => onOpen(opportunityId, href)}
       onPointerEnter={() => onHoverPrefetch(opportunityId, href)}
       onFocus={() => onHoverPrefetch(opportunityId, href)}
-      className={`inline-flex min-h-9 items-center rounded-full border px-4 py-2 text-xs font-bold transition-colors disabled:cursor-wait disabled:opacity-60 ${
+      className={`inline-flex min-h-10 w-full items-center justify-center rounded-xl border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-wait disabled:opacity-60 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-4 sm:text-xs ${
         opening
           ? "border-accent bg-accent-soft text-accent"
           : "border-accent/45 text-accent hover:border-accent hover:bg-accent-soft"
@@ -731,7 +731,7 @@ export function OpportunitySearch({
             </Link>
           </div>
 
-          <h1 className="display-title mt-6 text-3xl text-white sm:text-4xl">
+          <h1 className="display-title mt-4 text-2xl text-white sm:mt-6 sm:text-4xl">
             {t("opp.hero.title")}
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">
@@ -792,7 +792,7 @@ export function OpportunitySearch({
         </div>
       </form>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start lg:gap-6">
         {/* Mobile filter toggle — one wide pill, like the reference. */}
         <div className="lg:hidden">
           <button
@@ -1374,7 +1374,7 @@ export function OpportunitySearch({
 
           {/* Results */}
           <div
-            className={`mt-4 space-y-4 transition-opacity ${
+            className={`mt-4 min-w-0 space-y-4 transition-opacity ${
               loading && results !== null && results.length > 0
                 ? "pointer-events-none opacity-50"
                 : ""
@@ -1453,7 +1453,7 @@ export function OpportunitySearch({
               <article
                 key={opportunity.id}
                 data-opportunity-id={opportunity.id}
-                className={`group relative rounded-3xl border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5 ${
+                 className={`group relative min-w-0 w-full rounded-3xl border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5 ${
                   returnHighlightId === opportunity.id
                     ? "border-accent ring-2 ring-accent/40"
                     : "border-line"
@@ -1542,8 +1542,8 @@ export function OpportunitySearch({
                       )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-3">
-                    <div className="min-w-0">
+                  <div className="mt-4 flex flex-col items-stretch gap-3 border-t border-line pt-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="min-w-0 sm:flex-1">
                       <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
                         <Pin size={13} strokeWidth={2} aria-hidden="true" className="shrink-0 text-faint" />
                         <span className="truncate">
@@ -1556,7 +1556,7 @@ export function OpportunitySearch({
                       {meta && <p className="mt-1 truncate text-[11px] text-faint">{meta}</p>}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center">
                       {/* "Add to application center" — ONLY on offers the
                           source documents an application e-mail for (the
                           server re-checks on every add; the e-mail gate is
@@ -1568,7 +1568,7 @@ export function OpportunitySearch({
                           // stays on the search — no automatic navigation).
                           <Link
                             href="/auto-bewerb"
-                            className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent-soft px-3 py-2 text-xs font-bold text-accent transition-colors hover:bg-accent/20"
+                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-2 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
                           >
                             <Icon name="check" size={12} />
                             {t("search.addedToCenter")}
@@ -1579,7 +1579,7 @@ export function OpportunitySearch({
                             disabled={addingId !== null}
                             aria-busy={addingId === opportunity.id}
                             onClick={() => void addToCenter(opportunity.id)}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
+                             className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-2 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
                           >
                             <Icon name="send" size={12} />
                             {addingId === opportunity.id
@@ -1591,7 +1591,7 @@ export function OpportunitySearch({
                         href={opportunity.application_url ?? opportunity.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
                       >
                         {t("search.apply")}
                         <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />

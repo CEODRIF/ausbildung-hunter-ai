@@ -138,6 +138,19 @@ describe("PageGuide — content contract", () => {
     }
   });
 
+  it("mobile guide stays above the fixed bottom navigation with visible actions", () => {
+    const component = readFileSync("src/components/page-guide.tsx", "utf8");
+    expect(component).toContain("bottom-[calc(6rem_+_env(safe-area-inset-bottom))]");
+    expect(component).toContain("max-h-[min(42dvh,19rem)]");
+    expect(component).toContain("overflow-hidden");
+    expect(component).toContain("min-h-0 overflow-y-auto overscroll-contain");
+    expect(component).toContain("shrink-0 items-center gap-2");
+    expect(component).toContain("min-h-10 flex-1");
+    // Desktop keeps the original corner position and card width.
+    expect(component).toContain("sm:bottom-4 sm:end-4");
+    expect(component).toContain("sm:w-[min(92vw,22rem)]");
+  });
+
   it("every user-facing page is wired to <PageGuide> with a known key", () => {
     const wired: Array<[string, string]> = [
       ["src/app/dashboard/page.tsx", "dashboard"],
