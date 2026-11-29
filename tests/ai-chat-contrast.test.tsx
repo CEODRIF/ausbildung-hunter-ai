@@ -304,11 +304,13 @@ describe("AIChat rendered markup (light + dark class pairs)", () => {
     expect(html).not.toContain("bg-accent/55"); // no 55%-only dots in light
   });
 
-  it("brand mark chip carries the theme-aware ring (visible in light)", () => {
-    expect(html).toContain("ring-line-strong dark:ring-black/5");
-    expect(html).toContain("/branding/logo-emblem.jpg");
-    expect(html).toContain("Ausbildungs");
-    expect(html).toContain("Weg");
+  it("brand mark uses the theme-specific transparent artwork without a chip", () => {
+    expect(html).toContain("/branding/logo-light-emblem.png");
+    expect(html).toContain("/branding/logo-dark-emblem.png");
+    expect(html).toContain("/branding/logo-light-wordmark.png");
+    expect(html).toContain("/branding/logo-dark-wordmark.png");
+    expect(html).not.toContain("ring-line-strong dark:ring-black/5");
+    expect(html).toContain("AusbildungsWeg");
   });
 
   it("disabled send button stays distinguishable in light (border) while dark is unchanged", () => {
