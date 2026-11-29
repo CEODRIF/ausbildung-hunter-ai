@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { OpportunitySearch } from "@/components/opportunity-search";
+import { PageGuide } from "@/components/page-guide";
 import { sanitizeSearchUrlState } from "@/lib/opportunities/types";
 import { getServerT } from "@/lib/i18n/server";
 import { checkFeature } from "@/lib/billing/entitlement-service";
@@ -69,6 +70,7 @@ export default async function OpportunitiesPage({
           />
         </div>
       </div>
+      <PageGuide page="opportunities" />
     </div>
   );
 }

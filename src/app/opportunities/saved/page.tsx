@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PageGuide } from "@/components/page-guide";
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { MATCHER_VERSION } from "@/lib/opportunities/matching";
@@ -56,6 +57,7 @@ export default async function SavedOpportunitiesPage() {
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-5xl">
+        <PageGuide page="saved" />
         <div className="mt-2 space-y-3">
           {saved.length ? (
             saved.map((item: SavedOpportunityRow) => (

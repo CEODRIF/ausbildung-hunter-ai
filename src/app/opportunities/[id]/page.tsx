@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CopyEmailButton } from "@/components/copy-email";
+import { PageGuide } from "@/components/page-guide";
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import {
@@ -168,6 +169,7 @@ export default async function OpportunityDetailsPage({
         <Link href={backHref} className="text-sm font-semibold text-accent">
           ← {t("account.backToOpportunities")}
         </Link>
+        <PageGuide page="opportunityDetails" />
         <article className="mt-8 rounded-2xl border border-line bg-surface p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-bold uppercase text-accent">

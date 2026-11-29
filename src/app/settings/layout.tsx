@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { PageGuide } from "@/components/page-guide";
 import { TrialExpiredNotice } from "@/components/plan-state-notice";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { getPlanGate } from "@/lib/billing/plan-gate";
@@ -22,6 +23,7 @@ export default async function SettingsLayout({
       topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}
     >
       {children}
+      <PageGuide page="settings" />
     </AppShell>
   );
 }

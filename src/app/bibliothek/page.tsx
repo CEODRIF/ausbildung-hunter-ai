@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
 import { LibraryBookGrid, type LibraryBookData } from "@/components/library-book-grid";
 import { LibrarySearchForm } from "@/components/library-search-form";
+import { PageGuide } from "@/components/page-guide";
 
 
 /**
@@ -98,6 +99,7 @@ export default async function BibliothekPage({
 
   return (
     <LibraryShell t={t}>
+      <PageGuide page="bibliothek" />
       {/* Search + category filter: a CLIENT form that performs a soft
           App-Router navigation (no full page reload). The URL still carries
           q/cat/page, so results stay deep-linkable and back/forward works;
