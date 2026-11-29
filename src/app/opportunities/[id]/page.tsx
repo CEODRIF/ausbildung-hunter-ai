@@ -67,7 +67,14 @@ export default async function OpportunityDetailsPage({
   const backQuery = sanitizeSearchUrlState(
     typeof rawFrom === "string" ? decodeURIComponent(rawFrom) : "",
   );
-  const backHref = backQuery ? `/opportunities?${backQuery}` : "/opportunities";
+  // `return_to` carries THIS offer's key back to the search page: the list
+  // restores the exact page/filters from `from` and then scrolls the card the
+  // reader was just reading into view — "back" means back to THEIR PLACE, not
+  // to the top of the list. The id comes from the route params (server-side,
+  // authoritative) — never from the query string.
+  const backHref = backQuery
+    ? `/opportunities?${backQuery}&return_to=${encodeURIComponent(id)}`
+    : `/opportunities?return_to=${encodeURIComponent(id)}`;
   const [t, lang] = await Promise.all([getServerT(), getRequestLang()]);
   const locale = localeForLang(lang);
   // Parallel server-side fetch: details (details-cache → BA), the user's

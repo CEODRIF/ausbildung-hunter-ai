@@ -61,6 +61,14 @@ interface OpportunitySearchProps {
    * at all.
    */
   searchEntitlement?: FeatureEntitlement | null;
+  /**
+   * "Back to jobs" hand-off: the offer the reader was just reading on the
+   * details page. When the restored page's results arrive, its card is
+   * scrolled into view (and briefly highlighted) — back means back to THEIR
+   * PLACE, not to the top of the list. A missing offer degrades silently to
+   * the plain restored page.
+   */
+  returnToId?: string | null;
 }
 
 const PAGE_SIZE = 20;
@@ -213,6 +221,7 @@ export function OpportunitySearch({
   defaultGoal,
   initialUrlState,
   searchEntitlement,
+  returnToId,
 }: OpportunitySearchProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -306,6 +315,35 @@ export function OpportunitySearch({
   useEffect(() => {
     prefetchedRef.current = new Set();
   }, [results]);
+  // "Back to jobs" restores the reader's PLACE, not just their query: once
+  // the restored page's cards render, scroll the offer they were reading into
+  // view and mark it briefly. One-shot per mount — a later search (new
+  // results) never re-scrolls; an offer that is not on this page degrades
+  // silently to the plain restored page.
+  const [returnHighlightId, setReturnHighlightId] = useState<string | null>(
+    null,
+  );
+  const returnRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!returnToId || returnRestoredRef.current || results === null) return;
+    returnRestoredRef.current = true;
+    // The cards commit in the same render as `results`; scroll on the next
+    // frame so layout has settled.
+    const frame = requestAnimationFrame(() => {
+      const el = document.querySelector(
+        `[data-opportunity-id="${CSS.escape(returnToId)}"]`,
+      );
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      setReturnHighlightId(returnToId);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [results, returnToId]);
+  useEffect(() => {
+    if (!returnHighlightId) return;
+    const timer = setTimeout(() => setReturnHighlightId(null), 2400);
+    return () => clearTimeout(timer);
+  }, [returnHighlightId]);
   // Release the opening guard once the route actually changed (deferred —
   // covers an aborted transition where this list stays mounted).
   useEffect(() => {
@@ -1218,10 +1256,15 @@ export function OpportunitySearch({
                 .join(" · ");
 
               return (
-                <article
-                  key={opportunity.id}
-                  className="group relative rounded-3xl border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5"
-                >
+              <article
+                key={opportunity.id}
+                data-opportunity-id={opportunity.id}
+                className={`group relative rounded-3xl border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5 ${
+                  returnHighlightId === opportunity.id
+                    ? "border-accent ring-2 ring-accent/40"
+                    : "border-line"
+                }`}
+              >
                   {/* Bookmark floats in the corner so the company row and the
                       German job title get the full card width. */}
                   <div className="absolute end-3 top-3 z-10">
