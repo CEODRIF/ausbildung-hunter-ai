@@ -23,9 +23,13 @@
  *   - rendering pauses when the tab is hidden or the hero is off-screen,
  *   - prefers-reduced-motion: one static frame, no flight loop, no blinking
  *     strobes, theme changes apply near-instantly,
+ *   - manual play/pause (header button, src/lib/motion-preference.ts): the
+ *     loop stops on the current frame — the aircraft freezes in the sky and
+ *     the CSS star twinkle pauses via the `hero-motion-paused` wrapper class,
  *   - no WebGL: the CSS sky stays visible — never a blank hero.
  */
 import { useEffect, useRef, useState } from "react";
+import { isMotionPaused, subscribeMotionPreference } from "@/lib/motion-preference";
 import { HeroFallbackSky } from "./sky";
 
 const MODEL_URL = "/models/airliner.glb";
@@ -63,7 +67,9 @@ export function HeroFlight() {
     let onScroll: (() => void) | null = null;
     let onVisibility: (() => void) | null = null;
     let onContextLost: ((e: Event) => void) | null = null;
+    let unsubscribeMotion: (() => void) | null = null;
     let parallaxOn = false;
+    let motionPaused = false;
 
     (async () => {
       try {
@@ -195,8 +201,9 @@ export function HeroFlight() {
           if (target === tweenTo) return;
           tweenFrom = dayNight;
           tweenTo = target;
-          if (reduced) {
-            // No tween machinery: jump and render one frame.
+          if (reduced || motionPaused) {
+            // No tween machinery (reduced motion, or the manual pause froze
+            // the loop): jump and render one frame so the theme still applies.
             dayNight = target;
             renderFrame(0);
           } else {
@@ -217,7 +224,7 @@ export function HeroFlight() {
           }
         };
         const start = () => {
-          if (raf || reduced) return;
+          if (raf || reduced || motionPaused) return;
           last = 0;
           raf = requestAnimationFrame(loop);
         };
@@ -267,6 +274,19 @@ export function HeroFlight() {
         };
         canvas.addEventListener("webglcontextlost", onContextLost);
 
+        /* -- manual play/pause (header button) --------------------------------- */
+        unsubscribeMotion = subscribeMotionPreference((next) => {
+          if (next === motionPaused) return;
+          motionPaused = next;
+          // Also freezes the CSS star twinkle / fallback-sky animations that
+          // live in this wrapper (see .hero-motion-paused in globals.css).
+          wrap.classList.toggle("hero-motion-paused", next);
+          if (next) stop(); // the last rendered frame stays on screen
+          else if (inView && !document.hidden) start();
+        });
+        motionPaused = isMotionPaused();
+        wrap.classList.toggle("hero-motion-paused", motionPaused);
+
         /* -- first frame ------------------------------------------------------ */
         aircraft.setAnimated(!reduced);
         env.apply(dayNight);
@@ -295,6 +315,7 @@ export function HeroFlight() {
       viewObserver?.disconnect();
       if (onVisibility) document.removeEventListener("visibilitychange", onVisibility);
       if (onContextLost) canvas.removeEventListener("webglcontextlost", onContextLost);
+      if (unsubscribeMotion) unsubscribeMotion();
       if (parallaxOn) {
         if (onPointerMove) window.removeEventListener("pointermove", onPointerMove);
         if (onScroll) window.removeEventListener("scroll", onScroll);

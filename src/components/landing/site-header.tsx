@@ -8,19 +8,32 @@
  * same pattern the reference uses). No scroll listener, no layout shift: the
  * pill is part of the normal flow.
  *
+ * Two quick actions sit next to the theme switcher (sm+) and in the mobile
+ * panel: an auth-aware dashboard entry (a logged-in visitor lands directly on
+ * /dashboard without signing in again; an anonymous visitor is taken to
+ * /register) and a play/pause toggle for the hero background animation
+ * (persisted — see src/lib/motion-preference.ts), so older machines can fly
+ * with the scene frozen.
+ *
  * Responsive contract:
  *   < sm  brand + menu only — everything else lives in the panel, which keeps
  *         the 320 px bar uncluttered and every touch target at least 40 px
- *   sm+   + language selector and the primary CTA
+ *   sm+   + language selector, the two quick actions and the primary CTA
  *   lg+   + inline section navigation and the log-in link
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { LayoutDashboard, Menu, Pause, Play, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { useI18n } from "@/lib/i18n";
+import { createClient } from "@/lib/supabase/client";
+import {
+  isMotionPaused,
+  setMotionPaused,
+  subscribeMotionPreference,
+} from "@/lib/motion-preference";
 
 const LINKS = [
   { href: "#how", key: "v2.nav.how" },
@@ -33,6 +46,33 @@ const LINKS = [
 export function SiteHeader() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  // Auth-aware dashboard entry: resolved client-side from the persisted
+  // Supabase session — no extra request, and false on the server so the
+  // first paint never flashes the wrong target.
+  const [authed, setAuthed] = useState(false);
+  // Manual play/pause for the hero background animation (persisted).
+  const [motionOff, setMotionOff] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getSession().then(({ data }) => {
+      setAuthed(Boolean(data.session?.user));
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthed(Boolean(session?.user));
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    // Intentional post-hydration restore of the persisted preference.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMotionOff(isMotionPaused());
+    return subscribeMotionPreference((paused) => setMotionOff(paused));
+  }, []);
+
+  const toggleMotion = () => setMotionPaused(!motionOff);
+  const dashboardHref = authed ? "/dashboard" : "/register";
 
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
@@ -54,6 +94,24 @@ export function SiteHeader() {
           <span className="hidden md:flex">
             <ThemeSwitcher />
           </span>
+          <Link
+            href={dashboardHref}
+            aria-label={t("v2.nav.dashboard")}
+            title={t("v2.nav.dashboard")}
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-line-strong text-muted transition-colors hover:bg-surface-2 hover:text-ink sm:flex"
+          >
+            <LayoutDashboard size={18} strokeWidth={2} />
+          </Link>
+          <button
+            type="button"
+            onClick={toggleMotion}
+            aria-label={motionOff ? t("v2.nav.motionPlay") : t("v2.nav.motionPause")}
+            aria-pressed={motionOff}
+            title={motionOff ? t("v2.nav.motionPlay") : t("v2.nav.motionPause")}
+            className="hidden h-9 w-9 items-center justify-center rounded-xl border border-line-strong text-muted transition-colors hover:bg-surface-2 hover:text-ink sm:flex"
+          >
+            {motionOff ? <Play size={18} strokeWidth={2} /> : <Pause size={18} strokeWidth={2} />}
+          </button>
           <Link
             href="/login"
             className="hidden rounded-full px-3 py-2 text-sm font-semibold text-ink-soft transition-colors hover:text-accent lg:block"
@@ -103,6 +161,26 @@ export function SiteHeader() {
               <LanguageSwitcher />
               <ThemeSwitcher />
             </div>
+            <Link
+              href={dashboardHref}
+              onClick={() => setOpen(false)}
+              className="rounded-2xl px-4 py-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-surface-2"
+            >
+              {t("v2.nav.dashboard")}
+            </Link>
+            <button
+              type="button"
+              onClick={toggleMotion}
+              aria-pressed={motionOff}
+              className="flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-surface-2"
+            >
+              <span>{motionOff ? t("v2.nav.motionPlay") : t("v2.nav.motionPause")}</span>
+              {motionOff ? (
+                <Play size={18} strokeWidth={2} />
+              ) : (
+                <Pause size={18} strokeWidth={2} />
+              )}
+            </button>
             <Link
               href="/login"
               onClick={() => setOpen(false)}
