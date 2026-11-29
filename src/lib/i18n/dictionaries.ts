@@ -1076,6 +1076,8 @@ const de = {
     emailAvailable: "Nur mit E-Mail",
     applicableOnly: "Nur mit E-Mail-Bewerbung",
     applicableOnlyNote: "{visible} von {total} Angeboten auf dieser Seite",
+    applicableOnlyWhy:
+      "E-Mail-Adressen dokumentiert die Quelle nur in den Details jedes einzelnen Angebots — eine Gesamtzahl über alle Suchergebnisse gibt es daher nicht. Der Filter wirkt auf jede geladene Seite.",
     applicableOnlyEmpty: "Keine Angebote mit E-Mail-Bewerbung auf dieser Seite",
     ph: {
       keyword: "Stichwort (z. B. Mechatronik, Marketing)",
@@ -4033,6 +4035,8 @@ const en: Dict = {
     emailAvailable: "Email available only",
     applicableOnly: "Email applications only",
     applicableOnlyNote: "{visible} of {total} offers on this page",
+    applicableOnlyWhy:
+      "The source documents email addresses only in each individual offer's details — an overall total across all search results therefore does not exist. The filter applies to every loaded page.",
     applicableOnlyEmpty: "No email-application offers on this page",
     ph: {
       keyword: "Keyword (e.g. mechatronics, marketing)",
@@ -6976,6 +6980,8 @@ const fr: Dict = {
     emailAvailable: "Avec e-mail uniquement",
     applicableOnly: "Candidatures par e-mail uniquement",
     applicableOnlyNote: "{visible} sur {total} offres de cette page",
+    applicableOnlyWhy:
+      "La source ne documente les adresses e-mail que dans les détails de chaque offre — un total général sur tous les résultats n'existe donc pas. Le filtre s'applique à chaque page chargée.",
     applicableOnlyEmpty: "Aucune offre de candidature par e-mail sur cette page",
     ph: {
       keyword: "Mot-clé (ex. mécanique, marketing)",
@@ -9909,6 +9915,8 @@ const ar: Dict = {
     emailAvailable: "الذي يتوفر بريد له فقط",
     applicableOnly: "إضافة إلى التقديم فقط",
     applicableOnlyNote: "{visible} من {total} عرضًا في هذه الصفحة",
+    applicableOnlyWhy:
+      "المصدر يوثّق البريد الإلكتروني في تفاصيل كل عرض على حدة — لذا لا يوجد إجمالي كلي لكل نتائج البحث. الفلتر يعمل على كل صفحة محمّلة.",
     applicableOnlyEmpty: "لا توجد عروض فيها زر إضافة إلى التقديم في هذه الصفحة",
     ph: {
       keyword: "كلمة مفتاحية (مثال: ميكاترونيكس، تسويق)",

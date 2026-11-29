@@ -776,12 +776,19 @@ export function OpportunitySearch({
               </span>
             </button>
             {emailOnly && results !== null && results.length > 0 && (
-              <p className="mt-2 px-1 text-[11px] leading-4 text-muted">
-                {t("search.applicableOnlyNote", {
-                  visible: (visibleResults?.length ?? 0).toLocaleString(locale),
-                  total: results.length.toLocaleString(locale),
-                })}
-              </p>
+              <div className="mt-2 space-y-1 px-1">
+                <p className="text-[11px] leading-4 text-muted">
+                  {t("search.applicableOnlyNote", {
+                    visible: (visibleResults?.length ?? 0).toLocaleString(locale),
+                    total: results.length.toLocaleString(locale),
+                  })}
+                </p>
+                {/* Why the number is per page and cannot be a global total:
+                    the source documents emails only in offer details. */}
+                <p className="text-[11px] leading-4 text-faint">
+                  {t("search.applicableOnlyWhy")}
+                </p>
+              </div>
             )}
           </div>
           <div className="flex items-center justify-between border-b border-line px-5 py-4">

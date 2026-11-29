@@ -163,8 +163,12 @@ describe("the Add-to-application view filter (above the filter panel)", () => {
     await waitFor(() => {
       expect(cardIds(container)).toEqual(["arbeitsagentur:K2"]);
     });
-    // The honest note: how many offers of THIS page carry the button.
+    // The honest note: how many offers of THIS page carry the button — and
+    // the reason a global total cannot exist (emails live in offer details).
     expect(container.textContent).toContain("1 von 3 Angeboten");
+    expect(container.textContent).toContain(
+      "nur in den Details jedes einzelnen Angebots",
+    );
   });
 
   it("the toggle is a VIEW filter — switching back shows every card again", async () => {
