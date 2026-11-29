@@ -41,6 +41,9 @@ const de = {
       login: "Anmelden",
       register: "Kostenlos starten",
       menu: "Menü",
+      dashboard: "Dashboard",
+      motionPause: "Hintergrund-Animation pausieren",
+      motionPlay: "Hintergrund-Animation starten",
     },
     hero: {
       badge: "Täglich aktualisierte Ausbildungsplätze",
@@ -3019,6 +3022,9 @@ const en: Dict = {
       login: "Log in",
       register: "Start free",
       menu: "Menu",
+      dashboard: "Dashboard",
+      motionPause: "Pause background animation",
+      motionPlay: "Play background animation",
     },
     hero: {
       badge: "Training places updated every day",
@@ -5929,6 +5935,9 @@ const fr: Dict = {
       login: "Se connecter",
       register: "Commencer gratuitement",
       menu: "Menu",
+      dashboard: "Tableau de bord",
+      motionPause: "Mettre l'animation d'arrière-plan en pause",
+      motionPlay: "Relancer l'animation d'arrière-plan",
     },
     hero: {
       badge: "Des places de formation mises à jour chaque jour",
@@ -8859,6 +8868,9 @@ const ar: Dict = {
       login: "تسجيل الدخول",
       register: "ابدأ مجانًا",
       menu: "القائمة",
+      dashboard: "لوحة التحكم",
+      motionPause: "إيقاف حركة الخلفية",
+      motionPlay: "تشغيل حركة الخلفية",
     },
     hero: {
       badge: "أماكن تدريب تُحدَّث كل يوم",

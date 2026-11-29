@@ -375,6 +375,15 @@ textarea:focus-visible,
   opacity: 1;
 }
 
+/* Manual play/pause (header button): freezes every CSS animation inside the
+ * hero wrapper — the star twinkle and fallback-sky drift. The WebGL flight
+ * loop is stopped in JS (hero-flight.tsx), which keeps the last frame on
+ * screen, so the aircraft simply hangs motionless in the sky. */
+.hero-motion-paused,
+.hero-motion-paused * {
+  animation-play-state: paused !important;
+}
+
 /* CSS fallback sky — a themed gradient standing in for the 3D dome. */
 .hero-fallback-sky {
   position: absolute;
