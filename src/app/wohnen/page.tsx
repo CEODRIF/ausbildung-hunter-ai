@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getServerT } from "@/lib/i18n/server";
 import { Icon, type IconName } from "@/components/icon";
+import { PageGuide } from "@/components/page-guide";
 
 /**
  * Section landing page ("Ratgeber & Rechner") — replaces the former housing
@@ -14,6 +15,7 @@ export default async function RatgeberLandingPage() {
   ];
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-10">
+      <PageGuide page="wohnen" />
       <p className="text-sm leading-relaxed text-muted">{t("guides.land.intro")}</p>
 
       <div className="mt-6 grid grid-cols-1 gap-5">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AutoBewerbClient } from "@/components/auto-bewerb/auto-bewerb-client";
+import { PageGuide } from "@/components/page-guide";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { getAutoBewerbWorkspace } from "@/lib/auto-bewerb/engine";
 import type { AutoBewerbWorkspace } from "@/lib/auto-bewerb/schema";
@@ -32,5 +33,10 @@ export default async function AutoBewerbPage() {
   if (!user) redirect("/login");
 
   const initial: AutoBewerbWorkspace = await getAutoBewerbWorkspace(user.id);
-  return <AutoBewerbClient initial={initial} />;
+  return (
+    <>
+      <AutoBewerbClient initial={initial} />
+      <PageGuide page="autoBewerb" />
+    </>
+  );
 }

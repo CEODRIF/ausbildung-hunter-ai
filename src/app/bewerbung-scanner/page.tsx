@@ -1,5 +1,6 @@
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { BewerbungScannerUpload } from "@/components/bewerbung-scanner-upload";
+import { PageGuide } from "@/components/page-guide";
 import {
   checkFeature,
   effectiveUploadLimitMbForUser,
@@ -17,10 +18,13 @@ export default async function BewerbungScannerPage() {
   // audit): this surface previously showed no quota state at all.
   const scannerEntitlement = await checkFeature(user.id, "scanner");
   return (
-    <BewerbungScannerUpload
-      profile={profile}
-      fileLimitMb={fileLimitMb}
-      scannerEntitlement={scannerEntitlement}
-    />
+    <>
+      <BewerbungScannerUpload
+        profile={profile}
+        fileLimitMb={fileLimitMb}
+        scannerEntitlement={scannerEntitlement}
+      />
+      <PageGuide page="scanner" />
+    </>
   );
 }

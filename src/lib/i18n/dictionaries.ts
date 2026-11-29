@@ -1307,6 +1307,10 @@ const de = {
     viewDetails: "Details ansehen",
     openSource: "Quelle öffnen",
     backToOpportunities: "Zurück zu den Stellen",
+    // Per-page walkthrough guide (paragraph stepper).
+    pageGuideGotIt: "Verstanden",
+    pageGuideDontShowAgain: "Nicht wieder anzeigen",
+    pageGuideStep: "Schritt {current} von {total}",
     unavailableTitle: "Stelle nicht verfügbar",
     homeOfficePossible: "Homeoffice möglich",
     kmFromSearch: "{km} km von Ihrer Suche entfernt",
@@ -4270,6 +4274,10 @@ const en: Dict = {
     viewDetails: "View details",
     openSource: "Open source",
     backToOpportunities: "Back to opportunities",
+    // Per-page walkthrough guide (paragraph stepper).
+    pageGuideGotIt: "Got it",
+    pageGuideDontShowAgain: "Don't show again",
+    pageGuideStep: "Step {current} of {total}",
     unavailableTitle: "Opportunity unavailable",
     homeOfficePossible: "Home office possible",
     kmFromSearch: "{km} km from your search",
@@ -7223,6 +7231,10 @@ const fr: Dict = {
     viewDetails: "Voir le détail",
     openSource: "Ouvrir la source",
     backToOpportunities: "Retour aux offres",
+    // Per-page walkthrough guide (paragraph stepper).
+    pageGuideGotIt: "Compris",
+    pageGuideDontShowAgain: "Ne plus afficher",
+    pageGuideStep: "Étape {current} sur {total}",
     unavailableTitle: "Offre indisponible",
     homeOfficePossible: "Télétravail possible",
     kmFromSearch: "{km} km de votre recherche",
@@ -10149,6 +10161,10 @@ const ar: Dict = {
     viewDetails: "عرض التفاصيل",
     openSource: "فتح المصدر",
     backToOpportunities: "العودة إلى الوظائف",
+    // Per-page walkthrough guide (paragraph stepper).
+    pageGuideGotIt: "فهمت",
+    pageGuideDontShowAgain: "عدم الإظهار مرة أخرى",
+    pageGuideStep: "فقرة {current} من {total}",
     unavailableTitle: "الوظيفة غير متاحة",
     homeOfficePossible: "عمل عن بُعد ممكن",
     kmFromSearch: "على بُعد {km} كم من بحثك",

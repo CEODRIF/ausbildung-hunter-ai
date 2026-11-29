@@ -4,6 +4,7 @@ import {
   listConversations,
 } from "@/lib/ai-service";
 import { AIChat } from "@/components/ai-chat";
+import { PageGuide } from "@/components/page-guide";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import {
   checkFeature,
@@ -38,12 +39,15 @@ export default async function AIPage({
     user ? checkFeature(user.id, "ai_assistant") : Promise.resolve(null),
   ]);
   return (
-    <AIChat
-      conversations={conversations}
-      selectedConversation={data.conversation}
-      initialMessages={data.messages}
-      fileLimitMb={fileLimitMb}
-      aiEntitlement={aiEntitlement}
-    />
+    <>
+      <AIChat
+        conversations={conversations}
+        selectedConversation={data.conversation}
+        initialMessages={data.messages}
+        fileLimitMb={fileLimitMb}
+        aiEntitlement={aiEntitlement}
+      />
+      <PageGuide page="ai" />
+    </>
   );
 }
