@@ -356,4 +356,19 @@ describe("Opportunity search client invariants", () => {
     expect(body).toContain("stateRef.current = synced");
     expect(body).toContain("router.replace(");
   });
+
+  it("job cards and their actions fit narrow phones without horizontal overflow", () => {
+    expect(source).toContain("grid w-full min-w-0 grid-cols-[minmax(0,1fr)]");
+    expect(source).toContain("relative min-w-0 w-full rounded-3xl");
+    expect(source).toContain(
+      "flex flex-col items-stretch gap-3 border-t border-line pt-3 sm:flex-row",
+    );
+    expect(source).toContain(
+      "grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto",
+    );
+    // Each action fills its phone grid cell, then returns to compact desktop
+    // pill sizing from the small-screen breakpoint.
+    expect(source).toContain("col-span-2 inline-flex min-h-10 w-full");
+    expect(source).toContain("sm:w-auto sm:rounded-full");
+  });
 });
