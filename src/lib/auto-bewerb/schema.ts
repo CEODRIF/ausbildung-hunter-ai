@@ -662,3 +662,48 @@ export function normalizeCompanyKey(name: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/**
+ * Fields the opportunity bridge fills from DOCUMENTED source data (the
+ * official offer record). When the auto-analysis completes for such a company,
+ * these source values WIN over the model's extraction: a verified application
+ * email (the EMAIL-ONLY gate) must never be replaced by a model guess, and the
+ * model only CONTRIBUTES what the source does not document (address, soft
+ * skills, ambiguity flags, …).
+ */
+const SOURCE_TRUTH_FIELDS = [
+  "jobTitle",
+  "occupation",
+  "company",
+  "location",
+  "startDate",
+  "applicationDeadline",
+  "requiredQualifications",
+  "preferredQualifications",
+  "technicalSkills",
+  "softSkills",
+  "languageRequirements",
+  "educationRequirement",
+  "responsibilities",
+  "requestedDocuments",
+  "contactPerson",
+  "applicationEmail",
+  "applicationMethod",
+] as const;
+
+/** Merge an AI extraction onto a source-documented extract (see above). */
+export function mergeAutoAnalysis(
+  source: AdExtract | null,
+  ai: AdExtract,
+): AdExtract {
+  if (!source) return ai;
+  const merged: Record<string, unknown> = { ...ai };
+  for (const field of SOURCE_TRUTH_FIELDS) {
+    const value = source[field];
+    const present = Array.isArray(value)
+      ? value.length > 0
+      : value !== "" && value !== null && value !== undefined;
+    if (present) merged[field] = value;
+  }
+  return adExtractSchema.parse(merged);
+}

@@ -11,7 +11,6 @@ import {
   updateCompanyAction,
 } from "@/app/auto-bewerb/actions";
 import {
-  adExtractSchema,
   AUTO_BEWERB_COMPANY_LIMIT,
   isValidEmail,
   normalizeCompanyKey,
@@ -68,50 +67,11 @@ function analyzeErrorFor(code: string | undefined, serverError: string | undefin
   }
 }
 
-/**
- * Fields the opportunity bridge fills from DOCUMENTED source data (the
- * official offer record). When the auto-analysis completes for such a company,
- * these source values WIN over the model's extraction: a verified application
- * email (the EMAIL-ONLY gate) must never be replaced by a model guess, and the
- * model only CONTRIBUTES what the source does not document (address, soft
- * skills, ambiguity flags, …).
- */
-const SOURCE_TRUTH_FIELDS = [
-  "jobTitle",
-  "occupation",
-  "company",
-  "location",
-  "startDate",
-  "applicationDeadline",
-  "requiredQualifications",
-  "preferredQualifications",
-  "technicalSkills",
-  "softSkills",
-  "languageRequirements",
-  "educationRequirement",
-  "responsibilities",
-  "requestedDocuments",
-  "contactPerson",
-  "applicationEmail",
-  "applicationMethod",
-] as const;
-
-/** Merge an AI extraction onto a source-documented extract (see above). */
-export function mergeAutoAnalysis(
-  source: AdExtract | null,
-  ai: AdExtract,
-): AdExtract {
-  if (!source) return ai;
-  const merged: Record<string, unknown> = { ...ai };
-  for (const field of SOURCE_TRUTH_FIELDS) {
-    const value = source[field];
-    const present = Array.isArray(value)
-      ? value.length > 0
-      : value !== "" && value !== null && value !== undefined;
-    if (present) merged[field] = value;
-  }
-  return adExtractSchema.parse(merged);
-}
+// mergeAutoAnalysis (source-documented fields always win over the model's
+// extraction) lives in the pure lib module — the job-search page reuses it for
+// the background auto-analysis after "Add to application" (no navigation).
+import { mergeAutoAnalysis } from "@/lib/auto-bewerb/schema";
+export { mergeAutoAnalysis };
 
 /**
  * Step 2 — job-ad input with TWO distinct actions:

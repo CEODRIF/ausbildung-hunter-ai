@@ -35,7 +35,15 @@ import {
   quotaDataFromEntitlement,
 } from "@/components/quota-indicator";
 import type { FeatureEntitlement } from "@/lib/billing/entitlement-service";
-import { addOpportunityToApplicationCenterAction } from "@/app/auto-bewerb/actions";
+import {
+  addOpportunityToApplicationCenterAction,
+  updateCompanyAction,
+} from "@/app/auto-bewerb/actions";
+import {
+  mergeAutoAnalysis,
+  type AdAnalysis,
+  type AdExtract,
+} from "@/lib/auto-bewerb/schema";
 
 /** The offer is applicable BY E-MAIL: the source-documented contact block or
  *  the provenance-checked enrichment carries a structurally valid address.
@@ -272,6 +280,9 @@ export function OpportunitySearch({
   // time; per-card stable error code (localized inline on that card).
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addError, setAddError] = useState<{ id: string; code: string } | null>(null);
+  // Successfully transferred offers: their button flips to the inline success
+  // state (no navigation — the user keeps reading exactly where they were).
+  const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(() => new Set());
   const addToCenter = useCallback(
     async (opportunityId: string) => {
       if (addingId) return;
@@ -280,16 +291,44 @@ export function OpportunitySearch({
       try {
         const result = await addOpportunityToApplicationCenterAction(opportunityId);
         if (result.ok) {
-          // Everything was transferred — go to the application center. The
-          // auto_analyze hand-off makes the center complete the offer's AI
-          // analysis automatically (same route/quota as the manual Analyze
-          // button), so every field lands in its place without another click.
-          const companyId = result.value?.id;
-          router.push(
-            companyId
-              ? `/auto-bewerb?auto_analyze=${encodeURIComponent(companyId)}`
-              : "/auto-bewerb",
-          );
+          // Everything was transferred — stay on the page and say so inline.
+          setAddedIds((prev) => {
+            const next = new Set(prev);
+            next.add(opportunityId);
+            return next;
+          });
+          // The center completes the offer's AI analysis automatically — same
+          // route/quota as its manual Analyze button — so every field lands in
+          // its place WITHOUT leaving the search: the analysis now runs in the
+          // background (fire-and-forget). A failure is silent here; the
+          // company keeps every source-documented field and the center's
+          // Analyze button remains the manual fallback.
+          const row = result.value;
+          if (row && row.ad_raw?.trim()) {
+            const companyId = row.id;
+            const adRaw = row.ad_raw;
+            const sourceExtract = row.ad_extracted;
+            void (async () => {
+              try {
+                const res = await fetch("/api/auto-bewerb/analyze-ad", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ adText: adRaw, companyId }),
+                });
+                const data = (await res.json().catch(() => ({}))) as {
+                  extract?: AdExtract;
+                  analysis?: AdAnalysis;
+                };
+                if (!res.ok || !data.extract || !data.analysis) return;
+                await updateCompanyAction(companyId, {
+                  extract: mergeAutoAnalysis(sourceExtract, data.extract),
+                  analysis: data.analysis,
+                });
+              } catch {
+                /* silent — see the note above */
+              }
+            })();
+          }
         } else {
           setAddError({ id: opportunityId, code: result.code });
         }
@@ -299,7 +338,7 @@ export function OpportunitySearch({
         setAddingId(null);
       }
     },
-    [addingId, router],
+    [addingId],
   );
   // View Details double-click guard: the id currently opening (any row
   // stays disabled while one is).
@@ -1522,20 +1561,32 @@ export function OpportunitySearch({
                           source documents an application e-mail for (the
                           server re-checks on every add; the e-mail gate is
                           the feature's contract). */}
-                      {cardHasApplicationEmail(opportunity) && (
-                        <button
-                          type="button"
-                          disabled={addingId !== null}
-                          aria-busy={addingId === opportunity.id}
-                          onClick={() => void addToCenter(opportunity.id)}
-                          className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <Icon name="send" size={12} />
-                          {addingId === opportunity.id
-                            ? t("search.addingToCenter")
-                            : t("search.addToCenter")}
-                        </button>
-                      )}
+                      {cardHasApplicationEmail(opportunity) &&
+                        (addedIds.has(opportunity.id) ? (
+                          // Transferred: the button flips to the inline success
+                          // state and becomes a link to the center (the user
+                          // stays on the search — no automatic navigation).
+                          <Link
+                            href="/auto-bewerb"
+                            className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent-soft px-3 py-2 text-xs font-bold text-accent transition-colors hover:bg-accent/20"
+                          >
+                            <Icon name="check" size={12} />
+                            {t("search.addedToCenter")}
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={addingId !== null}
+                            aria-busy={addingId === opportunity.id}
+                            onClick={() => void addToCenter(opportunity.id)}
+                            className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Icon name="send" size={12} />
+                            {addingId === opportunity.id
+                              ? t("search.addingToCenter")
+                              : t("search.addToCenter")}
+                          </button>
+                        ))}
                       <a
                         href={opportunity.application_url ?? opportunity.source_url}
                         target="_blank"
@@ -1559,6 +1610,11 @@ export function OpportunitySearch({
                   {addError?.id === opportunity.id && (
                     <p role="alert" className="mt-2 text-xs font-semibold text-danger">
                       {t(`search.addToCenterErrors.${addError.code}`)}
+                    </p>
+                  )}
+                  {addedIds.has(opportunity.id) && (
+                    <p className="mt-2 text-xs font-semibold text-accent">
+                      {t("search.addedToCenterNote")}
                     </p>
                   )}
 
