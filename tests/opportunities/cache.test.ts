@@ -90,16 +90,22 @@ describe("buildCacheKey", () => {
     expect(buildCacheKey(baseParams({ salary: "documented" }))).not.toBe(base);
   });
 
-  it("changes with the Pro filters (cities, beginn, contact_email)", () => {
+  it("changes with the Pro filters (cities, beginn)", () => {
     const base = buildCacheKey(baseParams());
     expect(
       buildCacheKey(baseParams({ cities: ["Berlin", "Hamburg"] })),
     ).not.toBe(base);
     expect(buildCacheKey(baseParams({ beginn: "2026-11" }))).not.toBe(base);
     expect(buildCacheKey(baseParams({ beginn: "now" }))).not.toBe(base);
-    expect(
-      buildCacheKey(baseParams({ contact_email: "available" })),
-    ).not.toBe(base);
+  });
+
+  it("contact_email does NOT change the key (client-side view filter)", () => {
+    // The "only offers with the Add-to-application button" toggle filters the
+    // rendered page client-side, so toggling it must be a cache hit on the
+    // exact same window — no provider re-fetch, no pagination change.
+    expect(buildCacheKey(baseParams({ contact_email: "available" }))).toBe(
+      buildCacheKey(baseParams()),
+    );
   });
 });
 

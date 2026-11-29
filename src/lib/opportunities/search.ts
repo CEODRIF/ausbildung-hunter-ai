@@ -104,7 +104,10 @@ function providerQueryHash(params: OpportunitySearchParams, withPage: boolean) {
     training_type: params.training_type,
     home_office: params.home_office,
     salary: params.salary,
-    contact_email: params.contact_email,
+    // contact_email is deliberately NOT in the key: the server no longer
+    // filters by it (the source listing carries no contact data — the filter
+    // is a client-side view over the enriched page), so email=any and
+    // email=available share ONE cached window and toggling is a cache hit.
     distance_max: params.distance_max ?? null,
     pageSize: params.pageSize,
   };

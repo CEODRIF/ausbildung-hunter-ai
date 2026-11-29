@@ -1074,6 +1074,9 @@ const de = {
     salary: { documented: "Dokumentierte Vergütung", missing: "Ohne Vergütungsangabe" },
     contactEmail: "Kontakt-E-Mail",
     emailAvailable: "Nur mit E-Mail",
+    applicableOnly: "Nur mit E-Mail-Bewerbung",
+    applicableOnlyNote: "{visible} von {total} Angeboten auf dieser Seite",
+    applicableOnlyEmpty: "Keine Angebote mit E-Mail-Bewerbung auf dieser Seite",
     ph: {
       keyword: "Stichwort (z. B. Mechatronik, Marketing)",
       role: "Tätigkeit / Beruf (z. B. Kaufmann)",
@@ -4028,6 +4031,9 @@ const en: Dict = {
     salary: { documented: "Documented salary", missing: "No salary specified" },
     contactEmail: "Contact email",
     emailAvailable: "Email available only",
+    applicableOnly: "Email applications only",
+    applicableOnlyNote: "{visible} of {total} offers on this page",
+    applicableOnlyEmpty: "No email-application offers on this page",
     ph: {
       keyword: "Keyword (e.g. mechatronics, marketing)",
       role: "Role / occupation (e.g. Kaufmann)",
@@ -6968,6 +6974,9 @@ const fr: Dict = {
     salary: { documented: "Rémunération documentée", missing: "Sans indication de rémunération" },
     contactEmail: "E-mail de contact",
     emailAvailable: "Avec e-mail uniquement",
+    applicableOnly: "Candidatures par e-mail uniquement",
+    applicableOnlyNote: "{visible} sur {total} offres de cette page",
+    applicableOnlyEmpty: "Aucune offre de candidature par e-mail sur cette page",
     ph: {
       keyword: "Mot-clé (ex. mécanique, marketing)",
       role: "Fonction / métier (ex. Kaufmann)",
@@ -9898,6 +9907,9 @@ const ar: Dict = {
     salary: { documented: "أجر موثّق", missing: "بدون تحديد أجر" },
     contactEmail: "بريد التواصل",
     emailAvailable: "الذي يتوفر بريد له فقط",
+    applicableOnly: "إضافة إلى التقديم فقط",
+    applicableOnlyNote: "{visible} من {total} عرضًا في هذه الصفحة",
+    applicableOnlyEmpty: "لا توجد عروض فيها زر إضافة إلى التقديم في هذه الصفحة",
     ph: {
       keyword: "كلمة مفتاحية (مثال: ميكاترونيكس، تسويق)",
       role: "الوظيفة / المهنة (مثال: Kaufmann)",

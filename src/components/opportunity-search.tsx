@@ -554,6 +554,20 @@ export function OpportunitySearch({
       contact_email: "any",
     }));
 
+  // --- "Add to application" view filter -----------------------------------
+  // The source's search listing carries NO contact data — it arrives with the
+  // page's bounded enrichment (enrichContactForPage). The filter therefore
+  // runs over the LOADED page with the exact button condition
+  // (cardHasApplicationEmail): a card is shown iff it carries the
+  // "Add to application" button. It is a view filter (instant, no re-fetch):
+  // every page the user opens is filtered the same way, and the note below
+  // states honestly how many of THIS page's offers carry the button.
+  const emailOnly = state.contact_email === "available";
+  const visibleResults =
+    emailOnly && results !== null
+      ? results.filter(cardHasApplicationEmail)
+      : results;
+
   // --- View Details: double-click guard + bounded hover prefetch ----------
   const openDetails = useCallback(
     (opportunityId: string, href: string) => {
@@ -726,6 +740,50 @@ export function OpportunitySearch({
             showMobileFilters ? "block" : "hidden"
           } rounded-3xl border border-line bg-surface shadow-[var(--shadow-card)] lg:sticky lg:top-20 lg:block`}
         >
+          {/* "Add to application" view filter — ABOVE every other filter, as
+              requested: shows only the offers that carry the
+              "Add to application" button (a documented application email on
+              the offer). It drives the same state as the All/Email tab and
+              the contact-email radio below, so all three stay in sync. */}
+          <div className="border-b border-line px-4 py-3">
+            <button
+              type="button"
+              aria-pressed={emailOnly}
+              onClick={() =>
+                commitSearch((current) => ({
+                  ...current,
+                  contact_email: emailOnly ? "any" : "available",
+                }))
+              }
+              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border px-3.5 text-sm font-bold transition-colors ${
+                emailOnly
+                  ? "border-accent bg-accent text-white"
+                  : "border-line bg-surface-2 text-ink hover:border-accent/40"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Icon name="mail" size={15} />
+                {t("search.applicableOnly")}
+              </span>
+              <span
+                className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                  emailOnly ? "bg-white/25 text-white" : "bg-surface text-faint"
+                }`}
+              >
+                {visibleResults !== null && visibleResults.length > 0
+                  ? visibleResults.length
+                  : ""}
+              </span>
+            </button>
+            {emailOnly && results !== null && results.length > 0 && (
+              <p className="mt-2 px-1 text-[11px] leading-4 text-muted">
+                {t("search.applicableOnlyNote", {
+                  visible: (visibleResults?.length ?? 0).toLocaleString(locale),
+                  total: results.length.toLocaleString(locale),
+                })}
+              </p>
+            )}
+          </div>
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <span className="text-sm font-bold text-ink">{t("search.filters")}</span>
             <div className="flex items-center gap-3">
@@ -1238,7 +1296,19 @@ export function OpportunitySearch({
             {!loading && results !== null && results.length === 0 && (
               <EmptyState icon="search" title={t("search.none")} />
             )}
-            {results?.map((opportunity) => {
+            {/* The view filter hid every offer on THIS page (the search itself
+                found results) — say so honestly instead of a blank list. */}
+            {!loading &&
+              results !== null &&
+              results.length > 0 &&
+              (visibleResults?.length ?? 0) === 0 &&
+              emailOnly && (
+                <EmptyState
+                  icon="mail"
+                  title={t("search.applicableOnlyEmpty")}
+                />
+              )}
+            {visibleResults?.map((opportunity) => {
               const detailHref =
                 `/opportunities/${encodeURIComponent(opportunity.id)}` +
                 (fromState ? `?from=${encodeURIComponent(fromState)}` : "");
