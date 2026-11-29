@@ -254,6 +254,57 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
   return a.id < b.id ? -1 : 1;
 }
 
+/** Bounded contact enrichment for the CURRENT page only. */
+const CONTACT_ENRICH_MAX_ITEMS = 20;
+const CONTACT_ENRICH_CONCURRENCY = 6;
+
+/**
+ * Attach the source-documented contact block (e-mail, phone, person) to the
+ * page's items so the UI can distinguish offers that are applicable BY E-MAIL
+ * (the search listing itself carries no contact data — it lives on the
+ * source's details record).
+ *
+ * Cost model (deliberate, bounded): at most the current page's items
+ * (≤ 20), resolved through the short-lived details cache (15 min — a repeat
+ * page view is free) with concurrency 6. Every failure is GRACEFUL: an item
+ * that cannot be resolved keeps its search shape (contact: null — no e-mail
+ * chip, no "add to application" button). The search page can never break or
+ * slow down unboundedly because of this pass. Only the `contact` field is
+ * attached — the search item's own fields (and its per-user match) are kept
+ * untouched.
+ */
+async function enrichContactForPage(
+  results: Opportunity[],
+): Promise<Opportunity[]> {
+  const targets = results.slice(0, CONTACT_ENRICH_MAX_ITEMS);
+  if (targets.length === 0) return results;
+  const contacts = new Map<string, NonNullable<Opportunity["contact"]>>();
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < targets.length) {
+      const item = targets[next];
+      next += 1;
+      try {
+        const details = await resolveOpportunityCached(item.id);
+        if (details.contact) contacts.set(item.id, details.contact);
+      } catch {
+        // Graceful degradation — see the doc above.
+      }
+    }
+  }
+  await Promise.all(
+    Array.from(
+      { length: Math.min(CONTACT_ENRICH_CONCURRENCY, targets.length) },
+      () => worker(),
+    ),
+  );
+  if (contacts.size === 0) return results;
+  return results.map((item) => {
+    const contact = contacts.get(item.id);
+    return contact ? { ...item, contact } : item;
+  });
+}
+
 /**
  * Server-side opportunity search for an authenticated user.
  *
@@ -263,10 +314,16 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
  * never written back to the cache. `sort=match` reorders the whole window
  * by the documented match order before slicing; the other sorts are
  * deterministic and cached.
+ *
+ * `options.enrichContact` (OPT-IN, default off): attach the source-documented
+ * contact block to the current page's items (bounded, cached, graceful —
+ * see enrichContactForPage). Only the public search page enables it; the
+ * dashboard and every other caller keep the lean, contact-free listing.
  */
 export async function searchOpportunities(
   params: OpportunitySearchParams,
   auth: { userId: string } | null,
+  options: { enrichContact?: boolean } = {},
 ): Promise<OpportunitySearchResponse> {
   let payload = await fetchWindow(params);
 
@@ -312,7 +369,7 @@ export async function searchOpportunities(
       : params.page;
   const start =
     payload.mode === "upstream" ? 0 : (effectivePage - 1) * params.pageSize;
-  const results = window.slice(start, start + params.pageSize);
+  const sliced = window.slice(start, start + params.pageSize);
   // Present only when the official source delivered partial data: the UI
   // shows a small non-blocking notice, never a full failure, for a degraded
   // window (the results it carries are real, just incomplete).
@@ -320,8 +377,9 @@ export async function searchOpportunities(
     ? [{ source: BA_SOURCE_ID, status: "degraded", retryable: true }]
     : undefined;
   if (matchAvailable && params.sort !== "match") {
+    const matched = sliced.map((opportunity) => applyMatch(candidate, opportunity));
     return {
-      results: results.map((opportunity) => applyMatch(candidate, opportunity)),
+      results: options.enrichContact ? await enrichContactForPage(matched) : matched,
       page: effectivePage,
       total: payload.total,
       scan_truncated: payload.scan_truncated,
@@ -332,7 +390,7 @@ export async function searchOpportunities(
     };
   }
   return {
-    results,
+    results: options.enrichContact ? await enrichContactForPage(sliced) : sliced,
     page: effectivePage,
     total: payload.total,
     scan_truncated: payload.scan_truncated,
