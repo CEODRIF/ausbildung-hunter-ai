@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ErrorState } from "@/components/ui/feedback";
+import dynamic from "next/dynamic";
+import { ErrorState, Skeleton } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
 import type {
   AutoBewerbLetter,
@@ -18,11 +19,38 @@ import {
 } from "./shared";
 import { Step1Cv } from "./step1-cv";
 import { Step2Companies } from "./step2-companies";
-import { Step3Documents } from "./step3-documents";
-import { Step4CvGeneration } from "./step4-cv-generation";
-import { Step5CoverLetter } from "./step5-cover-letter";
-import { Step6Email } from "./step6-email";
-import { Step7Review } from "./step7-review";
+
+// Steps 3-7 are only reached by walking the wizard — their chunks (CV
+// generation, cover letter, the e-mail rich editor, the PDF review) load on
+// demand so the center's FIRST paint (steps 1-2) stays fast. Same components,
+// same behavior; only the load timing changes.
+const stepFallback = (
+  <div className="space-y-3">
+    <Skeleton className="h-6 w-1/2 rounded-full" />
+    <Skeleton className="h-24 w-full rounded-2xl" />
+    <Skeleton className="h-10 w-2/3 rounded-2xl" />
+  </div>
+);
+const Step3Documents = dynamic(
+  () => import("./step3-documents").then((m) => m.Step3Documents),
+  { loading: () => stepFallback },
+);
+const Step4CvGeneration = dynamic(
+  () => import("./step4-cv-generation").then((m) => m.Step4CvGeneration),
+  { loading: () => stepFallback },
+);
+const Step5CoverLetter = dynamic(
+  () => import("./step5-cover-letter").then((m) => m.Step5CoverLetter),
+  { loading: () => stepFallback },
+);
+const Step6Email = dynamic(
+  () => import("./step6-email").then((m) => m.Step6Email),
+  { loading: () => stepFallback },
+);
+const Step7Review = dynamic(
+  () => import("./step7-review").then((m) => m.Step7Review),
+  { loading: () => stepFallback },
+);
 
 const STEP_TITLE_KEYS = [
   "autoBewerb.step1Title",

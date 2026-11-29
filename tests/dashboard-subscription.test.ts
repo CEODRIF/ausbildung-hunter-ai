@@ -183,8 +183,14 @@ describe("dashboard data — subscription summary (source contract)", () => {
   });
 
   it("is display-only and fail-soft: any failure yields null (card omitted)", () => {
-    expect(DASH_LIB).toContain("let subscription: DashboardSubscription | null = null;");
-    expect(DASH_LIB).toContain("subscription = null;");
+    // The lookup runs inside the dashboard's parallel fan-out and keeps its
+    // own failure containment: catch → null → the card is omitted (never a
+    // guessed billing state).
+    expect(DASH_LIB).toContain(
+      "const [recentApplications, recommendations, subscription, aiEntitlement] =",
+    );
+    expect(DASH_LIB).toContain("resolveSubscription(userId)");
+    expect(DASH_LIB).toContain("return null;");
     expect(DASH_LIB).toContain("subscription,");
   });
 

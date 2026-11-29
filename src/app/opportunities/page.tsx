@@ -13,11 +13,14 @@ export default async function OpportunitiesPage({
 }) {
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || !profile) return null;
-  const t = await getServerT();
-  // Canonical search entitlement for the shared quota indicator (P0 quota
-  // audit): server-derived; a failed read surfaces as the indicator's
-  // honest unknown state.
-  const searchEntitlement = await checkFeature(user.id, "opportunity_search");
+  // Independent server reads run together (one round trip, not two).
+  const [t, searchEntitlement] = await Promise.all([
+    getServerT(),
+    // Canonical search entitlement for the shared quota indicator (P0 quota
+    // audit): server-derived; a failed read surfaces as the indicator's
+    // honest unknown state.
+    checkFeature(user.id, "opportunity_search"),
+  ]);
   const raw = await searchParams;
   const entries = Object.entries(raw)
     .filter(([, value]) => value !== undefined)
