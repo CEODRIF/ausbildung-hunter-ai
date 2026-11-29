@@ -138,11 +138,12 @@ describe("light-mode token contrast (WCAG AA, computed from shipped CSS)", () =>
     }
   });
 
-  it("old site gradient stops were the regression (kept for the record)", () => {
+  it("site gradient remains deep blue enough for white CTA text", () => {
     const stops = gradientStops(varOf(light, "--gradient-neon"));
-    // Documents WHY the chat-scoped variable exists: at least one stop of
-    // the site gradient fails AA for normal text.
-    expect(stops.some((s) => contrast("#ffffff", s) < 4.5)).toBe(true);
+    expect(stops).toHaveLength(2);
+    for (const stop of stops) {
+      expect(contrast("#ffffff", stop), `white on ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("muted text (the faint replacement) clears 4.5:1 on all chat surfaces", () => {
@@ -191,17 +192,18 @@ describe("dark theme keeps its chat/CTA contrast guarantees", () => {
     expect(varOf(dark, "--gradient-ai-chat")).toBe("var(--gradient-neon)");
   });
 
-  it("dark theme variables follow the green redesign (spot-check)", () => {
+  it("dark theme variables follow the blue redesign (spot-check)", () => {
     expect(varOf(dark, "--faint")).toBe("#5c6664");
     expect(varOf(dark, "--muted")).toBe("#7d8985");
     expect(varOf(dark, "--gradient-neon")).toBe(
-      "linear-gradient(135deg, #0c7f45 0%, #0a6b3a 100%)",
+      "linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)",
     );
+    expect(varOf(dark, "--blue")).toBe("#60a5fa");
   });
 
   it("dark fill gradient: white text clears 4.5:1 on EVERY stop (CTAs + chat bubbles)", () => {
-    // The redesign's bright accent (#35c288) fails AA for white text
-    // (2.3:1) — the FILL gradient must stay deep in dark mode too.
+    // The brighter accent blue is reserved for text/icons on dark surfaces;
+    // the FILL gradient stays deep enough for white text in dark mode too.
     const stops = gradientStops(varOf(dark, "--gradient-neon"));
     expect(stops).toHaveLength(2);
     for (const stop of stops) {
