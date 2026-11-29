@@ -1,12 +1,11 @@
 @import "tailwindcss";
 
 /*
- * AusbildungsWeg — "Aircraft Green" identity (2026 premium redesign).
+ * AusbildungsWeg — Blue identity (2026 premium redesign).
  *
  * One visual identity, two scopes. Every component reads the palette from
- * here through the semantic utilities (bg-surface, text-ink, border-line,
- * bg-accent, …) — no component hard-codes a colour, so retheming the whole
- * platform happens in this one file.
+ * here through semantic utilities (bg-surface, text-ink, border-line,
+ * bg-accent, …) — retheming the whole platform changes the tokens, not pages.
  *
  * Layering scale (light):
  *   --background   #f7f9f8  (cool off-white page base)
@@ -15,10 +14,8 @@
  *   --glass        translucent white for floating surfaces
  *   --surface-floating #ffffff (elevated panels above the page)
  *
- * Brand: a professional, dark-enough green (5.1:1 on white, so white button
- * text and green body links both pass WCAG AA) with a bright sibling used
- * only for large display text and icons, plus a lime tone that lives on the
- * sky hero where a deep green would not read.
+ * Brand: accessible deep blue for buttons/links, with brighter blue accents
+ * for icons and a calm blue glow on the landing hero.
  * --------------------------------------------------------------------------- */
 :root {
   --background: #f7f9f8;
@@ -37,12 +34,12 @@
   --line-strong: #d0d9d4;
   --navy: #0b1f33;
   --navy-soft: #17324b;
-  /* Brand green — the single accent used for CTAs, active nav, links, focus. */
-  --blue: #0c7f45;
-  --blue-deep: #0a6b3a;
-  --blue-soft: rgba(12, 127, 69, 0.09);
-  --green-bright: #17a45e;
-  --green-lime: #c9f56d;
+  /* Brand blue — the single accent used for CTAs, active nav, links, focus. */
+  --blue: #1d4ed8;
+  --blue-deep: #1e40af;
+  --blue-soft: rgba(29, 78, 216, 0.09);
+  --green-bright: #2563eb;
+  --green-lime: #60a5fa;
   /* Sky support tones (hero only). */
   --sky-top: #2b78cd;
   --sky-mid: #5aa6e8;
@@ -50,17 +47,18 @@
   --cyan: #1e7bd8;
   --cyan-soft: rgba(30, 123, 216, 0.1);
   /* AI surfaces stay in the same cool family so nothing looks bolted on. */
-  --ai: #0e7490;
-  --ai-deep: #0b5c73;
-  --ai-soft: rgba(14, 116, 144, 0.1);
+  --ai: #1e40af;
+  --ai-deep: #1e3a8a;
+  --ai-soft: rgba(30, 64, 175, 0.1);
+  /* Success stays green as a semantic state, distinct from brand-blue CTAs. */
   --success: #0c7f45;
   --success-soft: rgba(12, 127, 69, 0.1);
   --warning: #91560a;
   --warning-soft: rgba(145, 86, 10, 0.1);
   --danger: #bd3542;
   --danger-soft: rgba(189, 53, 66, 0.09);
-  --focus-ring: rgba(12, 127, 69, 0.3);
-  --selection: #cfeedd;
+  --focus-ring: rgba(29, 78, 216, 0.3);
+  --selection: #dbeafe;
   --shadow-color: 11, 31, 51;
   /* Depth scale — soft, low-contrast, navy-tinted. */
   --shadow-card:
@@ -70,20 +68,20 @@
     0 2px 6px rgba(var(--shadow-color), 0.05),
     0 26px 50px -20px rgba(var(--shadow-color), 0.2);
   --shadow-pop:
-    0 10px 24px -12px rgba(12, 127, 69, 0.42),
+    0 10px 24px -12px rgba(29, 78, 216, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --glow-accent-rgb: 12, 127, 69;
+  --glow-accent-rgb: 29, 78, 216;
   --glow-navy-rgb: 11, 31, 51;
-  --gradient-neon: linear-gradient(135deg, #0e8f4e 0%, #0a6b3a 100%);
-  --gradient-headline: linear-gradient(120deg, #0b1f33 0%, #14513a 58%, #0c7f45 100%);
-  /* AI chat: every stop deepened to >=4.5:1 on white for the user bubble text. */
-  --gradient-ai-chat: linear-gradient(120deg, #0a6b3a 0%, #0b6478 55%, #0a6b3a 100%);
+  --gradient-neon: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  --gradient-headline: linear-gradient(120deg, #0b1f33 0%, #1e3a8a 58%, #1d4ed8 100%);
+  /* AI chat: every stop is a dark blue with AA contrast for white text. */
+  --gradient-ai-chat: linear-gradient(120deg, #1e40af 0%, #1e3a8a 55%, #1e40af 100%);
   --blur-glass: 18px;
   --radius-2xl: 1.5rem;
   --radius-3xl: 2rem;
 }
 
-/* Dimmed scope: the same identity on a neutral charcoal ladder. Green is an
+/* Dimmed scope: the same blue identity on a neutral charcoal ladder. Blue is an
  * ACCENT only — CTAs, active nav, focus rings, links — never a page wash. */
 .dark {
   --background: #06090b;
@@ -102,27 +100,28 @@
   --line-strong: #29312f;
   --navy: #0a0e10;
   --navy-soft: #111719;
-  --blue: #35c288;
-  --blue-deep: #2aa874;
-  --blue-soft: rgba(53, 194, 136, 0.12);
-  --green-bright: #4ad79a;
-  --green-lime: #c9f56d;
+  --blue: #60a5fa;
+  --blue-deep: #3b82f6;
+  --blue-soft: rgba(96, 165, 250, 0.12);
+  --green-bright: #60a5fa;
+  --green-lime: #93c5fd;
   --sky-top: #123a5c;
   --sky-mid: #1b5580;
   --sky-low: #2a6e9e;
   --cyan: #57a9f0;
   --cyan-soft: rgba(87, 169, 240, 0.12);
-  --ai: #4bb8c9;
-  --ai-deep: #3aa2b2;
-  --ai-soft: rgba(75, 184, 201, 0.12);
+  --ai: #60a5fa;
+  --ai-deep: #3b82f6;
+  --ai-soft: rgba(96, 165, 250, 0.12);
+  /* Success remains semantically green in both themes. */
   --success: #35c288;
   --success-soft: rgba(53, 194, 136, 0.13);
   --warning: #e9b25a;
   --warning-soft: rgba(233, 178, 90, 0.13);
   --danger: #ff6b7a;
   --danger-soft: rgba(255, 107, 122, 0.13);
-  --focus-ring: rgba(53, 194, 136, 0.45);
-  --selection: rgba(53, 194, 136, 0.32);
+  --focus-ring: rgba(96, 165, 250, 0.45);
+  --selection: rgba(96, 165, 250, 0.32);
   --shadow-color: 0, 0, 0;
   --shadow-card:
     0 1px 2px rgba(0, 0, 0, 0.4),
@@ -130,16 +129,15 @@
   --shadow-float:
     0 2px 8px rgba(0, 0, 0, 0.35),
     0 28px 56px -24px rgba(0, 0, 0, 0.5);
-  --shadow-pop: 0 10px 24px -12px rgba(53, 194, 136, 0.42);
-  --glow-accent-rgb: 53, 194, 136;
+  --shadow-pop: 0 10px 24px -12px rgba(96, 165, 250, 0.42);
+  --glow-accent-rgb: 96, 165, 250;
   --glow-navy-rgb: 0, 0, 0;
   /* FILL gradient (CTAs + AI chat bubbles carry WHITE text): kept deep in
-     dark mode too — the bright accent (#35c288) is for text/icons ON dark
-     surfaces, and white on it only reaches 2.3:1. Deep green clears AA
-     (5.1:1 / 6.6:1) and mirrors the light-theme gradient structure. */
-  --gradient-neon: linear-gradient(135deg, #0c7f45 0%, #0a6b3a 100%);
+     dark mode for WCAG AA; pale blue (#60a5fa) is reserved for accents/icons.
+     Deep blue keeps white text readable on every stop. */
+  --gradient-neon: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
   --gradient-ai-chat: var(--gradient-neon);
-  --gradient-headline: linear-gradient(120deg, #f4f7f5 0%, #d9f5e8 55%, #7fe0b4 100%);
+  --gradient-headline: linear-gradient(120deg, #f4f7f5 0%, #dbeafe 55%, #93c5fd 100%);
   --blur-glass: 14px;
 }
 
@@ -270,8 +268,8 @@ textarea:focus-visible,
   background:
     radial-gradient(
       54rem 36rem at 8% -8%,
-      rgba(23, 164, 94, 0.07) 0%,
-      rgba(23, 164, 94, 0) 66%
+      rgba(37, 99, 235, 0.07) 0%,
+      rgba(37, 99, 235, 0) 66%
     ),
     radial-gradient(
       46rem 30rem at 98% -12%,
@@ -284,8 +282,8 @@ textarea:focus-visible,
   background:
     radial-gradient(
       54rem 36rem at 8% -8%,
-      rgba(53, 194, 136, 0.05) 0%,
-      rgba(53, 194, 136, 0) 66%
+      rgba(96, 165, 250, 0.05) 0%,
+      rgba(96, 165, 250, 0) 66%
     ),
     radial-gradient(
       46rem 30rem at 98% -12%,
@@ -308,7 +306,7 @@ textarea:focus-visible,
 
 .hero-orb {
   background:
-    radial-gradient(circle, rgba(23, 164, 94, 0.1) 0%, rgba(23, 164, 94, 0) 66%),
+    radial-gradient(circle, rgba(37, 99, 235, 0.1) 0%, rgba(37, 99, 235, 0) 66%),
     radial-gradient(
       circle at 70% 70%,
       rgba(43, 120, 205, 0.08) 0%,
@@ -318,7 +316,8 @@ textarea:focus-visible,
 
 .dark .hero-orb {
   background:
-    radial-gradient(circle, rgba(53, 194, 136, 0.08) 0%, rgba(53, 194, 136, 0) 66%),
+    radial-gradient(circle, rgba(96, 165, 250, 0.08) 0%, rgba(96, 165, 250, 0) 66%),
+
     radial-gradient(
       circle at 70% 70%,
       rgba(148, 163, 184, 0.06) 0%,
@@ -551,7 +550,7 @@ textarea:focus-visible,
   }
 }
 
-/* Premium search bar: a touch of glass over the sky with a soft lime focus
+/* Premium search bar: a touch of glass over the sky with a soft blue focus
  * ring. The form itself stays a plain GET into /opportunities (works with
  * JS disabled) — this only styles it. */
 .hero-search {
@@ -561,7 +560,7 @@ textarea:focus-visible,
 .hero-search:focus-within {
   box-shadow:
     0 26px 60px -22px rgba(11, 31, 51, 0.65),
-    0 0 0 3px rgba(201, 245, 109, 0.35);
+    0 0 0 3px rgba(96, 165, 250, 0.35);
 }
 
 /* Headlines and body copy sit on a photographic sky, so they carry a very
@@ -624,7 +623,7 @@ textarea:focus-visible,
   box-shadow: var(--shadow-card);
 }
 
-/* Primary CTA — one solid brand green, barely-there lift. */
+/* Primary CTA — one solid brand blue, barely-there lift. */
 .btn-neon {
   background-image: var(--gradient-neon);
   box-shadow: var(--shadow-pop);
@@ -648,7 +647,7 @@ textarea:focus-visible,
   transform: none;
 }
 
-/* Gradient text for the key headline — navy body, green tail. */
+/* Gradient text for the key headline — navy body, blue tail. */
 .text-neon-gradient {
   background-image: var(--gradient-headline);
   background-clip: text;

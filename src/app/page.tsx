@@ -76,7 +76,7 @@ export default async function Home() {
 
         <section className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pb-20 pt-24 text-center [min-height:86svh] sm:px-6 sm:pb-28 sm:pt-28">
           <span className="anim-fade-up inline-flex items-center gap-2 rounded-full bg-white/20 px-3.5 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/35 backdrop-blur-sm sm:text-xs">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--green-lime)]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--green-bright)]" />
             {t("v2.hero.badge")}
           </span>
 
@@ -85,7 +85,7 @@ export default async function Home() {
             style={{ animationDelay: "90ms" }}
           >
             {t("v2.hero.lead")}{" "}
-            <span className="text-[var(--green-lime)]">{t("v2.hero.accent")}</span>{" "}
+            <span className="text-[var(--green-bright)]">{t("v2.hero.accent")}</span>{" "}
             {t("v2.hero.tail")}
           </h1>
 
@@ -146,7 +146,7 @@ export default async function Home() {
           >
             {TRUST.map((key) => (
               <li key={key} className="inline-flex items-center gap-1.5">
-                <Check size={13} strokeWidth={3} className="text-[var(--green-lime)]" />
+                <Check size={13} strokeWidth={3} className="text-[var(--green-bright)]" />
                 {t(key)}
               </li>
             ))}
