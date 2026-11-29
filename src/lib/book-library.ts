@@ -689,7 +689,11 @@ export interface BookDownloadFail {
     /** The quota schema (book_download_quota / reserve_book_download) is
      *  absent from the database — migration 20261204000000 not applied.
      *  A deployment gap, not a transient fault: retrying cannot fix it,
-     *  so the UI gets its own honest message instead of "try again". */
+     *  so the UI keeps its own honest message instead of "try again".
+     *  NOTE: the library layer no longer produces this code — a missing
+     *  quota schema now falls back to the plan gate (see
+     *  initiateBookDownload) and grants the download. The code (and its
+     *  translation) stay so the UI mapping remains total and defensive. */
     | "quota_unavailable"
     | "db_error";
   remaining: number;
@@ -755,6 +759,16 @@ export function isQuotaSchemaMissing(
  *   3. the atomic service-role RPC `reserve_book_download` (row lock,
  *      UTC day key = daily reset, 10 s same-book dedup) decides
  *      granted/denied — the ONLY path that mutates the counter.
+ *
+ * DEPLOYMENT-GAP FALLBACK: if the RPC fails because the quota schema
+ * (book_download_quota / reserve_book_download, migration
+ * 20261204000000) is ABSENT from the database, the initiation is granted
+ * on the entitlement gate alone (steps 1–2 already passed — free /
+ * no-plan users never reach this point). The daily counter cannot run
+ * without its table, so the per-day limit is not enforced in that state;
+ * the gap is logged loudly with the exact artifact to apply, and applying
+ * the migration restores atomic counting with no code change. Any OTHER
+ * RPC failure still fails closed (db_error).
  */
 export async function initiateBookDownload(
   userId: string,
@@ -788,24 +802,36 @@ export async function initiateBookDownload(
     p_limit: limit,
   });
   if (error) {
-    // Classify before responding: a MISSING schema (function/table) is an
-    // unresolved deployment gap — the user message must not invite endless
-    // retries, and the log must name the exact artifact to apply. The raw
-    // (scrubbed) PostgREST error stays server-side; the user only sees the
-    // stable code. No grant is ever issued on this branch.
+    // Classify before responding: a MISSING schema (function/table) is a
+    // deployment gap, not a transient fault — the log names the exact
+    // artifact to apply, and the raw (scrubbed) PostgREST error stays
+    // server-side. While the quota schema is absent the atomic daily
+    // counter cannot run, so the initiation falls back to the ENTITLEMENT
+    // GATE ALONE: only trial/plus/pro reach this point (free / no-plan /
+    // expired users were already rejected with no_eligible_plan above),
+    // so the download is granted and the external URL delivered — the
+    // per-day limit is simply not enforceable in this deployment.
+    // Applying the migration restores atomic counting with no code change.
     const missingSchema = isQuotaSchemaMissing(error);
     console.error(
       `[books] reserve_book_download RPC failed — code="${scrubLog(error.code ?? "?")}" message="${scrubLog(error.message)}" details="${scrubLog(error.details ?? "")}"` +
         (missingSchema
-          ? " | ACTION REQUIRED: quota schema missing — apply supabase/migrations/20261204000000_book_download_quota.sql (table book_download_quota + function reserve_book_download)."
+          ? " | ACTION REQUIRED: quota schema missing — apply supabase/migrations/20261204000000_book_download_quota.sql (table book_download_quota + function reserve_book_download). Until then, downloads are GRANTED on the plan gate alone (trial/plus/pro) and the daily limit is NOT enforced."
           : " | check that supabase/migrations/20261204000000_book_download_quota.sql is applied and the service-role client is reachable."),
     );
-    return {
-      ok: false,
-      error: missingSchema ? "quota_unavailable" : "db_error",
-      remaining: 0,
-      tier,
-    };
+    if (missingSchema) {
+      // `remaining` reports the full plan allotment: the counter is
+      // unavailable, so nothing is consumed — the same value the quota
+      // banner derives (its table read also yields 0 used).
+      return {
+        ok: true,
+        url: book.download_url,
+        remaining: limit,
+        tier,
+        deduplicated: false,
+      };
+    }
+    return { ok: false, error: "db_error", remaining: 0, tier };
   }
 
   // House unwrap idiom: a scalar jsonb may arrive as an object or a 1-row array.
