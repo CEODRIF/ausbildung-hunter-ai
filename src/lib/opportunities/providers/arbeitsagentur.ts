@@ -1041,9 +1041,13 @@ export function buildMatchers(
   if (params.salary === "missing") {
     matchers.push((item) => item.salary === null);
   }
-  if (params.contact_email === "available") {
-    matchers.push(hasRealContactEmail);
-  }
+  // contact_email ("only offers with the Add-to-application button") is a
+  // CLIENT-SIDE view filter: the source's search listing carries NO contact
+  // data (it lives on the details record), so a matcher here could only ever
+  // see unenriched rows and hid everything. The search page enriches the
+  // current page's contact blocks and filters the rendered cards instead —
+  // see cardHasApplicationEmail in opportunity-search.tsx (the exact button
+  // condition).
   if (params.distance_max !== undefined) {
     const max = params.distance_max;
     matchers.push(

@@ -204,7 +204,9 @@ export function usesScanWindow(params: OpportunitySearchParams): boolean {
     params.freshness !== "any" ||
     params.beginn !== "any" ||
     params.salary !== "any" ||
-    params.contact_email !== "any" ||
+    // contact_email is a CLIENT-SIDE view filter (the source's search listing
+    // carries no contact data — the page is enriched and the rendered cards
+    // are filtered), so it must NOT force a server-side scan window.
     params.sort !== "relevance" ||
     params.employment !== "any" ||
     params.training_type !== "any" ||

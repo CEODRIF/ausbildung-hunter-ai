@@ -298,57 +298,47 @@ describe("Salary — depends on the search goal (same source-faithful engine)", 
   });
 });
 
-describe("Contact email — real emails only", () => {
-  it("accepts a documented contact email", () => {
+describe("Contact email — client-side view filter, server gate kept", () => {
+  it("contact_email is NOT a server-side matcher anymore", () => {
+    // The source's search listing carries NO contact data (it lives on the
+    // details record), so a matcher could only ever see unenriched rows and
+    // would hide everything. The search page enriches the current page's
+    // contact blocks and filters the RENDERED cards instead
+    // (cardHasApplicationEmail — the exact "Add to application" button
+    // condition). "available" and "any" therefore reach the same window.
     const p = baseParams({ contact_email: "available" });
+    expect(matches(p, mkOpp({ contact: null, enrichment: null }))).toBe(true);
     expect(
       matches(p, mkOpp({ contact: { email: "karriere@firma.de" } as Opportunity["contact"] })),
     ).toBe(true);
+    expect(matches(baseParams({ contact_email: "any" }), mkOpp({}))).toBe(true);
   });
 
-  it("accepts a provenance-checked company enrichment email", () => {
-    const p = baseParams({ contact_email: "available" });
+  it("hasRealContactEmail still gates the server side (real emails only)", () => {
     expect(
-      matches(p, mkOpp({ enrichment: { email: "jobs@firma.de" } as Opportunity["enrichment"] })),
+      hasRealContactEmail(mkOpp({ contact: { email: "karriere@firma.de" } as Opportunity["contact"] })),
     ).toBe(true);
-  });
-
-  it("a phone number is NOT an email", () => {
-    const p = baseParams({ contact_email: "available" });
     expect(
-      matches(p, mkOpp({ contact: { email: "+49 30 22954506" } as Opportunity["contact"] })),
-    ).toBe(false);
+      hasRealContactEmail(mkOpp({ enrichment: { email: "jobs@firma.de" } as Opportunity["enrichment"] })),
+    ).toBe(true);
+    // A phone number is NOT an email…
     expect(
       hasRealContactEmail(mkOpp({ contact: { email: "+49 30 22954506" } as Opportunity["contact"] })),
     ).toBe(false);
-  });
-
-  it("a website/URL is NOT an email", () => {
-    const p = baseParams({ contact_email: "available" });
+    // …nor a website/URL…
     expect(
-      matches(p, mkOpp({ contact: { email: "https://www.firma.de/karriere" } as Opportunity["contact"] })),
+      hasRealContactEmail(mkOpp({ contact: { email: "https://www.firma.de/karriere" } as Opportunity["contact"] })),
     ).toBe(false);
-  });
-
-  it("a malformed email is NOT an email", () => {
-    const p = baseParams({ contact_email: "available" });
+    // …nor a malformed address…
     expect(
-      matches(p, mkOpp({ contact: { email: "foo@bar" } as Opportunity["contact"] })),
+      hasRealContactEmail(mkOpp({ contact: { email: "foo@bar" } as Opportunity["contact"] })),
     ).toBe(false);
-  });
-
-  it("an email that appears only in free text (description) is NOT an email", () => {
-    const p = baseParams({ contact_email: "available" });
+    // …nor an email that appears only in free text (description).
     expect(
-      matches(p, mkOpp({ description: "Kontakt: bewerbung@firma.de", contact: null })),
+      hasRealContactEmail(mkOpp({ description: "Kontakt: bewerbung@firma.de", contact: null })),
     ).toBe(false);
-  });
-
-  it("no contact data at all → not available", () => {
-    const p = baseParams({ contact_email: "available" });
-    expect(matches(p, mkOpp({ contact: null, enrichment: null }))).toBe(false);
-    // ...but "any" passes everything (Show all).
-    expect(matches(baseParams({ contact_email: "any" }), mkOpp({}))).toBe(true);
+    // No contact data at all → not available.
+    expect(hasRealContactEmail(mkOpp({ contact: null, enrichment: null }))).toBe(false);
   });
 });
 
@@ -371,7 +361,8 @@ describe("Filter combinations (AND semantics, every dimension)", () => {
     freshness: "today",
     beginn: "2026-11",
     salary: "documented",
-    contact_email: "available",
+    // contact_email is deliberately absent: it is a CLIENT-SIDE view filter
+    // (see the "Contact email" describe above), not a server-side matcher.
     employment: "full_time",
     training_type: "AUSBILDUNG",
     home_office: "yes",
@@ -386,7 +377,6 @@ describe("Filter combinations (AND semantics, every dimension)", () => {
     ["posted yesterday", { posted_at: DAY(T1) }],
     ["start in the wrong month", { valid_from: DAY("2026-10-01") }],
     ["no documented salary", { salary: null }],
-    ["no real contact email", { contact: null }],
     ["part-time instead of full-time", { employment_type: "Part-time" }],
     ["dual study instead of vocational", { training_type: "DUALES_STUDIUM" }],
     ["no home office", { home_office: false }],
@@ -468,12 +458,18 @@ describe("usesScanWindow (decision boundary)", () => {
     ["beginn month", baseParams({ beginn: "2026-11" })],
     ["salary documented", baseParams({ salary: "documented" })],
     ["salary missing", baseParams({ salary: "missing" })],
-    ["contact email", baseParams({ contact_email: "available" })],
     ["employment", baseParams({ employment: "full_time" })],
     ["sort newest", baseParams({ sort: "newest" })],
     ["distance max", baseParams({ location: "Berlin", distance_max: 20 })],
   ])("%s requires the bounded scan window", (_label, params) => {
     expect(usesScanWindow(params)).toBe(true);
+  });
+
+  it("contact_email does NOT require the scan window (client-side view filter)", () => {
+    // Toggling "only offers with the Add-to-application button" must stay a
+    // cache hit on the SAME window — no server-side re-scan, no pagination
+    // change. The page is enriched and the rendered cards are filtered.
+    expect(usesScanWindow(baseParams({ contact_email: "available" }))).toBe(false);
   });
 });
 
