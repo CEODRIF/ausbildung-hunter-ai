@@ -352,7 +352,7 @@ describe("Opportunity search client invariants", () => {
     );
     // The stale-page self-heal: rows and pagination label must never
     // disagree — the state follows the page the server actually served.
-    expect(body).toContain("data.page !== next.page");
+    expect(body).toContain("page.page !== next.page");
     expect(body).toContain("stateRef.current = synced");
     expect(body).toContain("router.replace(");
   });

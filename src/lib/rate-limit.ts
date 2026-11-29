@@ -32,6 +32,11 @@ export type RateLimitScope =
   | "ai_chat"
   | "ai_search"
   | "opportunity_search"
+  // Bounded "which offers are applicable by e-mail" scan: one run walks the
+  // first result pages AND resolves each offer's details — the heavy batch
+  // sibling of opportunity_search (same rationale as ai_search: its own
+  // budget, 4/min).
+  | "opportunity_email_scan"
   | "opportunity_save"
   | "deckblatt_generate"
   | "email_oauth"
@@ -67,6 +72,8 @@ export type RateLimitScope =
  * - opportunity_search: the BA API is shared under a public client id;
  *   10/min per user keeps aggregate upstream usage far below provider
  *   abuse thresholds.
+ * - opportunity_email_scan: one run walks the first result pages and resolves
+ *   up to 200 details (cached) — heavy batch work, 4/min like ai_search.
  * - opportunity_save: each save re-resolves the offer from the source.
  * - ai_search: one run = an AI planning call + a bounded batch of upstream
  *   search + per-result detail fetches (export re-runs the batch without AI).
@@ -87,6 +94,10 @@ export const RATE_LIMITS: Record<
   ai_chat: { max: 20, windowSeconds: 60 },
   ai_search: { max: 4, windowSeconds: 60 },
   opportunity_search: { max: 10, windowSeconds: 60 },
+  // One scan = up to 10 cached page reads + ≤ 200 details lookups (cached,
+  // shared). 4/min caps the batch work per user without hurting interactive
+  // use (toggling the filter a couple of times).
+  opportunity_email_scan: { max: 4, windowSeconds: 60 },
   opportunity_save: { max: 10, windowSeconds: 60 },
   deckblatt_generate: { max: 3, windowSeconds: 60 },
   email_oauth: { max: 5, windowSeconds: 60 },

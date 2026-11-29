@@ -45,6 +45,26 @@ export const OPPORTUNITY_SCHEMA_VERSION = 8;
  */
 export const SEARCH_SOURCE_LIMIT = 10_000;
 
+/** Bounded e-mail scan ("only offers with the Add-to-application button"):
+ *  how many results of the user's search are checked for a documented
+ *  application e-mail. The source documents e-mails only in offer DETAILS, so
+ *  this bound is what makes the answer computable at all — the UI states it
+ *  honestly instead of faking a global total. */
+export const EMAIL_SCAN_LIMIT = 200;
+
+/** Response of the bounded e-mail scan (`/api/opportunities/email-scan`). */
+export interface EmailScanResponse {
+  /** Offers carrying the "Add to application" button, in search order. */
+  results: Opportunity[];
+  /** How many results of the user's search were actually checked. */
+  scanned: number;
+  /** The underlying search total (the scan never claims to cover more). */
+  total: number;
+  /** True when the WHOLE result set was checked (≤ EMAIL_SCAN_LIMIT). */
+  exhausted: boolean;
+  match_available: boolean;
+}
+
 export type OpportunitySort =
   "relevance" | "newest" | "oldest" | "salary" | "distance" | "match";
 

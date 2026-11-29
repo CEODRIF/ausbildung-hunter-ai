@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 /**
- * "إضافة إلى التقديم فقط" — the view filter ABOVE the filter panel.
+ * "إضافة إلى التقديم فقط" — the toggle ABOVE the filter panel.
  *
- * The source's search listing carries NO contact data, so "only offers with
- * the Add-to-application button" cannot be a server-side matcher (it would
- * hide everything). The search page enriches the current page's contact
- * blocks and filters the RENDERED cards with the exact button condition
- * (cardHasApplicationEmail). Pinned here:
+ * The source's search listing carries NO contact data (the e-mail lives on the
+ * details record), so the toggle cannot be a search filter: it triggers the
+ * bounded server-side scan (`/api/opportunities/email-scan`) that walks the
+ * first result pages of the user's CURRENT search and returns ONLY the real
+ * e-mail offers. Pinned here:
  *
- *  1. `email=available` renders ONLY the cards that carry the button, with
- *     the honest per-page note ("1 von 3 …") and the toggle pressed;
- *  2. the toggle is a pure VIEW filter — switching it back renders every
- *     card again without a new search;
- *  3. when the filter hides every offer of the loaded page, an honest
- *     empty state is shown (never a blank list, never "no results at all").
+ *  1. `email=available` renders ONLY the e-mail offers the scan found, with
+ *     the REAL found count on the toggle and the honest bound note;
+ *  2. the scan request carries the user's search state (and no page/email —
+ *     the scan owns both);
+ *  3. switching the toggle off returns to the plain, unfiltered search;
+ *  4. a scan that finds nothing shows the honest empty state (never a blank
+ *     list, never "no results at all").
  */
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
@@ -94,36 +95,46 @@ function oppFixture(ref: string, contactEmail: string | null) {
 /** Three offers — only K2 documents an application email. */
 const MIXED_RESULTS = [
   oppFixture("K1", null),
-  oppFixture("K2", "karriere@firma.de"),
+  oppFixture("K2", "karriere@firma-hamburg.de"),
   oppFixture("K3", null),
 ];
-/** Three offers, NONE of them with an application email. */
-const NO_EMAIL_RESULTS = [
-  oppFixture("N1", null),
-  oppFixture("N2", null),
-  oppFixture("N3", null),
-];
+/** The scan's answer for the same search: only the e-mail offer. */
+const SCAN_RESULTS = [MIXED_RESULTS[1]];
 
-function stubSearch(results: unknown[]) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({
+let fetchMock: ReturnType<typeof vi.fn>;
+
+function stubSource() {
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const isScan = url.includes("/api/opportunities/email-scan");
+    const results = isScan ? SCAN_RESULTS : MIXED_RESULTS;
+    return {
       ok: true,
       status: 200,
-      json: async () => ({
-        results,
-        page: 1,
-        total: results.length,
-        scan_truncated: false,
-        mode: "upstream",
-        match_available: false,
-      }),
+      json: async () =>
+        isScan
+          ? {
+              results,
+              scanned: 3,
+              total: 3,
+              exhausted: true,
+              match_available: false,
+            }
+          : {
+              results,
+              page: 1,
+              total: results.length,
+              scan_truncated: false,
+              mode: "upstream",
+              match_available: false,
+            },
       headers: new Headers(),
-    })),
-  );
+    };
+  });
+  vi.stubGlobal("fetch", fetchMock);
 }
 
-beforeEach(() => stubSearch(MIXED_RESULTS));
+beforeEach(stubSource);
 
 afterEach(() => {
   cleanup();
@@ -153,8 +164,8 @@ const findToggle = (container: HTMLElement) =>
     b.textContent?.includes("Nur mit E-Mail-Bewerbung"),
   ) as HTMLButtonElement | undefined;
 
-describe("the Add-to-application view filter (above the filter panel)", () => {
-  it("email=available renders ONLY the offers carrying the button, with the per-page note", async () => {
+describe("the Add-to-application toggle (bounded e-mail scan)", () => {
+  it("shows ONLY the e-mail offers the scan found, with the real count and the honest bound", async () => {
     const { container } = renderSearch(EMAIL_ONLY_URL);
     const button = findToggle(container);
     expect(button).toBeDefined();
@@ -163,11 +174,33 @@ describe("the Add-to-application view filter (above the filter panel)", () => {
     await waitFor(() => {
       expect(cardIds(container)).toEqual(["arbeitsagentur:K2"]);
     });
-    // The honest note: how many offers of THIS page carry the button.
-    expect(container.textContent).toContain("1 von 3 Angeboten");
+    // The REAL found count on the toggle…
+    expect(button?.textContent).toContain("1");
+    // …and the honest bound: how many results were checked.
+    expect(container.textContent).toContain("1 von 3 geprüften");
+    expect(container.textContent).toContain(
+      "Geprüft werden daher die ersten 3 deiner 3 Ergebnisse",
+    );
   });
 
-  it("the toggle is a VIEW filter — switching back shows every card again", async () => {
+  it("the scan request carries the search state — and no page or email param", async () => {
+    renderSearch(EMAIL_ONLY_URL);
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("email-scan"))).toBe(true);
+    });
+    const scanUrl = String(
+      fetchMock.mock.calls.find((c) =>
+        String(c[0]).includes("email-scan"),
+      )![0],
+    );
+    const query = new URL(scanUrl, "http://localhost").searchParams;
+    expect(query.get("goal")).toBe("ausbildung");
+    // The scan owns paging and e-mail filtering — the client sends neither.
+    expect(query.get("page")).toBeNull();
+    expect(query.get("email")).toBeNull();
+  });
+
+  it("switching the toggle off returns to the plain, unfiltered search", async () => {
     const { container } = renderSearch(EMAIL_ONLY_URL);
     const button = findToggle(container)!;
     await waitFor(() => expect(cardIds(container)).toEqual(["arbeitsagentur:K2"]));
@@ -183,12 +216,26 @@ describe("the Add-to-application view filter (above the filter panel)", () => {
     expect(button.getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("hiding every offer of the loaded page shows an honest empty state", async () => {
-    stubSearch(NO_EMAIL_RESULTS);
+  it("a scan that finds nothing shows the honest empty state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          results: [],
+          scanned: 3,
+          total: 3,
+          exhausted: true,
+          match_available: false,
+        }),
+        headers: new Headers(),
+      })),
+    );
     const { container } = renderSearch(EMAIL_ONLY_URL);
     await waitFor(() => {
       expect(container.textContent).toContain(
-        "Keine Angebote mit E-Mail-Bewerbung auf dieser Seite",
+        "Keine E-Mail-Bewerbung unter den ersten 3 Ergebnissen",
       );
     });
     expect(cardIds(container)).toEqual([]);

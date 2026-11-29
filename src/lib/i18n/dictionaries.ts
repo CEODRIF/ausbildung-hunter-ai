@@ -1075,8 +1075,14 @@ const de = {
     contactEmail: "Kontakt-E-Mail",
     emailAvailable: "Nur mit E-Mail",
     applicableOnly: "Nur mit E-Mail-Bewerbung",
-    applicableOnlyNote: "{visible} von {total} Angeboten auf dieser Seite",
-    applicableOnlyEmpty: "Keine Angebote mit E-Mail-Bewerbung auf dieser Seite",
+    applicableOnlyNote:
+      "{visible} von {scanned} geprüften Angeboten haben eine E-Mail-Bewerbung",
+    applicableOnlyWhy:
+      "E-Mail-Adressen liegen bei der Quelle nur in den Details jedes Angebots. Geprüft werden daher die ersten {scanned} deiner {total} Ergebnisse — eine Gesamtzahl über alle gibt es nicht.",
+    applicableOnlyEmpty:
+      "Keine E-Mail-Bewerbung unter den ersten {scanned} Ergebnissen",
+    applicableOnlyScanning:
+      "Die ersten {count} Ergebnisse werden auf E-Mail-Bewerbungen geprüft …",
     ph: {
       keyword: "Stichwort (z. B. Mechatronik, Marketing)",
       role: "Tätigkeit / Beruf (z. B. Kaufmann)",
@@ -4032,8 +4038,14 @@ const en: Dict = {
     contactEmail: "Contact email",
     emailAvailable: "Email available only",
     applicableOnly: "Email applications only",
-    applicableOnlyNote: "{visible} of {total} offers on this page",
-    applicableOnlyEmpty: "No email-application offers on this page",
+    applicableOnlyNote:
+      "{visible} of the {scanned} checked offers have an email application",
+    applicableOnlyWhy:
+      "The source documents email addresses only in each offer's details. The first {scanned} of your {total} results are therefore checked — a total across ALL results cannot exist.",
+    applicableOnlyEmpty:
+      "No email application among the first {scanned} results",
+    applicableOnlyScanning:
+      "Checking the first {count} results for email applications …",
     ph: {
       keyword: "Keyword (e.g. mechatronics, marketing)",
       role: "Role / occupation (e.g. Kaufmann)",
@@ -6975,8 +6987,14 @@ const fr: Dict = {
     contactEmail: "E-mail de contact",
     emailAvailable: "Avec e-mail uniquement",
     applicableOnly: "Candidatures par e-mail uniquement",
-    applicableOnlyNote: "{visible} sur {total} offres de cette page",
-    applicableOnlyEmpty: "Aucune offre de candidature par e-mail sur cette page",
+    applicableOnlyNote:
+      "{visible} des {scanned} offres vérifiées ont une candidature par e-mail",
+    applicableOnlyWhy:
+      "La source ne documente les adresses e-mail que dans les détails de chaque offre. Les {scanned} premiers résultats sur {total} sont donc vérifiés — un total sur TOUS les résultats n'existe pas.",
+    applicableOnlyEmpty:
+      "Aucune candidature par e-mail parmi les {scanned} premiers résultats",
+    applicableOnlyScanning:
+      "Vérification des {count} premiers résultats …",
     ph: {
       keyword: "Mot-clé (ex. mécanique, marketing)",
       role: "Fonction / métier (ex. Kaufmann)",
@@ -9908,8 +9926,11 @@ const ar: Dict = {
     contactEmail: "بريد التواصل",
     emailAvailable: "الذي يتوفر بريد له فقط",
     applicableOnly: "إضافة إلى التقديم فقط",
-    applicableOnlyNote: "{visible} من {total} عرضًا في هذه الصفحة",
-    applicableOnlyEmpty: "لا توجد عروض فيها زر إضافة إلى التقديم في هذه الصفحة",
+    applicableOnlyNote: "{visible} من {scanned} عرضًا مفحوصًا فيها بريد تقديم",
+    applicableOnlyWhy:
+      "المصدر يوثّق البريد الإلكتروني في تفاصيل كل عرض فقط. لذلك نفحص أول {scanned} من نتائجك ({total}) — لا يمكن وجود عدد كلي لكل النتائج.",
+    applicableOnlyEmpty: "لا يوجد بريد تقديم ضمن أول {scanned} نتيجة",
+    applicableOnlyScanning: "جارٍ فحص أول {count} عرضًا بحثًا عن بريد التقديم …",
     ph: {
       keyword: "كلمة مفتاحية (مثال: ميكاترونيكس، تسويق)",
       role: "الوظيفة / المهنة (مثال: Kaufmann)",
