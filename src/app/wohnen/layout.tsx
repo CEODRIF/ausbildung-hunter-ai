@@ -25,6 +25,7 @@ export default async function WohnenLayout({
   return (
     <AppShell
       profile={profile}
+      currentPlanLabel={gate.currentPlanLabel}
       topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}
     >
       {children}
