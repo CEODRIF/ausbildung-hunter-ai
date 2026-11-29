@@ -29,6 +29,17 @@ export default async function OpportunitiesPage({
   // Only validated, whitelisted filter values reach the client; anything else
   // is dropped server-side.
   const initialUrlState = sanitizeSearchUrlState(entries);
+  // "Back to jobs" hand-off: the offer the reader was just reading (the
+  // detail page puts its own route-param id here). Shape-validated only — the
+  // list scroll target, nothing more.
+  const rawReturnTo = raw.return_to;
+  const returnToId =
+    typeof rawReturnTo === "string" &&
+    rawReturnTo.length >= 3 &&
+    rawReturnTo.length <= 200 &&
+    !rawReturnTo.includes(" ")
+      ? rawReturnTo
+      : null;
   const defaultGoal = profile.selected_goal ?? "arbeit";
   return (
     <div className="bg-background px-4 py-6 sm:px-6 lg:px-10">
@@ -51,6 +62,7 @@ export default async function OpportunitiesPage({
             defaultGoal={defaultGoal}
             initialUrlState={initialUrlState}
             searchEntitlement={searchEntitlement}
+            returnToId={returnToId}
           />
         </div>
       </div>
