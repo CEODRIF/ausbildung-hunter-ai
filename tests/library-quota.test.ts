@@ -21,6 +21,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
  *      grant, malformed/denied outcomes fail closed (db_error /
  *      quota_exhausted), and p_user_id is ALWAYS the session user id
  *      (no impersonation path exists in this module).
+ *   5. deployment-gap fallback: the quota schema missing from the database
+ *      (migration 20261204000000 not applied) no longer blocks the download
+ *      forever — the initiation is granted on the entitlement gate alone
+ *      (the plan gate is NEVER relaxed: free / no-plan users still get
+ *      no_eligible_plan before any RPC), the daily counter is simply not
+ *      enforceable, and the server log names the artifact to apply.
  *
  * Mock boundary: the supabase clients + the entitlement resolver
  * (getEntitlements is the trusted subscription source — see
@@ -473,7 +479,7 @@ describe("initiateBookDownload — quota consume", () => {
     }
   });
 
-  it("RPC failure because the QUOTA TABLE is missing (42P01) → quota_unavailable, loud migration log, no grant", async () => {
+  it("RPC failure because the QUOTA TABLE is missing (42P01) → granted on the plan gate (fallback), loud migration log, nothing consumed", async () => {
     const state = makeAdminMock();
     withBook(state);
     vi.mocked(getEntitlements).mockResolvedValue(ent("pro", "subscription"));
@@ -488,11 +494,16 @@ describe("initiateBookDownload — quota consume", () => {
     });
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await initiateBookDownload(USER, BOOK_ID);
+    // Deployment-gap fallback: the entitlement gate (steps 1–2) already
+    // passed, so the download is GRANTED and the URL delivered — the daily
+    // counter simply cannot run while its schema is absent. `remaining`
+    // reports the full plan allotment (nothing was consumed).
     expect(result).toEqual({
-      ok: false,
-      error: "quota_unavailable",
-      remaining: 0,
+      ok: true,
+      url: PUBLISHED_BOOK.download_url,
+      remaining: 30,
       tier: "pro",
+      deduplicated: false,
     });
     // The log names the exact artifact to apply (deployment gap, not a
     // transient fault) — and never a URL, token, or book id.
@@ -502,7 +513,7 @@ describe("initiateBookDownload — quota consume", () => {
     spy.mockRestore();
   });
 
-  it("RPC failure because the FUNCTION is missing (PostgREST 404 schema cache) → quota_unavailable", async () => {
+  it("RPC failure because the FUNCTION is missing (PostgREST 404 schema cache) → granted on the plan gate (fallback)", async () => {
     const state = makeAdminMock();
     withBook(state);
     vi.mocked(getEntitlements).mockResolvedValue(ent("trial", "subscription"));
@@ -518,10 +529,38 @@ describe("initiateBookDownload — quota consume", () => {
     });
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await initiateBookDownload(USER, BOOK_ID);
-    expect(result.ok === false && result.error).toBe("quota_unavailable");
+    expect(result).toEqual({
+      ok: true,
+      url: PUBLISHED_BOOK.download_url,
+      remaining: 1,
+      tier: "trial",
+      deduplicated: false,
+    });
     const logged = spy.mock.calls.map((c) => String(c[0])).join("\n");
     expect(logged).toContain("20261204000000_book_download_quota.sql");
     spy.mockRestore();
+  });
+
+  it("missing quota schema NEVER grants free / no-plan users (the entitlement gate still fails closed)", async () => {
+    const state = makeAdminMock();
+    withBook(state);
+    vi.mocked(getEntitlements).mockResolvedValue(ent("free", "default"));
+    state.rpc.mockResolvedValue({
+      data: null,
+      error: {
+        message: 'relation "public.book_download_quota" does not exist',
+        code: "42P01",
+      },
+    });
+    const result = await initiateBookDownload(USER, BOOK_ID);
+    // The fallback only relaxes the DAILY COUNTER — never the plan gate.
+    expect(result).toEqual({
+      ok: false,
+      error: "no_eligible_plan",
+      remaining: 0,
+      tier: "none",
+    });
+    expect(state.rpc).not.toHaveBeenCalled();
   });
 
   it("a RUNTIME SQL fault inside the RPC (not a missing schema) stays db_error", async () => {
