@@ -286,9 +286,12 @@ describe("route integration: 429 before business logic", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("x-ratelimit-limit")).toBe("10");
+    // The public search page opts into the bounded contact enrichment
+    // (button visibility for e-mail offers) — the other callers stay lean.
     expect(searchOpportunities).toHaveBeenCalledWith(
       expect.objectContaining({ keyword: "" }),
       { userId: USER_ID },
+      { enrichContact: true },
     );
   });
 

@@ -11,6 +11,7 @@ import {
   updateCompanyAction,
 } from "@/app/auto-bewerb/actions";
 import {
+  adExtractSchema,
   AUTO_BEWERB_COMPANY_LIMIT,
   isValidEmail,
   normalizeCompanyKey,
@@ -65,6 +66,51 @@ function analyzeErrorFor(code: string | undefined, serverError: string | undefin
     default:
       return serverError ?? t("autoBewerb.analyzeError");
   }
+}
+
+/**
+ * Fields the opportunity bridge fills from DOCUMENTED source data (the
+ * official offer record). When the auto-analysis completes for such a company,
+ * these source values WIN over the model's extraction: a verified application
+ * email (the EMAIL-ONLY gate) must never be replaced by a model guess, and the
+ * model only CONTRIBUTES what the source does not document (address, soft
+ * skills, ambiguity flags, …).
+ */
+const SOURCE_TRUTH_FIELDS = [
+  "jobTitle",
+  "occupation",
+  "company",
+  "location",
+  "startDate",
+  "applicationDeadline",
+  "requiredQualifications",
+  "preferredQualifications",
+  "technicalSkills",
+  "softSkills",
+  "languageRequirements",
+  "educationRequirement",
+  "responsibilities",
+  "requestedDocuments",
+  "contactPerson",
+  "applicationEmail",
+  "applicationMethod",
+] as const;
+
+/** Merge an AI extraction onto a source-documented extract (see above). */
+export function mergeAutoAnalysis(
+  source: AdExtract | null,
+  ai: AdExtract,
+): AdExtract {
+  if (!source) return ai;
+  const merged: Record<string, unknown> = { ...ai };
+  for (const field of SOURCE_TRUTH_FIELDS) {
+    const value = source[field];
+    const present = Array.isArray(value)
+      ? value.length > 0
+      : value !== "" && value !== null && value !== undefined;
+    if (present) merged[field] = value;
+  }
+  return adExtractSchema.parse(merged);
 }
 
 /**
@@ -147,6 +193,81 @@ export function Step2Companies() {
     }, 300);
     return () => window.clearTimeout(id);
   }, [adText]);
+
+  // AUTO-ANALYSIS for offers transferred from the job search ("إضافة إلى
+  // التقديم"): the search page redirects here as ?auto_analyze=<companyId>.
+  // The row already carries EVERY source-documented field (the bridge); this
+  // completes the picture with the same AI analysis the Analyze button runs —
+  // same route, same daily quota, same localized errors — so the whole offer
+  // lands "in its place" without another manual step. One-shot per company:
+  // the param is stripped immediately, so a refresh never re-charges quota.
+  // A failure keeps the company (with its source fields) and shows the same
+  // accurate, localized note the manual flow uses — the user can retry via
+  // Analyze as usual.
+  // Claim the hand-off during the FIRST client render (reading the URL is not
+  // a side effect — no effect needed to read it).
+  const [autoAnalyzeId, setAutoAnalyzeId] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("auto_analyze"),
+  );
+  const [autoAnalyzing, setAutoAnalyzing] = useState(false);
+  // Strip the param right away: a page refresh must never re-trigger the
+  // hand-off (the analysis is charged to the daily AI quota when it runs).
+  useEffect(() => {
+    if (autoAnalyzeId && typeof window !== "undefined") {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [autoAnalyzeId]);
+  useEffect(() => {
+    if (!autoAnalyzeId || autoAnalyzing) return;
+    const row = ws.companies.find((c) => c.company.id === autoAnalyzeId)?.company;
+    if (!row || row.ad_analysis || !row.ad_raw?.trim()) {
+      // Unknown / already-deleted row, already analyzed, or no ad text to
+      // analyze — inert (the claim stays but never fetches: the guards above
+      // hold for every later render too). Never an error for the user.
+      return;
+    }
+    // One-shot hand-off: the claim (autoAnalyzeId) is cleared in the run's
+    // finally, so this synchronous start state can never loop.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAutoAnalyzing(true);
+    setAnalyzeError(null);
+    void (async () => {
+      try {
+        const res = await fetch("/api/auto-bewerb/analyze-ad", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adText: row.ad_raw, companyId: row.id }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          code?: string;
+          extract?: AdExtract;
+          analysis?: AdAnalysis;
+        };
+        if (!res.ok || !data.extract || !data.analysis) {
+          setAnalyzeError(analyzeErrorFor(data.code, data.error, t));
+          return;
+        }
+        const saved = await updateCompanyAction(row.id, {
+          extract: mergeAutoAnalysis(row.ad_extracted, data.extract),
+          analysis: data.analysis,
+        });
+        if (saved.ok) {
+          await refresh();
+          notify("success", t("autoBewerb.saved"));
+        } else {
+          setAnalyzeError(t("autoBewerb.saveError"));
+        }
+      } catch {
+        setAnalyzeError(t("autoBewerb.analyzeError"));
+      } finally {
+        setAutoAnalyzing(false);
+        setAutoAnalyzeId(null);
+      }
+    })();
+  }, [autoAnalyzeId, autoAnalyzing, ws.companies, refresh, notify, t]);
 
   const analyze = async () => {
     setAnalyzing(true);
@@ -338,6 +459,7 @@ export function Step2Companies() {
               key={c.company.id}
               view={c}
               selected={companyId === c.company.id}
+              analyzing={autoAnalyzing && autoAnalyzeId === c.company.id}
               onSelect={() => selectCompany(c.company.id)}
               onEdit={() => setEditing(c.company)}
               onDelete={() => setDeleting(c.company)}
@@ -392,6 +514,7 @@ export function Step2Companies() {
 function CompanyCard({
   view,
   selected,
+  analyzing,
   onSelect,
   onEdit,
   onDelete,
@@ -399,6 +522,8 @@ function CompanyCard({
 }: {
   view: { company: AutoBewerbCompanyRow };
   selected: boolean;
+  /** True while the transferred offer's AI analysis is running. */
+  analyzing?: boolean;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -452,6 +577,14 @@ function CompanyCard({
           </span>
         ) : (
           <span className="shrink-0">{statusPill(c.status, t)}</span>
+        )}
+        {analyzing && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted"
+            title={t("autoBewerb.analyzingButton")}
+          >
+            <RefreshCw size={12} className="animate-spin" /> {t("autoBewerb.analyzingButton")}
+          </span>
         )}
         <div className="flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="sm" onClick={onEdit} disabled={locked} title={t("autoBewerb.editCompany")}>

@@ -33,6 +33,22 @@ import {
   quotaDataFromEntitlement,
 } from "@/components/quota-indicator";
 import type { FeatureEntitlement } from "@/lib/billing/entitlement-service";
+import { addOpportunityToApplicationCenterAction } from "@/app/auto-bewerb/actions";
+
+/** The offer is applicable BY E-MAIL: the source-documented contact block or
+ *  the provenance-checked enrichment carries a structurally valid address.
+ *  Client-side mirror of the server's hasRealContactEmail (the provider
+ *  module is server-only) — it only decides BUTTON VISIBILITY; the server
+ *  re-checks on every add (the backstop). */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function cardHasApplicationEmail(opportunity: Opportunity): boolean {
+  const contactEmail = opportunity.contact?.email;
+  const enrichmentEmail = opportunity.enrichment?.email;
+  return (
+    (contactEmail !== null && contactEmail !== undefined && EMAIL_SHAPE.test(contactEmail)) ||
+    (enrichmentEmail !== null && enrichmentEmail !== undefined && EMAIL_SHAPE.test(enrichmentEmail))
+  );
+}
 
 interface OpportunitySearchProps {
   defaultGoal: "ausbildung" | "arbeit";
@@ -232,6 +248,39 @@ export function OpportunitySearch({
       });
     },
     [],
+  );
+  // "Add to application center" (e-mail offers only): one in-flight add at a
+  // time; per-card stable error code (localized inline on that card).
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [addError, setAddError] = useState<{ id: string; code: string } | null>(null);
+  const addToCenter = useCallback(
+    async (opportunityId: string) => {
+      if (addingId) return;
+      setAddingId(opportunityId);
+      setAddError(null);
+      try {
+        const result = await addOpportunityToApplicationCenterAction(opportunityId);
+        if (result.ok) {
+          // Everything was transferred — go to the application center. The
+          // auto_analyze hand-off makes the center complete the offer's AI
+          // analysis automatically (same route/quota as the manual Analyze
+          // button), so every field lands in its place without another click.
+          const companyId = result.value?.id;
+          router.push(
+            companyId
+              ? `/auto-bewerb?auto_analyze=${encodeURIComponent(companyId)}`
+              : "/auto-bewerb",
+          );
+        } else {
+          setAddError({ id: opportunityId, code: result.code });
+        }
+      } catch {
+        setAddError({ id: opportunityId, code: "add_failed" });
+      } finally {
+        setAddingId(null);
+      }
+    },
+    [addingId, router],
   );
   // View Details double-click guard: the id currently opening (any row
   // stays disabled while one is).
@@ -1271,6 +1320,24 @@ export function OpportunitySearch({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1.5">
+                      {/* "Add to application center" — ONLY on offers the
+                          source documents an application e-mail for (the
+                          server re-checks on every add; the e-mail gate is
+                          the feature's contract). */}
+                      {cardHasApplicationEmail(opportunity) && (
+                        <button
+                          type="button"
+                          disabled={addingId !== null}
+                          aria-busy={addingId === opportunity.id}
+                          onClick={() => void addToCenter(opportunity.id)}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-full bg-accent px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <Icon name="send" size={12} />
+                          {addingId === opportunity.id
+                            ? t("search.addingToCenter")
+                            : t("search.addToCenter")}
+                        </button>
+                      )}
                       <a
                         href={opportunity.application_url ?? opportunity.source_url}
                         target="_blank"
@@ -1290,6 +1357,12 @@ export function OpportunitySearch({
                       />
                     </div>
                   </div>
+
+                  {addError?.id === opportunity.id && (
+                    <p role="alert" className="mt-2 text-xs font-semibold text-danger">
+                      {t(`search.addToCenterErrors.${addError.code}`)}
+                    </p>
+                  )}
 
                   {opportunity.match && (
                     <div className="mt-3 rounded-2xl bg-surface-2 p-3.5">

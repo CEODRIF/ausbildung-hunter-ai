@@ -75,6 +75,8 @@ import {
 import { processProfilePhoto, resolvePhotoDataUrl } from "./profile-photo-process";
 import type { AutoBewerbProfilePhotoRow } from "./schema";
 import { SIGNATURE_MIME, signatureStoragePaths, validateSignature } from "./signature";
+import type { Opportunity } from "@/lib/opportunities/types";
+import { hasRealContactEmail } from "@/lib/opportunities/providers/arbeitsagentur";
 
 /**
  * AUTO BEWERB — server-side data + dispatch engine (the /auto-bewerb workflow).
@@ -937,6 +939,129 @@ export async function createAutoBewerbCompany(
    // Unreachable — every loop iteration returns (success or a classified
    // error). Kept for exhaustiveness.
    return fail("storage_error", "Speichern fehlgeschlagen. Bitte erneut versuchen.");
+}
+
+// ---------------------------------------------------------------------------
+// Opportunity bridge — "Add to application center" from the job search
+// ---------------------------------------------------------------------------
+
+/**
+ * Build the ad text for an opportunity row from DOCUMENTED source facts only.
+ *
+ * The published description is the ad text itself. When the source documents
+ * no description (or a fragment too short to carry a campaign), a minimal
+ * skeleton is composed from the record's own fields — title, employer,
+ * location, occupation, contact block, application URL, source URL. Nothing
+ * is ever invented: every line traces back to the source record.
+ */
+export function buildOpportunityAdText(opportunity: Opportunity): string {
+  const description = (opportunity.description ?? "").trim();
+  const lines = [
+    opportunity.title,
+    opportunity.company_name ? `Arbeitgeber: ${opportunity.company_name}` : null,
+    opportunity.location ? `Ort: ${opportunity.location}` : null,
+    opportunity.profession ? `Beruf: ${opportunity.profession}` : null,
+    opportunity.contact?.person
+      ? `Ansprechpartner: ${opportunity.contact.person}`
+      : null,
+    opportunity.contact?.email ? `E-Mail: ${opportunity.contact.email}` : null,
+    opportunity.contact?.phone ? `Telefon: ${opportunity.contact.phone}` : null,
+    opportunity.application_url
+      ? `Bewerbung: ${opportunity.application_url}`
+      : null,
+    `Quelle: ${opportunity.source_url}`,
+  ].filter((line): line is string => Boolean(line));
+  const text = [description, ...lines].filter(Boolean).join("\n\n");
+  return text.slice(0, 30_000);
+}
+
+/**
+ * Map the source-documented opportunity fields onto the studio's AdExtract
+ * contract (strictly Zod-validated — a malformed value fails closed instead
+ * of persisting garbage). Missing source data stays empty, never guessed.
+ */
+export function buildOpportunityAdExtract(
+  opportunity: Opportunity,
+): AdExtract {
+  const built = adExtractSchema.parse({
+    jobTitle: opportunity.title.slice(0, 200),
+    occupation: (opportunity.profession ?? "").slice(0, 200),
+    company: (opportunity.company_name ?? "").slice(0, 200),
+    companyAddress: "",
+    location: (opportunity.location ?? "").slice(0, 200),
+    startDate: (opportunity.valid_from ?? "").slice(0, 100),
+    applicationDeadline: (opportunity.application_deadline ?? "").slice(0, 100),
+    requiredQualifications: opportunity.requirements
+      .slice(0, 30)
+      .map((line) => line.slice(0, 300)),
+    preferredQualifications: [],
+    technicalSkills: opportunity.required_skills
+      .slice(0, 40)
+      .map((skill) => skill.slice(0, 120)),
+    softSkills: [],
+    languageRequirements: opportunity.required_languages
+      .slice(0, 20)
+      .map((language) => language.slice(0, 200)),
+    educationRequirement: (opportunity.education_requirement?.raw ?? "").slice(
+      0,
+      300,
+    ),
+    responsibilities: opportunity.tasks
+      .slice(0, 30)
+      .map((line) => line.slice(0, 400)),
+    requestedDocuments: [],
+    applicationMethod: opportunity.contact?.email
+      ? "per E-Mail"
+      : opportunity.application_url
+        ? "über das Portal"
+        : "",
+    contactPerson: (opportunity.contact?.person ?? "").slice(0, 200),
+    applicationEmail: (opportunity.contact?.email ?? "").slice(0, 320),
+    companyNotes: [],
+    missingOrAmbiguous: [],
+  });
+  return built;
+}
+
+/**
+ * Add a REAL opportunity (official source) to the user's application center —
+ * the server side of the search card's "Add to application" button.
+ *
+ *   - the opportunity is SERVER-RESOLVED from the authoritative source by the
+ *     caller (resolveOpportunityCached); the browser supplies only the key;
+ *   - the EMAIL-ONLY rule is enforced here as well as at the action: without
+ *     a documented contact email the offer cannot be applied to automatically
+ *     and the add is refused (fail-closed — the caller maps this to its
+ *     localized "no application email" message);
+ *   - createAutoBewerbCompany performs the unchanged dedupe, the 100-company
+ *     slot allocation, auto-confirm and auto-approve — this bridge only
+ *     assembles the documented input.
+ */
+export async function addAutoBewerbCompanyFromOpportunity(
+  userId: string,
+  opportunity: Opportunity,
+): Promise<AutoBewerbOpResult<AutoBewerbCompanyRow>> {
+  if (!(await hasAutoBewerbSchema()))
+    return fail(
+      "schema_pending",
+      "Die Datenbank der Bewerbungszentrale wird vorbereitet.",
+    );
+  if (!hasRealContactEmail(opportunity))
+    return fail(
+      "invalid_recipient",
+      "Die Anzeige enthält keine Bewerbungs-E-Mail-Adresse.",
+    );
+  const adRaw = buildOpportunityAdText(opportunity);
+  if (adRaw.length < 1)
+    return fail("invalid_recipient", "Bitte einen Anzeigentext eingeben.");
+  const extract = buildOpportunityAdExtract(opportunity);
+  const company = (opportunity.company_name ?? "").trim() || null;
+  return createAutoBewerbCompany(userId, {
+    adRaw,
+    company,
+    extract,
+    analysis: null,
+  });
 }
 
 /** The user's ACTIVE working list — only RESERVED companies (draft / ready /

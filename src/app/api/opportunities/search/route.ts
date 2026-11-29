@@ -116,7 +116,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await searchOpportunities(params, { userId: user.id });
+    // enrichContact: the public search page needs the source-documented
+    // contact e-mail per card (the "add to application" button only appears
+    // on offers that are applicable by e-mail). Bounded + cached + graceful
+    // — see enrichContactForPage. Other callers (dashboard, AI search) keep
+    // the lean contact-free listing.
+    const result = await searchOpportunities(
+      params,
+      { userId: user.id },
+      { enrichContact: true },
+    );
     // Success: the reservation becomes a consumed operation.
     await completeFeatureOp(user.id, "opportunity_search", runId);
     return NextResponse.json(result, { headers: rateLimitHeaders(limited) });

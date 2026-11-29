@@ -3,6 +3,7 @@
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
 import {
+  addAutoBewerbCompanyFromOpportunity,
   cancelAutoBewerbBatch,
   cancelAutoBewerbSend,
   createAutoBewerbBatch,
@@ -33,6 +34,9 @@ import {
   type AutoBewerbEmailSettings,
 } from "@/lib/auto-bewerb/schema";
 import { sanitizeEmailHtml } from "@/lib/application-drafts";
+import { resolveOpportunityCached } from "@/lib/opportunities/search";
+import { hasRealContactEmail } from "@/lib/opportunities/providers/arbeitsagentur";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * AUTO BEWERB — server actions.
@@ -153,6 +157,82 @@ export async function addCompanyAction(input: {
     analysis: input.analysis ?? null,
     profileSnapshot: input.profileHash ? { cvHash: input.profileHash } : null,
   });
+  return toResult(res) as ActionResult<AutoBewerbCompanyRow>;
+}
+
+/**
+ * Add a REAL opportunity from the job search to the application center —
+ * the server side of the search card's "Add to application" button.
+ *
+ * The browser supplies ONLY the opportunity key. Everything else is
+ * server-derived:
+ *   1. the record is re-resolved from the authoritative source (short-lived
+ *      details cache — never from URL/browser data);
+ *   2. the EMAIL-ONLY rule is enforced: an offer without a documented
+ *      application email cannot be applied to automatically (the button never
+ *      appears for those; this gate is the server-side backstop);
+ *   3. every company field is filled from the source record by the engine
+ *      bridge (ad text, extract, contact email, dates, requirements).
+ *
+ * Stable codes only — the client maps them to localized messages:
+ * unauthorized / rate_limited / invalid_opportunity /
+ * opportunity_unavailable / no_contact_email / engine codes
+ * (schema_pending, company_duplicate, workflow_full, slot_conflict,
+ * storage_error, invalid_recipient).
+ */
+export async function addOpportunityToApplicationCenterAction(
+  opportunityId: string,
+): Promise<ActionResult<AutoBewerbCompanyRow>> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) return unauthorized();
+  // Each call re-resolves the offer from the source (cached) — the same
+  // budget as saving an opportunity protects the shared BA client id.
+  const limited = await checkRateLimit("opportunity_save", user.id);
+  if (!limited.allowed) {
+    return { ok: false, code: "rate_limited", message: "rate_limited" };
+  }
+  if (
+    typeof opportunityId !== "string" ||
+    opportunityId.length < 3 ||
+    opportunityId.length > 200
+  ) {
+    return {
+      ok: false,
+      code: "invalid_opportunity",
+      message: "invalid_opportunity",
+    };
+  }
+  let opportunity: Awaited<
+    ReturnType<typeof resolveOpportunityCached>
+  > | null = null;
+  try {
+    opportunity = await resolveOpportunityCached(opportunityId);
+  } catch (error) {
+    // Not-found / provider failures stay server-side; the client gets the
+    // stable code (no source message, no URL).
+    console.error(
+      "[auto-bewerb] opportunity resolve failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    return {
+      ok: false,
+      code: "opportunity_unavailable",
+      message: "opportunity_unavailable",
+    };
+  }
+  // Fail closed on an unresolved record (a provider bug must never reach the
+  // email gate with an undefined record).
+  if (!opportunity) {
+    return {
+      ok: false,
+      code: "opportunity_unavailable",
+      message: "opportunity_unavailable",
+    };
+  }
+  if (!hasRealContactEmail(opportunity)) {
+    return { ok: false, code: "no_contact_email", message: "no_contact_email" };
+  }
+  const res = await addAutoBewerbCompanyFromOpportunity(user.id, opportunity);
   return toResult(res) as ActionResult<AutoBewerbCompanyRow>;
 }
 
