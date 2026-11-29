@@ -21,6 +21,7 @@ export default async function ScannerLayout({
   return (
     <AppShell
       profile={profile}
+      currentPlanLabel={gate.currentPlanLabel}
       topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}
     >
       {children}

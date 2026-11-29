@@ -1,6 +1,9 @@
 import "server-only";
 
-import { resolveSubscription } from "./entitlement-service";
+import {
+  displayPlanLabel,
+  resolveSubscription,
+} from "./entitlement-service";
 import { isPlanId } from "./plans";
 
 /**
@@ -35,6 +38,8 @@ import { isPlanId } from "./plans";
 export interface PlanGate {
   selectionRequired: boolean;
   trialExpired: boolean;
+  /** Display-only label from the trusted subscription row; null on lookup failure. */
+  currentPlanLabel: string | null;
 }
 
 export async function getPlanGate(
@@ -43,7 +48,11 @@ export async function getPlanGate(
 ): Promise<PlanGate> {
   const sub = await resolveSubscription(userId, nowMs);
   if (sub.lookupFailed) {
-    return { selectionRequired: false, trialExpired: false };
+    return {
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: null,
+    };
   }
   // No row at all = never selected (trial_activated_at lives on the row, so
   // a missing row means the one-shot trial was never activated either).
@@ -59,5 +68,15 @@ export async function getPlanGate(
   const row = sub.row;
   const trialExpired =
     row !== null && row.plan === "trial" && sub.status === "expired";
-  return { selectionRequired, trialExpired };
+  return {
+    selectionRequired,
+    trialExpired,
+    // Do not label the no-row state as Free: the product has no permanent
+    // Free plan, and that state must choose an offer. Historical `free` rows
+    // are treated the same way. Lookup failures remain explicitly unknown.
+    currentPlanLabel:
+      row && isPlanId(row.plan) && row.plan !== "free"
+        ? displayPlanLabel(sub)
+        : null,
+  };
 }

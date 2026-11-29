@@ -20,6 +20,7 @@ export default async function SettingsLayout({
   return (
     <AppShell
       profile={profile}
+      currentPlanLabel={gate.currentPlanLabel}
       topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}
     >
       {children}

@@ -37,9 +37,11 @@ describe("bibliothek section layout (shell integration)", () => {
   it("keeps the library PUBLIC: no auth redirect, no billing/plan gate", () => {
     // A redirect here would make /bibliothek private (login wall) — the
     // opposite of the intended access model. Content authorization stays
-    // in the data layer (RLS + published=true).
+      // in the data layer (RLS + published=true). The layout may read the
+    // signed-in user's label but must never gate public content on the plan.
     expect(layout).not.toContain("redirect(");
-    expect(layout).not.toContain("getPlanGate");
+    expect(layout).toContain("getPlanGate");
+    expect(layout).not.toContain("selectionRequired");
     expect(layout).not.toContain("requireAdmin");
     // The null-profile fallback IS the anonymous path (not an error).
     expect(layout).toContain("profile ?? null");

@@ -35,6 +35,14 @@ import { describe, expect, it, vi } from "vitest";
 const resolveMock = vi.fn();
 vi.mock("@/lib/billing/entitlement-service", () => ({
   resolveSubscription: (...args: unknown[]) => resolveMock(...args),
+  displayPlanLabel: (sub: { row: { plan: string } | null; planId: string }) =>
+    sub.row?.plan === "plus"
+      ? "Plus"
+      : sub.row?.plan === "pro"
+        ? "Pro"
+        : sub.row?.plan === "trial"
+          ? "Trial"
+          : sub.planId,
 }));
 
 import { getPlanGate } from "@/lib/billing/plan-gate";
@@ -74,7 +82,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
   it("new user with NO subscription row → plan selection is required", async () => {
     resolveMock.mockResolvedValue(resolved({ row: null }));
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: true, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: true,
+      trialExpired: false,
+      currentPlanLabel: null,
+    });
     // Deterministic time: the gate's clock is passed through, never Date.now()
     // inside.
     expect(resolveMock).toHaveBeenCalledWith(USER, NOW);
@@ -90,7 +102,23 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: "Plus",
+    });
+  });
+
+  it("existing user with an ACTIVE Pro subscription shows Pro", async () => {
+    resolveMock.mockResolvedValue(
+      resolved({
+        planId: "pro",
+        status: "active",
+        row: row({ plan: "pro" }),
+      }),
+    );
+    const gate = await getPlanGate(USER, NOW);
+    expect(gate.currentPlanLabel).toBe("Pro");
   });
 
   it("existing user with an ACTIVE trial → no redirect, no banner", async () => {
@@ -105,7 +133,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: "Trial",
+    });
   });
 
   it("EXPIRED trial → banner state, and NOT a forced selection redirect (a selection exists; the engine revoked trial entitlements)", async () => {
@@ -122,7 +154,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: true });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: true,
+      currentPlanLabel: "Trial",
+    });
   });
 
   it("expired PAID plan → no banner (the banner is trial-specific) and no selection redirect (historical choice; the engine grants NO entitlements)", async () => {
@@ -134,7 +170,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: "Plus",
+    });
   });
 
   it("canceled row → neither flag (the engine decides what a canceled sub grants)", async () => {
@@ -149,10 +189,14 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: "Plus",
+    });
   });
 
-  it("a historical 'free' row → selectionRequired (D9: the permanent Free plan was removed — a free row grants nothing and is no longer a valid selection)", async () => {
+  it("a historical 'free' row → selectionRequired with no false Free label (permanent Free was removed)", async () => {
     resolveMock.mockResolvedValue(
       resolved({
         planId: "free",
@@ -161,7 +205,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: true, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: true,
+      trialExpired: false,
+      currentPlanLabel: null,
+    });
   });
 
   it("an unknown plan value (normalized to the 'free' sentinel by the resolver) → selectionRequired, fail safe toward plan selection, never toward a grant", async () => {
@@ -173,13 +221,21 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: true, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: true,
+      trialExpired: false,
+      currentPlanLabel: null,
+    });
   });
 
   it("subscription LOOKUP FAILURE (no row visible) → neither flag: no forced redirect AND no expired-trial banner (expiration unknown)", async () => {
     resolveMock.mockResolvedValue(resolved({ lookupFailed: true, row: null }));
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: null,
+    });
   });
 
   it("subscription LOOKUP FAILURE with a stale row → still neither flag", async () => {
@@ -192,7 +248,11 @@ describe("getPlanGate — the server-authoritative mapping", () => {
       }),
     );
     const gate = await getPlanGate(USER, NOW);
-    expect(gate).toEqual({ selectionRequired: false, trialExpired: false });
+    expect(gate).toEqual({
+      selectionRequired: false,
+      trialExpired: false,
+      currentPlanLabel: null,
+    });
   });
 });
 

@@ -186,6 +186,8 @@ const de = {
     trialExpired:
       "Deine kostenlose 3-Tage-Testphase ist abgelaufen. Wähle einen Plan, um die geschützten Funktionen weiterzuverwenden.",
     trialExpiredCta: "Plan wählen",
+    currentPlanLabel: "Aktueller Plan",
+    planSelectionRequired: "Plan auswählen",
     featureNames: {
       ai_assistant: "KI-Assistent",
       cover_letter: "Anschreiben",
@@ -3197,6 +3199,8 @@ const en: Dict = {
     trialExpired:
       "Your free trial has expired. Choose a plan to continue using protected features.",
     trialExpiredCta: "Choose a plan",
+    currentPlanLabel: "Current plan",
+    planSelectionRequired: "Choose a plan",
     featureNames: {
       ai_assistant: "AI Assistant",
       cover_letter: "Cover Letter",
@@ -6147,6 +6151,8 @@ const fr: Dict = {
     trialExpired:
       "Votre essai gratuit de 3 jours a expiré. Choisissez une formule pour continuer à utiliser les fonctions protégées.",
     trialExpiredCta: "Choisir une formule",
+    currentPlanLabel: "Formule actuelle",
+    planSelectionRequired: "Choisir une formule",
     featureNames: {
       ai_assistant: "Assistant IA",
       cover_letter: "Lettre de motivation",
@@ -9110,6 +9116,8 @@ const ar: Dict = {
     trialExpired:
       "انتهت فترة تجربتك المجانية البالغة 3 أيام. اختر خطة للمتابعة باستخدام الميزات المحمية.",
     trialExpiredCta: "اختر خطة",
+    currentPlanLabel: "الباقة الحالية",
+    planSelectionRequired: "اختر باقة",
     featureNames: {
       ai_assistant: "المساعد الذكي",
       cover_letter: "خطاب التقديم",

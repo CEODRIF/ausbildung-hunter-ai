@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/app-shell";
 import { getCurrentUserAndProfile } from "@/lib/auth";
+import { getPlanGate } from "@/lib/billing/plan-gate";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,19 @@ export const dynamic = "force-dynamic";
 export default async function BibliothekLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const { profile } = await getCurrentUserAndProfile();
-  return <AppShell profile={profile ?? null}>{children}</AppShell>;
+  const { user, profile } = await getCurrentUserAndProfile();
+  // Public content remains accessible to guests; signed-in visitors also see
+  // their plan label, resolved from trusted server-side subscription data.
+  const gate =
+    user && profile?.account_status === "active"
+      ? await getPlanGate(user.id)
+      : null;
+  return (
+    <AppShell
+      profile={profile ?? null}
+      currentPlanLabel={gate?.currentPlanLabel ?? null}
+    >
+      {children}
+    </AppShell>
+  );
 }

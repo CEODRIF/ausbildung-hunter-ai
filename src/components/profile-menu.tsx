@@ -27,7 +27,13 @@ const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/settings/billing", labelKey: "nav.billing", icon: "idCard" },
 ];
 
-export function ProfileMenu({ profile }: { profile: Profile }) {
+export function ProfileMenu({
+  profile,
+  currentPlanLabel,
+}: {
+  profile: Profile;
+  currentPlanLabel: string | null;
+}) {
   const { t, lang, setLang, supportedLanguages } = useI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useDismiss<HTMLDivElement>(open, () => setOpen(false));
@@ -87,15 +93,20 @@ export function ProfileMenu({ profile }: { profile: Profile }) {
             </div>
           </div>
 
-          {/* upgrade */}
+          {/* current plan — billing remains one click away for plan management */}
           <Link
             href="/settings/billing"
             role="menuitem"
             onClick={() => setOpen(false)}
+            aria-label={
+              currentPlanLabel
+                ? `${t("billing.currentPlanLabel")}: ${currentPlanLabel}`
+                : t("billing.planSelectionRequired")
+            }
             className="btn-neon mt-1.5 flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-bold text-white"
           >
             <Icon name="spark" size={14} />
-            {t("quota.upgrade")}
+            {currentPlanLabel ?? t("billing.planSelectionRequired")}
           </Link>
 
           {/* destinations */}

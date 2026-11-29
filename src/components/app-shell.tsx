@@ -446,9 +446,11 @@ export function AppShell({
   children,
   profile,
   topNotice,
+  currentPlanLabel,
 }: {
   children: React.ReactNode;
   profile?: Profile | null;
+  currentPlanLabel?: string | null;
   /** Optional server-rendered notice rendered between the header and the
    *  main content (e.g. the trial-expired banner). Supplied by the
    *  authenticated layouts from SERVER data — never client state. */
@@ -615,7 +617,10 @@ export function AppShell({
                 <ThemeSwitcher />
               </span>
               {profile ? (
-                <ProfileMenu profile={profile} />
+                <ProfileMenu
+                  profile={profile}
+                  currentPlanLabel={currentPlanLabel ?? null}
+                />
               ) : (
                 <span className="px-2 text-xs text-faint">
                   {t("account.accountFallback")}
