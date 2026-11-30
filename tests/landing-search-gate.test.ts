@@ -257,6 +257,31 @@ describe("source contracts", () => {
     expect(OPPORTUNITIES).toContain("/login?returnTo=");
   });
 
+  it("the offers-page hero bar is readable in BOTH themes (same white-on-white bug)", () => {
+    // The /opportunities hero is a fixed-dark card holding a WHITE search bar
+    // and a white selected-goal pill: both must paint fixed dark text, never
+    // the theme token `text-ink` (near-white in dark theme → invisible input).
+    const SEARCH = readFileSync(
+      "src/components/opportunity-search.tsx",
+      "utf8",
+    );
+    const bar = SEARCH.match(
+      /mt-6 flex items-center gap-1\.5 rounded-full bg-white[\s\S]*?<\/div>/,
+    );
+    expect(bar).not.toBeNull();
+    // Check the INPUT's own class list (a comment inside the bar mentions the
+    // old token by name, so the whole block must not be scanned for it).
+    const inputClass = bar![0].match(/<input\s+className="([^"]*)"/);
+    expect(inputClass).not.toBeNull();
+    expect(inputClass![1]).toContain("text-slate-900");
+    expect(inputClass![1]).toContain("[color-scheme:light]");
+    expect(inputClass![1]).not.toContain("text-ink");
+    // The selected goal pill (white in both themes):
+    expect(SEARCH).toContain(
+      "rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900",
+    );
+  });
+
   it("returnTo is validated on BOTH the login page and the login action", () => {
     expect(LOGIN_PAGE).toContain("safeReturnTo(");
     expect(LOGIN_FORM).toContain('name="returnTo"');
