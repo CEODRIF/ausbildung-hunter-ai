@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { Pin, Search } from "lucide-react";
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
+import { OpportunityDetailDrawer } from "@/components/opportunity-detail-drawer";
 import { Icon, type IconName } from "@/components/icon";
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/feedback";
@@ -102,11 +103,6 @@ const FRESHNESS_OPTIONS = [
   { value: "4w", key: "search.freshness.fourWeeks", countKey: "fourWeeks" as const },
 ] as const;
 
-/** Bounded detail prefetch: at most N rows per loaded result set (hover
- *  intent, idempotent per URL — never a request storm; details consume no
- *  search credits and no quota). */
-const MAX_DETAIL_PREFETCHES = 3;
-
 function formatDay(iso: string | null, locale: string): string | null {
   if (!iso) return null;
   const parsed = new Date(iso);
@@ -192,30 +188,33 @@ function RadioRow({
   );
 }
 
-/** View Details with double-click protection and bounded hover prefetch. */
+/**
+ * View Details — opens the half-screen drawer IN PLACE (no navigation, no new
+ * tab). Double-click protected: while one row is open, the others stay
+ * disabled. `onHover` is a bounded no-op kept for the button's contract (the
+ * drawer fetches its own details on open — there is no route to pre-fetch).
+ */
 function ViewDetailsButton({
-  href,
-  opportunityId,
+  opportunity,
   openingId,
   onOpen,
-  onHoverPrefetch,
+  onHover,
   t,
 }: {
-  href: string;
-  opportunityId: string;
+  opportunity: Opportunity;
   openingId: string | null;
-  onOpen: (id: string, href: string) => void;
-  onHoverPrefetch: (id: string, href: string) => void;
+  onOpen: (id: string, opportunity: Opportunity) => void;
+  onHover?: () => void;
   t: (path: string, vars?: Record<string, string | number>) => string;
 }) {
-  const opening = openingId === opportunityId;
+  const opening = openingId === opportunity.id;
   return (
     <button
       type="button"
       disabled={openingId !== null}
-      onClick={() => onOpen(opportunityId, href)}
-      onPointerEnter={() => onHoverPrefetch(opportunityId, href)}
-      onFocus={() => onHoverPrefetch(opportunityId, href)}
+      onClick={() => onOpen(opportunity.id, opportunity)}
+      onPointerEnter={onHover}
+      onFocus={onHover}
       className={`inline-flex min-h-10 w-full items-center justify-center rounded-xl border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-wait disabled:opacity-60 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-4 sm:text-xs ${
         opening
           ? "border-accent bg-accent-soft text-accent"
@@ -344,8 +343,8 @@ export function OpportunitySearch({
   // stays disabled while one is).
   const [openingId, setOpeningId] = useState<string | null>(null);
   const openingIdRef = useRef<string | null>(null);
-  // Bounded prefetch bookkeeping (one entry per hovered row, capped).
-  const prefetchedRef = useRef<Set<string>>(new Set());
+  // The row currently shown in the half-screen drawer (null = closed).
+  const [drawerOpportunity, setDrawerOpportunity] = useState<Opportunity | null>(null);
   const startedRef = useRef(false);
   // Latest state mirror so handlers can compute the next state without side
   // effects inside a setState updater. commitSearch/scheduleSearch update it
@@ -359,11 +358,6 @@ export function OpportunitySearch({
   const abortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // A new result set gets a fresh prefetch budget, and leaving the page
-  // resets the opening guard.
-  useEffect(() => {
-    prefetchedRef.current = new Set();
-  }, [results]);
   // "Back to jobs" restores the reader's PLACE, not just their query: once
   // the restored page's cards render, scroll the offer they were reading into
   // view and mark it briefly. One-shot per mount — a later search (new
@@ -651,33 +645,30 @@ export function OpportunitySearch({
       ? results.filter(cardHasApplicationEmail)
       : results;
 
-  // --- View Details: double-click guard + bounded hover prefetch ----------
+  // --- View Details: half-screen drawer, no page navigation ---------------
+  // Opening an offer must NOT leave the search page (no new tab, no route
+  // change): the drawer renders the card row INSTANTLY from memory and then
+  // upgrades itself with the details API. `openingId` doubles as the drawer
+  // state (which row is open) and keeps the double-click guard.
   const openDetails = useCallback(
-    (opportunityId: string, href: string) => {
-      if (openingIdRef.current) return; // a row is already opening
+    (opportunityId: string, opportunity: Opportunity) => {
+      if (openingIdRef.current) return; // a row is already open
       openingIdRef.current = opportunityId;
       setOpeningId(opportunityId);
-      router.push(href);
+      setDrawerOpportunity(opportunity);
     },
-    [router],
+    [],
   );
-  const hoverPrefetch = useCallback(
-    (opportunityId: string, href: string) => {
-      if (openingIdRef.current) return;
-      if (prefetchedRef.current.size >= MAX_DETAIL_PREFETCHES) return;
-      if (prefetchedRef.current.has(opportunityId)) return;
-      prefetchedRef.current.add(opportunityId);
-      void router.prefetch(href);
-    },
-    [router],
-  );
+  const closeDetails = useCallback(() => {
+    openingIdRef.current = null;
+    setOpeningId(null);
+    setDrawerOpportunity(null);
+  }, []);
 
   const maxReachable =
     mode === "scan" ? (total ?? 0) : Math.min(total ?? 0, SEARCH_SOURCE_LIMIT);
   const hasPrev = state.page > 1;
   const hasNext = state.page * PAGE_SIZE < maxReachable;
-
-  const fromState = serializeSearchState(state);
 
   return (
     <div className="space-y-5">
@@ -1439,9 +1430,6 @@ export function OpportunitySearch({
                 />
               )}
             {visibleResults?.map((opportunity) => {
-              const detailHref =
-                `/opportunities/${encodeURIComponent(opportunity.id)}` +
-                (fromState ? `?from=${encodeURIComponent(fromState)}` : "");
               const company = opportunity.company_name || t("search.companyNotListed");
               const isSaved = savedIds.has(opportunity.id);
               const meta = [
@@ -1603,11 +1591,9 @@ export function OpportunitySearch({
                         <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />
                       </a>
                       <ViewDetailsButton
-                        href={detailHref}
-                        opportunityId={opportunity.id}
+                        opportunity={opportunity}
                         openingId={openingId}
                         onOpen={openDetails}
-                        onHoverPrefetch={hoverPrefetch}
                         t={t}
                       />
                     </div>
@@ -1697,6 +1683,18 @@ export function OpportunitySearch({
           )}
         </div>
       </div>
+
+      {/* Half-screen detail drawer — opens IN PLACE over the search results
+          (no new page, no new tab); the official site is reached only by the
+          explicit "open official page" / Apply action inside it. */}
+      {drawerOpportunity && (
+        <OpportunityDetailDrawer
+          initial={drawerOpportunity}
+          locale={locale}
+          t={t}
+          onClose={closeDetails}
+        />
+      )}
     </div>
   );
 }
