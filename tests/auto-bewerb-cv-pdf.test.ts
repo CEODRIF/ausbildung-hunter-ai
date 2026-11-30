@@ -389,7 +389,7 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     expect(pdf.getPageCount()).toBe(1);
     const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
     // comfortable tier name size (the baseCv fixture is lean enough for it)
-    expect(name.size).toBeCloseTo(24, 0);
+    expect(name.size).toBeCloseTo(26, 0);
   });
 
   it("ONE-PAGE POLICY: an overflowing document is an explicit, actionable error (never a silent multi-page file)", async () => {
@@ -417,7 +417,7 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     for (let i = 1; i <= 14; i += 1) expect(all).toContain(`Systemadministrator (${i})`);
     // densest tier (the largest density that was tried)
     const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(20, 1);
+    expect(name.size).toBeCloseTo(22, 1);
   });
 
   it("embeds the candidate photograph top-right when present", async () => {
@@ -919,7 +919,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(24, 0); // comfortable tier (lean profile)
+    expect(name.size).toBeCloseTo(26, 0); // comfortable tier (lean profile)
     const stream = pageStream(pdf, 0);
     const placement = imagePlacement(stream)!;
     // The header rule: an ACCENT stroke, 0.75pt wide, spanning the full content width.
@@ -945,7 +945,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const other = runs.find((r) => r.text === "deutscher")!;
     // Name top / other-facts bottom via the renderer's line-box math
     // (firstBaseline: (size·lh − size)/2 + 0.72·size; descent 0.28·size).
-    const nameTop = name.y + ((24 * 1.12 - 24) / 2 + 24 * 0.72);
+    const nameTop = name.y + ((26 * 1.1 - 26) / 2 + 26 * 0.72);
     const otherBottom = other.y - other.size * 0.28;
     const textCenter = (nameTop + otherBottom) / 2;
     const placement = imagePlacement(pageStream(pdf, 0))!;
@@ -957,7 +957,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const contentTop = A4_HEIGHT - 12 * MM; // comfortable tier
     const nameTopOf = (pdf: PDFDocument): number => {
       const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-      return name.y + ((24 * 1.12 - 24) / 2 + 24 * 0.72);
+      return name.y + ((26 * 1.1 - 26) / 2 + 26 * 0.72);
     };
     // (a) without a photo: the name starts at the very top.
     const a = await PDFDocument.load(await generateCvPdf(baseCv()));
@@ -970,7 +970,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
       "Informaticstechniker für Daten- und Systemanalyse bei der sehr sehr sehr sehr sehr langen Unternehmensname " +
       "GmbH & Co. KG mit Sitz in einem überregional bedeutenden Wirtschaftsstandort";
     const b = await PDFDocument.load(await generateCvPdf(cv));
-    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === 12.5);
+    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === 12);
     expect(titleRuns.length).toBeGreaterThanOrEqual(4); // the title really wraps into several lines
     expect(nameTopOf(b)).toBeGreaterThanOrEqual(contentTop - 0.5);
   });

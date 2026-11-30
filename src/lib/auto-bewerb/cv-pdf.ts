@@ -85,6 +85,7 @@ const ACCENT: Color = rgb(47 / 255, 92 / 255, 153 / 255); // #2f5c99 name, headi
 const TITLE_TONE: Color = rgb(74 / 255, 120 / 255, 176 / 255); // #4a78b0 professional title
 const BODY: Color = rgb(31 / 255, 41 / 255, 55 / 255); // #1f2937 text + icons + bullets
 const META: Color = rgb(85 / 255, 95 / 255, 107 / 255); // #555f6b dates, locations, contact
+const RULE: Color = rgb(169 / 255, 186 / 255, 206 / 255); // #a9bace section hairline
 
 /** German section titles — the builder's exact i18n labels
  *  (src/lib/i18n/dictionaries.ts, `templates.doc*`, German). */
@@ -152,10 +153,10 @@ const COMFORTABLE: Tier = {
   // Reference layout: a LARGE, confident name; a clearly subordinate title;
   // section headings that read as structure (11.5 pt bold + a rule) instead
   // of bold body text. Body stays 9.5 pt with a calmer 1.45 leading.
-  name: 24, title: 12.5, contact: 9.5, heading: 11.5, entry: 10.5, base: 9.5,
-  nameLh: 1.12, titleLh: 1.3, contactLh: 1.5, baseLh: 1.45, entryLh: 1.3, metaLh: 1.4,
-  headerTitleGap: 4, headerContactGap: 9, otherGap: 3,
-  sectionGap: 12, headingLh: 1.2, headingPadB: 2.5, sectionPadT: 5.5, ruleTh: 1.2,
+  name: 26, title: 12, contact: 9.5, heading: 12, entry: 10.5, base: 9.5,
+  nameLh: 1.1, titleLh: 1.3, contactLh: 1.5, baseLh: 1.45, entryLh: 1.3, metaLh: 1.4,
+  headerTitleGap: 4, headerContactGap: 10, otherGap: 3,
+  sectionGap: 13, headingLh: 1.2, headingPadB: 2.75, sectionPadT: 5.5, ruleTh: 0.9,
   spaceBetween: 8.5, bulletTop: 1.5,
   iconSize: 8.25, iconTextGap: 3.75, contactItemGap: 12,
   photoW: 100, photoH: 125, photoGap: 19.5, photoRadius: 6.5, headerRuleGap: 8,
@@ -164,10 +165,10 @@ const COMFORTABLE: Tier = {
 
 const COMPACT: Tier = {
   ml: 10 * MM, mt: 11 * MM, mb: 10 * MM,
-  name: 22, title: 11.5, contact: 8.6, heading: 11, entry: 10, base: 9,
-  nameLh: 1.1, titleLh: 1.25, contactLh: 1.4, baseLh: 1.38, entryLh: 1.28, metaLh: 1.35,
-  headerTitleGap: 3, headerContactGap: 7.5, otherGap: 2.5,
-  sectionGap: 10.5, headingLh: 1.15, headingPadB: 2.25, sectionPadT: 4.5, ruleTh: 1.1,
+  name: 24, title: 11.5, contact: 8.6, heading: 11.5, entry: 10, base: 9,
+  nameLh: 1.08, titleLh: 1.25, contactLh: 1.4, baseLh: 1.4, entryLh: 1.28, metaLh: 1.35,
+  headerTitleGap: 3, headerContactGap: 8, otherGap: 2.5,
+  sectionGap: 11.5, headingLh: 1.15, headingPadB: 2.5, sectionPadT: 4.75, ruleTh: 0.85,
   spaceBetween: 7, bulletTop: 1.2,
   iconSize: 7.5, iconTextGap: 3.5, contactItemGap: 10,
   photoW: 94, photoH: 118, photoGap: 18, photoRadius: 6, headerRuleGap: 7,
@@ -176,10 +177,10 @@ const COMPACT: Tier = {
 
 const DENSE: Tier = {
   ml: 9 * MM, mt: 10 * MM, mb: 9 * MM,
-  name: 20, title: 10.5, contact: 8, heading: 10.5, entry: 9.5, base: 8.5,
-  nameLh: 1.08, titleLh: 1.2, contactLh: 1.35, baseLh: 1.32, entryLh: 1.24, metaLh: 1.3,
-  headerTitleGap: 2.5, headerContactGap: 6, otherGap: 2,
-  sectionGap: 8.5, headingLh: 1.12, headingPadB: 2, sectionPadT: 4, ruleTh: 1,
+  name: 22, title: 11, contact: 8, heading: 10.5, entry: 9.5, base: 8.5,
+  nameLh: 1.06, titleLh: 1.2, contactLh: 1.35, baseLh: 1.34, entryLh: 1.24, metaLh: 1.3,
+  headerTitleGap: 2.5, headerContactGap: 6.5, otherGap: 2,
+  sectionGap: 9.5, headingLh: 1.12, headingPadB: 2.25, sectionPadT: 4, ruleTh: 0.8,
   spaceBetween: 5.5, bulletTop: 1,
   iconSize: 7, iconTextGap: 3, contactItemGap: 9,
   photoW: 88, photoH: 110, photoGap: 16, photoRadius: 5.5, headerRuleGap: 6,
@@ -497,13 +498,16 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     meta: string | undefined,
     bullets: string[],
     origin: number,
+    /** Second part style: the reference sets the EMPLOYER in regular type and
+     *  the EDUCATION institution in italics. */
+    leadStyle: "regular" | "italic" = "regular",
   ): number => {
     let h = 0;
     // Reference layout: `Rolle — Unternehmen`, the company set in regular
     // type (the old `, Unternehmen` + oblique pairing read like a typo and
     // was the single most visible quality problem in the generated CVs).
     const segs: Chunk[] = [{ text: bold, font: fonts.bold }];
-    if (italic) segs.push({ text: ` — ${italic}`, font: fonts.reg });
+    if (italic) segs.push({ text: ` — ${italic}`, font: leadStyle === "italic" ? fonts.obi : fonts.reg });
     const datesW = dates ? fonts.reg.widthOfTextAtSize(dates, tier.contact) : 0;
     const metaW = meta ? fonts.reg.widthOfTextAtSize(meta, tier.contact) : 0;
     const reserve = Math.max(datesW, metaW);
@@ -636,7 +640,7 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
       text: SECTION_LABELS[key],
     });
     const ruleY = headingTop + lineH(tier.heading, tier.headingLh) + tier.headingPadB;
-    plan.push({ kind: "rule", y: ruleY, thickness: tier.ruleTh, color: ACCENT, x0: left, x1: right });
+    plan.push({ kind: "rule", y: ruleY, thickness: tier.ruleTh, color: RULE, x0: left, x1: right });
     y = ruleY + tier.ruleTh + tier.sectionPadT;
 
     switch (key) {
@@ -671,6 +675,7 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
             s.entries.showLocation ? e.location.trim() || undefined : undefined,
             [],
             y,
+            "italic",
           );
           if (e.description.trim()) h += desc(e.description.trim(), tier.base, fonts.reg, META, tier.baseLh, tier.descGap, y + h);
           y += h;
