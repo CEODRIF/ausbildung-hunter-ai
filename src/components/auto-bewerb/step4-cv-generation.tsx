@@ -371,14 +371,25 @@ export function Step4CvGeneration() {
                 </div>
               </div>
 
+            {/*
+              Two columns from `lg` up: the requirement coverage sits in the
+              START column (the RIGHT side in RTL) directly beside the A4
+              preview / edit form, so coverage and the document can be read —
+              and changed — together without scrolling past each other. On
+              smaller screens the two stack exactly as before (coverage above
+              the document).
+            */}
+            <div className="flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
               {/* Requirement coverage — the deterministic pre-export check:
                   every requirement of THIS ad vs. this CV (present / in
                   which section / auto-added from the ad). Shown in both
-                  document view and edit view, before the Export button. */}
+                  document view and edit view, beside the document. */}
               {previewView.company.ad_extracted && (
-                <RequirementVerificationPanel
-                  report={verifyCvAgainstAd({ cv: previewDoc, extract: previewView.company.ad_extracted })}
-                />
+                <div className="shrink-0 lg:max-h-[calc(100dvh-14rem)] lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pe-1">
+                  <RequirementVerificationPanel
+                    report={verifyCvAgainstAd({ cv: previewDoc, extract: previewView.company.ad_extracted })}
+                  />
+                </div>
               )}
 
               {/* A4 document view — the ACTUAL PDF (same bytes as the export),
@@ -387,7 +398,7 @@ export function Step4CvGeneration() {
                   the SAME session, verifies the bytes, draws them itself —
                   never downloaded, never dependent on the native viewer. */}
             {previewView.cv && viewMode === "doc" && !previewDraft ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-2">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
                 {/* The dark stage fills the modal height — the CV is the
                     main visual focus, not a small inset. */}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-ink/70 p-2 sm:p-3">
@@ -403,13 +414,14 @@ export function Step4CvGeneration() {
               /* Edit view: the form scrolls INSIDE the capped dialog —
                  the header + toolbar above stay visible at all times and
                  no field or action is ever clipped. */
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
                 {previewDraft && previewView.cv && viewMode === "doc" && (
                   <Note kind="info">{t("autoBewerb.cvDocDraftNote")}</Note>
                 )}
                 <CvPreview doc={previewDoc} editable={Boolean(previewDraft)} onChange={previewDraft ? (patch) => setDraft("cv", previewView.company.id, patch) : undefined} />
               </div>
             )}
+            </div>
           </div>
         )}
       </Modal>
