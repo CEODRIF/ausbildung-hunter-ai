@@ -50,11 +50,36 @@ function persistDismissal(page: GuidePageKey): void {
   }
 }
 
-export function PageGuide({ page }: { page: GuidePageKey }) {
+/** Undo a permanent dismissal (used by the reopen chip). */
+function clearDismissal(page: GuidePageKey): void {
+  try {
+    window.localStorage.removeItem(storageKey(page));
+  } catch {
+    // Nothing to clear when storage is unavailable.
+  }
+}
+
+export function PageGuide({
+  page,
+  raised = false,
+}: {
+  page: GuidePageKey;
+  /**
+   * Lift the card above a bottom-docked composer. The AI page pins a chat
+   * input bar to the bottom of the viewport, so the default `bottom-4` anchor
+   * would land the guide ON the text field — `raised` clears it.
+   */
+  raised?: boolean;
+}) {
   const { t, lang } = useI18n();
   const content = useMemo(() => GUIDE_CONTENT[page][lang], [page, lang]);
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
+  // Hidden by the permanent flag or an earlier dismissal in this session:
+  // the guide stays REACHABLE through a compact reopen chip instead of
+  // vanishing for good (the AI page's report: a dismissed guide had no way
+  // back and the user concluded the bar was broken).
+  const [hidden, setHidden] = useState(false);
 
   // Decide visibility ONCE per mount (after hydration): permanently dismissed
   // or already dismissed for this session → stay quiet. Post-hydration on
@@ -62,8 +87,13 @@ export function PageGuide({ page }: { page: GuidePageKey }) {
   // as the i18n language restore in src/lib/i18n/index.tsx).
   useEffect(() => {
     if (sessionDismissed.has(page)) return;
-    if (isPermanentlyDismissed(page)) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isPermanentlyDismissed(page)) {
+      // Permanently dismissed → keep the card closed but leave the reopen
+      // chip available (a guide can never become unreachable again).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setHidden(true);
+      return;
+    }
     setVisible(true);
   }, [page]);
 
@@ -83,15 +113,46 @@ export function PageGuide({ page }: { page: GuidePageKey }) {
   const handleDontShowAgain = useCallback(() => {
     persistDismissal(page);
     closeForSession();
+    setHidden(true);
   }, [page, closeForSession]);
 
-  if (!visible || content.steps.length === 0) return null;
+  /** Bring a permanently dismissed guide back (and forget the dismissal). */
+  const reopen = useCallback(() => {
+    clearDismissal(page);
+    sessionDismissed.delete(page);
+    setHidden(false);
+    setStep(0);
+    setVisible(true);
+  }, [page]);
+
+  // Bottom anchor shared by the card AND the chip. `raised` clears the AI
+  // page's docked composer instead of covering it.
+  const anchorClass = raised
+    ? "bottom-[calc(11rem_+_env(safe-area-inset-bottom))] sm:bottom-[8.5rem]"
+    : "bottom-[calc(6rem_+_env(safe-area-inset-bottom))] sm:bottom-4";
+
+  if (!visible || content.steps.length === 0) {
+    if (!hidden || content.steps.length === 0) return null;
+    // Reopen chip: the guide was permanently dismissed, but the user can
+    // always bring it back — on every page, without affecting any other page.
+    return (
+      <button
+        type="button"
+        onClick={reopen}
+        aria-label={t("account.pageGuideReopenAria")}
+        title={t("account.pageGuideReopen")}
+        className={`fixed end-3 z-40 flex h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[11px] font-semibold text-muted shadow-lg shadow-ink/10 transition-colors hover:text-accent sm:end-4 ${anchorClass}`}
+      >
+        {t("account.pageGuideReopen")}
+      </button>
+    );
+  }
 
   const current = content.steps[step];
 
   return (
     <div
-      className="fixed inset-x-3 bottom-[calc(6rem_+_env(safe-area-inset-bottom))] z-50 flex max-h-[min(42dvh,19rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-xl shadow-ink/10 sm:inset-x-auto sm:bottom-4 sm:end-4 sm:max-h-[min(70vh,32rem)] sm:w-[min(92vw,22rem)] sm:p-4"
+      className={`fixed inset-x-3 ${anchorClass} z-50 flex max-h-[min(42dvh,19rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-xl shadow-ink/10 sm:inset-x-auto sm:end-4 sm:max-h-[min(70vh,32rem)] sm:w-[min(92vw,22rem)] sm:p-4`}
       role="dialog"
       aria-label={content.heading}
     >
