@@ -50,12 +50,21 @@ describe("iOS zoom prevention", () => {
 });
 
 describe("layout architecture (why the CSS fix is sufficient)", () => {
-  it("the page itself never scrolls: fixed dynamic-viewport root", () => {
-    expect(chat).toContain("flex h-dvh overflow-hidden bg-background");
+  it("the page itself never scrolls: dynamic-viewport root under the shell", () => {
+    // The chat now sits inside the AppShell (global nav visible, like every
+    // other page), so the root is the dynamic viewport MINUS the shell's top
+    // bar / phones' bottom nav — still 100dvh-based, still a non-scrolling
+    // flex column with an explicit min-h-0.
+    expect(chat).toContain(
+      "flex h-[calc(100dvh-8.75rem)] min-h-0 overflow-hidden bg-background lg:h-[calc(100dvh-4.5rem)]",
+    );
     // The static 100vh (large viewport) must not be reintroduced — it is
     // the source of keyboard-era height drift on iOS.
     expect(chat).not.toContain("100vh");
     expect(chat).not.toContain("h-screen");
+    // …and the AI route must render the SAME shell as the other pages.
+    const aiLayout = read("../src/app/ai/layout.tsx");
+    expect(aiLayout).toContain("<AppShell");
   });
 
   it("the messages container is the ONLY scroller", () => {
