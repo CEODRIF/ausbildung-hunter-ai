@@ -506,7 +506,14 @@ describe("Step 4 viewer — pdf.js canvas rendering; preview never downloads", (
     expect(ui).toContain("mb-3 flex shrink-0 items-center justify-between gap-4");
     // The CV form scrolls INSIDE the dialog; the toolbar row (Document /
     // Edit / Export / Save / Mark as reviewed) stays fixed above it.
-    expect(step4).toContain("min-h-0 flex-1 overflow-y-auto overscroll-contain");
+    expect(step4).toContain(
+      "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain",
+    );
+    // Requirement coverage now sits in the START column beside the document
+    // (the right side in RTL) so coverage and the CV are readable together.
+    expect(step4).toContain(
+      "lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]",
+    );
     expect(step4).toContain("flex shrink-0 flex-wrap items-center gap-2");
     // The background page never scrolls while the modal is open.
     expect(ui).toContain('document.body.style.overflow = "hidden"');
