@@ -154,3 +154,40 @@ describe("logout", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("login() — post-sign-in returnTo (landing hero search gate)", () => {
+  it("drops the visitor back onto their job search when returnTo is allowlisted", async () => {
+    mockClient();
+    signInWithPassword.mockResolvedValue({ error: null });
+    const target = "/opportunities?q=Koch";
+    const body = form();
+    body.set("returnTo", target);
+    const error = await caught(() => login({}, body));
+    // A valid returnTo wins over the default dashboard destination.
+    // (toContain — the thrown Error carries an "Error: " prefix.)
+    expect(String(error)).toContain(`NEXT_REDIRECT:${target}`);
+    expect(String(error)).not.toContain("/dashboard");
+  });
+
+  it("falls back to /dashboard for every non-allowlisted returnTo (open-redirect proof)", async () => {
+    mockClient();
+    signInWithPassword.mockResolvedValue({ error: null });
+    const attacks = [
+      "https://evil.com",
+      "http://evil.com",
+      "//evil.com",
+      "/admin",
+      "/opportunities/../admin",
+      "javascript:alert(1)",
+      "not a url at all !!",
+    ];
+    for (const returnTo of attacks) {
+      const body = form();
+      body.set("returnTo", returnTo);
+      const error = await caught(() => login({}, body));
+      expect(String(error), returnTo).toContain("NEXT_REDIRECT:/dashboard");
+    }
+    // Every attempt still authenticated (the redirect choice is post-login).
+    expect(signInWithPassword).toHaveBeenCalledTimes(attacks.length);
+  });
+});

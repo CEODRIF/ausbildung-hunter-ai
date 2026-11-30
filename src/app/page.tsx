@@ -13,19 +13,23 @@ import {
   Target,
 } from "lucide-react";
 import { getServerT } from "@/lib/i18n/server";
+import { createClient } from "@/lib/supabase/server";
 import { SiteHeader } from "@/components/landing/site-header";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { LandingFaq } from "@/components/landing/landing-faq";
 import { HeroFlight } from "@/components/landing/hero-flight";
+import { HeroSearch } from "@/components/landing/hero-search";
 
 /**
  * Public landing page — "Aircraft Green" redesign.
  *
- * Server component: the only client code in the hero is the 3D flight scene
- * (HeroFlight — WebGL aircraft + dynamic sky with a CSS fallback underneath).
- * The search is a plain GET form into the existing /opportunities route
- * (which already parses `keyword` server-side), so the primary call to action
- * works with JS disabled and needs no new endpoint.
+ * Server component: the client code in the hero is the 3D flight scene
+ * (HeroFlight — WebGL aircraft + dynamic sky with a CSS fallback underneath)
+ * and the live search field (HeroSearch — count-only preview while typing;
+ * viewing the offers themselves requires a sign-in). The search keeps a real
+ * GET form into /opportunities underneath, so the primary call to action works
+ * with JS disabled too (and anonymous visitors hit the same server-side login
+ * gate on /opportunities).
  */
 
 const BENEFITS = [
@@ -65,6 +69,23 @@ const TRUST = ["v2.hero.trustBa", "v2.hero.trustMatch", "v2.hero.trustPrivacy"] 
 
 export default async function Home() {
   const t = await getServerT();
+  // Sign-in state for the hero search gate (count-only preview for everyone;
+  // the offers themselves are viewed after sign-in). One auth round trip only
+  // — no profile read is needed to know whether a session exists, which keeps
+  // the public landing cheap for its mostly-anonymous audience. A failed read
+  // must NOT lock signed-in users out of the direct path, so it reports
+  // "signed out" (they simply get the login hop, which their valid session
+  // passes straight through).
+  let signedIn = false;
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    signedIn = user !== null && user !== undefined;
+  } catch {
+    signedIn = false;
+  }
 
   return (
     <main className="min-h-screen bg-background text-ink">
@@ -96,37 +117,12 @@ export default async function Home() {
             {t("v2.hero.subtitle")}
           </p>
 
-          <form
-            action="/opportunities"
-            method="get"
-            className="hero-search anim-fade-up mt-8 flex w-full max-w-2xl items-center gap-2 rounded-full bg-white/95 p-2 shadow-[0_22px_48px_-20px_rgba(11,31,51,0.6)] ring-1 ring-white/40 backdrop-blur-md"
+          <div
+            className="anim-fade-up mt-8"
             style={{ animationDelay: "270ms" }}
           >
-            <label htmlFor="hero-keyword" className="sr-only">
-              {t("v2.hero.searchPlaceholder")}
-            </label>
-            <Search
-              size={19}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="ms-3 shrink-0 text-faint"
-            />
-            <input
-              id="hero-keyword"
-              name="keyword"
-              type="search"
-              autoComplete="off"
-              placeholder={t("v2.hero.searchPlaceholder")}
-              className="min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-ink outline-none placeholder:text-faint sm:text-base"
-            />
-            <button
-              type="submit"
-              className="btn-neon inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-3 text-sm font-bold text-white sm:px-6"
-            >
-              <span className="hidden sm:inline">{t("v2.hero.searchCta")}</span>
-              <ArrowRight size={17} strokeWidth={2.2} className="rtl:rotate-180" />
-            </button>
-          </form>
+            <HeroSearch signedIn={signedIn} />
+          </div>
 
           <div
             className="anim-fade-up mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2"

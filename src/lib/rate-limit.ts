@@ -63,7 +63,11 @@ export type RateLimitScope =
   // (there is no session yet). See clientIpKey().
   | "register"
   | "login"
-  | "verify_resend";
+  | "verify_resend"
+  // Public landing-page result-count lookup: anonymous (hashed client IP).
+  // One request per keystroke-burst against the shared BA client id — 20/min
+  // is far above interactive typing (the client debounces) yet caps scraping.
+  | "landing_search_count";
 
 /**
  * Per-scope budgets. Rationale:
@@ -129,6 +133,9 @@ export const RATE_LIMITS: Record<
   register: { max: 8, windowSeconds: 600 },
   login: { max: 15, windowSeconds: 600 },
   verify_resend: { max: 5, windowSeconds: 600 },
+  // Anonymous landing count lookups: generous for debounced typing, tight
+  // enough to stop a script walking the BA source through the public page.
+  landing_search_count: { max: 20, windowSeconds: 60 },
 };
 
 export function rateLimitKey(scope: RateLimitScope, userId: string): string {

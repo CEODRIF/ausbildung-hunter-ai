@@ -1,6 +1,7 @@
 import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "@/app/login/login-form";
 import { getServerT } from "@/lib/i18n/server";
+import { safeReturnTo } from "@/lib/return-to";
 
 /**
  * Sign-in page.
@@ -26,10 +27,17 @@ export default async function LoginPage({
   const raw = params.error;
   const code = Array.isArray(raw) ? raw[0] : raw;
   const notice = code ? NOTICES[code] : undefined;
+  // Where to drop the visitor after sign-in (the landing hero search sends
+  // /login?returnTo=/opportunities?q=…). Validated HERE and AGAIN in the login
+  // server action — the value crosses a client round trip, so it is untrusted.
+  const rawReturnTo = params.returnTo;
+  const returnTo = safeReturnTo(
+    Array.isArray(rawReturnTo) ? rawReturnTo[0] : rawReturnTo,
+  );
 
   return (
     <AuthShell title={t("auth.loginTitle")} subtitle={t("auth.loginSubtitle")}>
-      <LoginForm initialError={notice} />
+      <LoginForm initialError={notice} returnTo={returnTo} />
     </AuthShell>
   );
 }
