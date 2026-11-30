@@ -553,16 +553,6 @@ textarea:focus-visible,
 /* Premium search bar: a touch of glass over the sky with a soft blue focus
  * ring. The form itself stays a plain GET into /opportunities (works with
  * JS disabled) — this only styles it. */
-.hero-search {
-  transition: box-shadow 250ms ease;
-}
-
-.hero-search:focus-within {
-  box-shadow:
-    0 26px 60px -22px rgba(11, 31, 51, 0.65),
-    0 0 0 3px rgba(96, 165, 250, 0.35);
-}
-
 /* Headlines and body copy sit on a photographic sky, so they carry a very
  * slight shadow: it buys contrast over a passing cloud without turning into
  * a visible drop shadow. */

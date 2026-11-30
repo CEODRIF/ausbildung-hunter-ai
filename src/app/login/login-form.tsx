@@ -10,8 +10,17 @@ import { useI18n } from "@/lib/i18n";
 /**
  * @param initialError Server-rendered notice (e.g. the `?error=suspended`
  *   bounce from the protected layouts) shown before the user submits anything.
+ * @param returnTo  Already-validated post-sign-in destination (the landing hero
+ *   search's `/login?returnTo=/opportunities?q=…`). Carried as a hidden field;
+ *   the login server action validates it AGAIN — never trust the round trip.
  */
-export function LoginForm({ initialError }: { initialError?: string }) {
+export function LoginForm({
+  initialError,
+  returnTo,
+}: {
+  initialError?: string;
+  returnTo?: string | null;
+}) {
   const { t } = useI18n();
   const [state, formAction, pending] = useActionState(login, {
     error: initialError ?? "",
@@ -21,6 +30,7 @@ export function LoginForm({ initialError }: { initialError?: string }) {
   return (
     <>
       <form action={formAction} className="space-y-5">
+        {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
         <Input
           id="email"
           name="email"

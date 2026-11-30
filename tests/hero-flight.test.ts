@@ -81,7 +81,7 @@ describe("photo-based hero removal", () => {
       expect(css, gone).not.toContain(gone);
     }
     // The shared sky primitives the fallback still uses stay.
-    for (const kept of [".sky-hero", ".hero-stars", ".hero-scrim", ".hero-search"]) {
+    for (const kept of [".sky-hero", ".hero-stars", ".hero-scrim"]) {
       expect(css, kept).toContain(kept);
     }
   });
@@ -100,11 +100,22 @@ describe("3D flight hero", () => {
 
   it("page.tsx mounts HeroFlight and keeps the search contract", () => {
     const page = read("src/app/page.tsx");
+    const hero = read("src/components/landing/hero-search.tsx");
     expect(page).toContain('import { HeroFlight } from "@/components/landing/hero-flight";');
     expect(page).toContain("<HeroFlight />");
-    expect(page).toContain('action="/opportunities"');
-    expect(page).toContain('method="get"');
-    expect(page).toContain('name="keyword"');
+    // The hero search is now a client island (live count preview + sign-in
+    // gate); the page hands it the real sign-in state.
+    expect(page).toContain('<HeroSearch signedIn={signedIn} />');
+    expect(page).toContain("supabase.auth.getUser()");
+    // The no-JS fallback stays a real GET form into the (gated) search page,
+    // and it uses the param the search page actually reads (`q` — the old
+    // `keyword` param was silently ignored by sanitizeSearchUrlState).
+    expect(hero).toContain('action="/opportunities"');
+    expect(hero).toContain('method="get"');
+    expect(hero).toContain('name="q"');
+    // The offers themselves sit behind a sign-in:
+    expect(hero).toContain("/login?returnTo=");
+    expect(hero).toContain("/api/search-count");
     expect(page).toContain(
       "display-title hero-shadow mt-6 text-balance text-[clamp(2.25rem,8vw,4.5rem)] text-white",
     );

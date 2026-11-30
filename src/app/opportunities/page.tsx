@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { OpportunitySearch } from "@/components/opportunity-search";
 import { PageGuide } from "@/components/page-guide";
 import { sanitizeSearchUrlState } from "@/lib/opportunities/types";
 import { getServerT } from "@/lib/i18n/server";
 import { checkFeature } from "@/lib/billing/entitlement-service";
+import { RETURN_TO_MAX_LENGTH } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
 export default async function OpportunitiesPage({
@@ -12,8 +14,32 @@ export default async function OpportunitiesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const raw = await searchParams;
   const { user, profile } = await getCurrentUserAndProfile();
-  if (!user || !profile) return null;
+  // Offers are viewed behind a sign-in: the landing hero only shows a
+  // COUNT, and entering the offers themselves requires an account. Instead of
+  // the previous blank page (return null) an anonymous visitor is sent to the
+  // sign-in form and comes straight BACK to this exact search — the query
+  // string is carried as returnTo and re-validated server-side by the login
+  // action (allowlist prefix /opportunities), so it can never become an open
+  // redirect. Oversized queries simply drop the returnTo rather than break.
+  if (!user || !profile) {
+    const entries = Object.entries(raw)
+      .filter(([, value]) => value !== undefined)
+      .map(
+        ([key, value]) =>
+          `${key}=${Array.isArray(value) ? (value[0] ?? "") : value}`,
+      )
+      .join("&");
+    const returnTo = entries
+      ? `/opportunities?${entries}`
+      : "/opportunities";
+    redirect(
+      returnTo.length <= RETURN_TO_MAX_LENGTH
+        ? `/login?returnTo=${encodeURIComponent(returnTo)}`
+        : "/login",
+    );
+  }
   // Independent server reads run together (one round trip, not two).
   const [t, searchEntitlement] = await Promise.all([
     getServerT(),
@@ -22,7 +48,6 @@ export default async function OpportunitiesPage({
     // honest unknown state.
     checkFeature(user.id, "opportunity_search"),
   ]);
-  const raw = await searchParams;
   const entries = Object.entries(raw)
     .filter(([, value]) => value !== undefined)
     .map(

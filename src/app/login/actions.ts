@@ -8,10 +8,14 @@ import {
   clientIpKey,
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { safeReturnTo } from "@/lib/return-to";
 
 /** Shown when the credentials are right but the email was never confirmed. */
 const EMAIL_NOT_CONFIRMED =
   "Your email address is not confirmed yet. Click the verification link we sent you, or request a new one.";
+
+/** Default post-sign-in destination. */
+const DEFAULT_DESTINATION = "/dashboard";
 
 export async function login(
   _previousState: { error?: string; needsVerification?: boolean },
@@ -49,14 +53,17 @@ export async function login(
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) {
     // "Email not confirmed" is only returned when the PASSWORD WAS CORRECT, so
-    // telling the user about it discloses nothing they do not already know —
+    // telling the user about that discloses nothing they do not already know —
     // and it is the only way they can recover (the generic "incorrect" message
     // left confirmed-less users with no idea what to fix).
     if (error.message.toLowerCase().includes("not confirmed"))
       return { error: EMAIL_NOT_CONFIRMED, needsVerification: true };
     return { error: "Email or password is incorrect." };
   }
-  redirect("/dashboard");
+  // returnTo crosses a client round trip (hidden field), so it is re-validated
+  // HERE, not just on the login page: only an allowlisted same-origin job
+  // search path is honored, everything else falls back to the dashboard.
+  redirect(safeReturnTo(formData.get("returnTo")) ?? DEFAULT_DESTINATION);
 }
 
 export async function logout() {
