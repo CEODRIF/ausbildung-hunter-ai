@@ -714,7 +714,10 @@ export function OpportunitySearch({
                   aria-pressed={state.goal === value}
                   className={
                     state.goal === value
-                      ? "rounded-full bg-white px-4 py-2 text-xs font-bold text-ink shadow-sm"
+                      // Fixed-dark hero card: the selected pill is white in BOTH
+                      // themes, so its label must be a fixed dark color — never
+                      // `text-ink` (near-white in dark theme = invisible).
+                      ? "rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-sm"
                       : "rounded-full px-4 py-2 text-xs font-semibold text-white/60 transition-colors hover:text-white"
                   }
                 >
@@ -744,10 +747,13 @@ export function OpportunitySearch({
               size={18}
               strokeWidth={2}
               aria-hidden="true"
-              className="pointer-events-none ms-3 shrink-0 text-faint"
+              className="pointer-events-none ms-3 shrink-0 text-slate-400"
             />
+            {/* The card is white in BOTH themes, so the field paints itself
+                with fixed light-scheme colors — `text-ink` here was the
+                white-on-white bug (invisible typed text in dark theme). */}
             <input
-              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-faint"
+              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 [color-scheme:light]"
               placeholder={t("search.ph.keyword")}
               value={state.keyword}
               maxLength={120}
