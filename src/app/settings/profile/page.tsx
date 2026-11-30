@@ -10,12 +10,14 @@ import {
 import { GlassCard } from "@/components/ui/surfaces";
 import { Icon, type IconName } from "@/components/icon";
 import { ApplicantProfileForm } from "@/components/applicant-profile-form";
-import { ProfileIdentityForm } from "@/components/profile-identity-form";
+import { ProfileAvatarEditor } from "@/components/profile-avatar-editor";
+import { ProfileNameEditor } from "@/components/profile-name-editor";
 import { UserAvatar } from "@/components/user-avatar";
 import { getUsageSnapshot } from "@/lib/email-campaigns";
 import {
   hasApplicantProfileColumns,
   hasProfileAvatarColumn,
+  hasProfileAvatarUrlColumn,
 } from "@/lib/contact-name-support";
 import { isProfileAvatarId } from "@/lib/profile-avatars";
 
@@ -57,17 +59,19 @@ const SOCIALS = [
 
 /**
  * Settings — Profile. A premium identity dashboard over the EXISTING
- * profile data (no new backend, no new fields, no new endpoints):
+ * profile data (the `avatars` bucket + `profiles.avatar_url`/`avatar`
+ * columns come from migrations 20261013000000 / 20261111000000):
  *
  *   1. Hero identity card — avatar (gallery avatar → uploaded `avatar_url`
- *      → initials, resolved by UserAvatar), name, email, status / goal /
- *      member-since pills.
- *   2. Identity editor — display name + 10-avatar gallery (the avatar
- *      picker is gated on the hasProfileAvatarColumn() probe; display
- *      name works on every schema).
- *   3. Personal information — read-only rows from `profiles`.
- *   4. Connected accounts — links to the existing settings pages
+ *      → initials, resolved by UserAvatar) with an inline avatar editor
+ *      (upload your own photo / gallery pick / remove), the display name
+ *      with an inline edit affordance right next to it, the email and
+ *      status / goal / member-since pills. Editing happens IN the hero —
+ *      there is no separate "edit profile" form section anymore.
+ *   2. Personal information — read-only rows from `profiles`.
+ *   3. Connected accounts — links to the existing settings pages
  *      (email / usage / billing / data), reusing their own titles.
+ *   4. Applicant details — the seven mandatory cover-letter fields.
  *
  * All visuals come from the design tokens in globals.css, so light and
  * dark themes work from this one markup; layout is mobile-first with a
@@ -87,6 +91,10 @@ export default async function ProfileSettingsPage() {
   // deploy first. The display name works on every schema (full_name has
   // existed since the auth foundation).
   const avatarSupported = await hasProfileAvatarColumn();
+  // Uploaded photos (profiles.avatar_url + the public `avatars` bucket,
+  // migration 20261013000000) are probed the same way: while the column is
+  // missing the upload affordance is hidden and gallery/initials still work.
+  const avatarUrlSupported = await hasProfileAvatarUrlColumn();
   // Applicant details (the seven mandatory Anschreiber-header fields):
   // editable only once the 20261114000000 migration is applied (manual
   // migrations — code may deploy first, like the avatar picker above).
@@ -179,25 +187,40 @@ export default async function ProfileSettingsPage() {
             <div className="hero-orb pointer-events-none absolute -bottom-28 -start-24 h-72 w-72 rounded-full opacity-70" />
             <div className="relative flex flex-col items-center text-center">
               {/* Avatar — gradient ring; gallery avatar / uploaded URL /
-                  initials resolved in ONE place (UserAvatar) */}
-              <div
-                className="rounded-full p-[3px]"
-                style={{ backgroundImage: "var(--gradient-neon)" }}
-              >
-                <UserAvatar
+                  initials resolved in ONE place (UserAvatar). The image
+                  badge overlays the ring and opens the avatar editor
+                  (upload your own photo / gallery / remove). */}
+              <div className="relative">
+                <div
+                  className="rounded-full p-[3px]"
+                  style={{ backgroundImage: "var(--gradient-neon)" }}
+                >
+                  <UserAvatar
+                    avatar={avatarId}
+                    avatarUrl={profile.avatar_url}
+                    fullName={profile.full_name}
+                    className="h-26 w-26 bg-surface-2 ring-4 ring-[var(--background)] sm:h-32 sm:w-32"
+                    imgClassName="h-full w-full object-cover"
+                    initialsClassName="text-4xl font-extrabold text-accent"
+                    label={profile.full_name}
+                  />
+                </div>
+                <ProfileAvatarEditor
                   avatar={avatarId}
-                  avatarUrl={profile.avatar_url}
+                  avatarUrl={profile.avatar_url ?? null}
                   fullName={profile.full_name}
-                  className="h-26 w-26 bg-surface-2 ring-4 ring-[var(--background)] sm:h-32 sm:w-32"
-                  imgClassName="h-full w-full object-cover"
-                  initialsClassName="text-4xl font-extrabold text-accent"
-                  label={profile.full_name}
+                  galleryEnabled={avatarSupported}
+                  uploadEnabled={avatarUrlSupported}
                 />
               </div>
 
-              <p className="mt-5 max-w-full break-words text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-                {profile.full_name}
-              </p>
+              {/* Name + the inline edit affordance right next to it */}
+              <div className="mt-5 flex w-full items-center justify-center gap-2">
+                <p className="max-w-full break-words text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                  {profile.full_name}
+                </p>
+                <ProfileNameEditor initialName={profile.full_name} />
+              </div>
               <p className="mt-1.5 max-w-full break-all text-sm text-muted">
                 {profile.email}
               </p>
@@ -218,35 +241,6 @@ export default async function ProfileSettingsPage() {
                   </span>
                 )}
               </div>
-            </div>
-          </GlassCard>
-
-          {/* ------------------------------------------------ identity editor */}
-          <GlassCard
-            variant="surface"
-            as="section"
-            className="mt-5 overflow-hidden"
-            aria-label={t("profile.page.edit.title")}
-          >
-            <div className="flex items-center gap-3.5 border-b border-line px-5 py-5 sm:px-6">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-                <Icon name="edit" size={19} />
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-bold tracking-tight text-ink">
-                  {t("profile.page.edit.title")}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted">
-                  {t("profile.page.edit.hint")}
-                </p>
-              </div>
-            </div>
-            <div className="px-5 py-5 sm:px-6">
-              <ProfileIdentityForm
-                initialName={profile.full_name}
-                initialAvatar={avatarId}
-                avatarEnabled={avatarSupported}
-              />
             </div>
           </GlassCard>
         </div>
@@ -300,42 +294,6 @@ export default async function ProfileSettingsPage() {
             </dl>
           </GlassCard>
 
-          {/* Applicant details — the seven mandatory cover-letter fields */}
-          <GlassCard
-            variant="surface"
-            as="section"
-            className="overflow-hidden xl:col-span-2"
-            aria-label={t("profile.page.applicant.title")}
-          >
-            <div className="flex items-center gap-3.5 border-b border-line px-5 py-5 sm:px-6">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-                <Icon name="user" size={19} />
-              </span>
-              <div className="min-w-0">
-                <h2 className="font-bold tracking-tight text-ink">
-                  {t("profile.page.applicant.title")}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted">
-                  {t("profile.page.applicant.hint")}
-                </p>
-              </div>
-            </div>
-            <div className="px-5 py-5 sm:px-6">
-              <ApplicantProfileForm
-                supported={applicantSupported}
-                initial={{
-                  fullName: profile.full_name ?? "",
-                  street: profile.street ?? "",
-                  postalCode: profile.postal_code ?? "",
-                  city: profile.city ?? "",
-                  country: profile.country ?? "",
-                  email: profile.email ?? "",
-                  phone: profile.phone ?? "",
-                }}
-              />
-            </div>
-          </GlassCard>
-
           {/* Connected accounts / settings */}
           <GlassCard
             variant="surface"
@@ -383,6 +341,44 @@ export default async function ProfileSettingsPage() {
                   </span>
                 </Link>
               ))}
+            </div>
+          </GlassCard>
+
+          {/* Applicant details — the seven mandatory cover-letter fields.
+              Full width below the two half-width cards above, so every row
+              of the grid is complete (no lonely half-row). */}
+          <GlassCard
+            variant="surface"
+            as="section"
+            className="overflow-hidden xl:col-span-2"
+            aria-label={t("profile.page.applicant.title")}
+          >
+            <div className="flex items-center gap-3.5 border-b border-line px-5 py-5 sm:px-6">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <Icon name="user" size={19} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-bold tracking-tight text-ink">
+                  {t("profile.page.applicant.title")}
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  {t("profile.page.applicant.hint")}
+                </p>
+              </div>
+            </div>
+            <div className="px-5 py-5 sm:px-6">
+              <ApplicantProfileForm
+                supported={applicantSupported}
+                initial={{
+                  fullName: profile.full_name ?? "",
+                  street: profile.street ?? "",
+                  postalCode: profile.postal_code ?? "",
+                  city: profile.city ?? "",
+                  country: profile.country ?? "",
+                  email: profile.email ?? "",
+                  phone: profile.phone ?? "",
+                }}
+              />
             </div>
           </GlassCard>
         </div>

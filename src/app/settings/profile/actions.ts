@@ -5,8 +5,14 @@ import { createClient } from "@/lib/supabase/server";
 import {
   hasApplicantProfileColumns,
   hasProfileAvatarColumn,
+  hasProfileAvatarUrlColumn,
 } from "@/lib/contact-name-support";
-import { isProfileAvatarId, validateDisplayName } from "@/lib/profile-avatars";
+import {
+  AVATAR_UPLOAD_MAX_BYTES,
+  detectAvatarImageType,
+  isProfileAvatarId,
+  validateDisplayName,
+} from "@/lib/profile-avatars";
 import { validateApplicantProfile } from "@/lib/bewerbung-automation";
 
 /**
@@ -158,6 +164,147 @@ export async function updateApplicantProfile(
     phone: value.phone,
   });
   return ok ? { ok: true } : { ok: false, error: "failed" };
+}
+
+/**
+ * Result of an avatar update. STABLE CODES, never server text:
+ *
+ *   - `invalid_file`      — no file / unreadable file in the upload;
+ *   - `unsupported_type`  — the CONTENT is not a jpeg/png/webp image
+ *                           (magic bytes, not the browser's mime hint);
+ *   - `file_too_large`    — above the app ceiling (bucket: 2,097,152 B);
+ *   - `invalid_avatar`    — a gallery identifier outside the 10-id allowlist;
+ *   - `columns_pending`   — the needed profiles column is not migrated yet;
+ *   - `unauthorized` / `failed` — session / write problems.
+ */
+export type ProfileAvatarResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error:
+        | "invalid_file"
+        | "unsupported_type"
+        | "file_too_large"
+        | "invalid_avatar"
+        | "columns_pending"
+        | "unauthorized"
+        | "failed";
+    };
+
+/** Public bucket created by migration 20261013000000 (Phase 19). */
+const AVATAR_BUCKET = "avatars";
+
+/**
+ * Updates the CURRENT session user's avatar photo / gallery avatar.
+ *
+ * Security model (identical to updateProfileIdentity):
+ *  - the acting user comes EXCLUSIVELY from `auth.getUser()`; the write is
+ *    constrained with `.eq("id", user.id)` via the service-role client;
+ *  - the storage path is BUILT FROM the session user id — no client input
+ *    ever reaches the object key, so no path traversal and no cross-user
+ *    overwrites (`avatars/{userId}/avatar.{ext}`);
+ *  - uploads are validated by MAGIC BYTES (jpeg/png/webp) and a size
+ *    ceiling below the bucket's own 2 MiB limit — the browser's mime hint
+ *    is never trusted;
+ *  - the upload UPSERTS the single object path, so replacing a photo leaves
+ *    no orphan objects behind;
+ *  - exactly ONE avatar source is stored at a time: a photo upload clears
+ *    the gallery identifier and a gallery pick clears the photo URL, so
+ *    resolveUserAvatar's priority order can never hide a newer choice;
+ *  - deploy-before-migration safety: each column is written only when its
+ *    probe says it exists (hasProfileAvatarUrlColumn / hasProfileAvatarColumn);
+ *    a missing column reports `columns_pending` instead of a failed write.
+ *
+ * Form fields: `mode` ("upload" | "gallery" | "remove"), `file` (upload)
+ * or `avatar` (gallery: one of the 10 allowlisted identifiers).
+ */
+export async function updateProfileAvatar(
+  formData: FormData,
+): Promise<ProfileAvatarResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "unauthorized" };
+
+  const mode = typeof formData.get("mode") === "string" ? formData.get("mode") : null;
+  const urlSupported = await hasProfileAvatarUrlColumn();
+  const gallerySupported = await hasProfileAvatarColumn();
+
+  if (mode === "upload") {
+    if (!urlSupported) return { ok: false, error: "columns_pending" };
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return { ok: false, error: "invalid_file" };
+    }
+    if (file.size > AVATAR_UPLOAD_MAX_BYTES) {
+      return { ok: false, error: "file_too_large" };
+    }
+    let buffer: ArrayBuffer;
+    try {
+      buffer = await file.arrayBuffer();
+    } catch {
+      return { ok: false, error: "invalid_file" };
+    }
+    // Content over hint: the magic bytes decide the stored type.
+    const detected = detectAvatarImageType(buffer);
+    if (!detected) return { ok: false, error: "unsupported_type" };
+
+    const storage = createAdminClient().storage.from(AVATAR_BUCKET);
+    const path = `${user.id}/avatar.${detected.ext}`;
+    const { error: uploadError } = await storage.upload(path, buffer, {
+      contentType: detected.mime,
+      upsert: true,
+    });
+    if (uploadError) return { ok: false, error: "failed" };
+
+    const { data: publicUrlData } = storage.getPublicUrl(path);
+    const publicUrl = publicUrlData?.publicUrl;
+    if (!publicUrl) return { ok: false, error: "failed" };
+
+    // One source at a time: the photo replaces any gallery pick.
+    const patch: Record<string, unknown> = { avatar_url: publicUrl };
+    if (gallerySupported) patch.avatar = null;
+    return (await writeIdentity(user.id, patch))
+      ? { ok: true }
+      : { ok: false, error: "failed" };
+  }
+
+  if (mode === "gallery") {
+    if (!gallerySupported) return { ok: false, error: "columns_pending" };
+    const rawAvatar = typeof formData.get("avatar") === "string" ? formData.get("avatar") : "";
+    if (!isProfileAvatarId(rawAvatar)) {
+      return { ok: false, error: "invalid_avatar" };
+    }
+    const patch: Record<string, unknown> = { avatar: rawAvatar };
+    if (urlSupported) patch.avatar_url = null;
+    return (await writeIdentity(user.id, patch))
+      ? { ok: true }
+      : { ok: false, error: "failed" };
+  }
+
+  if (mode === "remove") {
+    if (!urlSupported && !gallerySupported) {
+      return { ok: false, error: "columns_pending" };
+    }
+    const patch: Record<string, unknown> = {};
+    if (urlSupported) patch.avatar_url = null;
+    if (gallerySupported) patch.avatar = null;
+    const written =
+      Object.keys(patch).length === 0 || (await writeIdentity(user.id, patch));
+    // Best-effort cleanup of the uploaded object (never blocks the response).
+    try {
+      const storage = createAdminClient().storage.from(AVATAR_BUCKET);
+      const { data: objects } = await storage.list(user.id);
+      const paths = (objects ?? []).map((o) => `${user.id}/${o.name}`);
+      if (paths.length > 0) await storage.remove(paths);
+    } catch {
+      /* orphan cleanup is optional — the row already points nowhere */
+    }
+    return written ? { ok: true } : { ok: false, error: "failed" };
+  }
+
+  return { ok: false, error: "invalid_file" };
 }
 
 /**
