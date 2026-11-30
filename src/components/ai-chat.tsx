@@ -877,8 +877,14 @@ export function AIChat({
     </div>
   );
 
+  // The chat lives INSIDE the app shell (global nav visible, like every other
+  // page), so its height is the dynamic viewport MINUS the shell's top bar and
+  // the phones' fixed bottom nav — and the conversation list becomes a SECOND
+  // column beside the nav instead of replacing it. Still based on the DYNAMIC
+  // viewport unit (never the static large-viewport one): that is what keeps
+  // the iOS keyboard from leaving the layout stuck.
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="flex h-[calc(100dvh-8.75rem)] min-h-0 overflow-hidden bg-background lg:h-[calc(100dvh-4.5rem)]">
       {drawer && (
         <button
           className="fixed inset-0 z-30 bg-navy/35 lg:hidden"
