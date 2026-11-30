@@ -99,6 +99,56 @@ export function validateDisplayName(raw: unknown): DisplayNameValidation {
 }
 
 /* ------------------------------------------------------------------ *
+ * Uploaded avatar photos (profiles.avatar_url, bucket `avatars`)
+ * ------------------------------------------------------------------ */
+
+/**
+ * The public `avatars` bucket (migration 20261013000000) caps files at
+ * 2,097,152 bytes and accepts exactly these three mime types. The app enforces
+ * a slightly smaller ceiling so the bucket limit stays the final arbiter.
+  */
+export const AVATAR_UPLOAD_MAX_BYTES = 2_000_000;
+export const AVATAR_UPLOAD_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+
+export type AvatarUploadMime = (typeof AVATAR_UPLOAD_MIME_TYPES)[number];
+
+/**
+ * Magic-byte sniffing of an uploaded avatar (the repo's upload security
+ * posture: the CONTENT is the source of truth, never the browser's mime
+ * hint). Returns the real type + its canonical file extension, or null for
+ * anything that is not a jpeg/png/webp image.
+ */
+export function detectAvatarImageType(
+  source: ArrayBuffer | Uint8Array,
+): { mime: AvatarUploadMime; ext: "jpg" | "png" | "webp" } | null {
+  const bytes =
+    source instanceof ArrayBuffer ? new Uint8Array(source) : source;
+  const need = (n: number) => bytes.length >= n;
+  const at = (i: number) => bytes[i];
+  if (need(3) && at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  if (
+    need(4) && at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47
+  ) {
+    return { mime: "image/png", ext: "png" };
+  }
+  // "RIFF" + size + "WEBP"
+  if (
+    need(12) &&
+    at(0) === 0x52 && at(1) === 0x49 && at(2) === 0x46 && at(3) === 0x46 &&
+    at(8) === 0x57 && at(9) === 0x45 && at(10) === 0x42 && at(11) === 0x50
+  ) {
+    return { mime: "image/webp", ext: "webp" };
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ *
  * Avatar resolution (pure, shared by every identity-display surface)
  * ------------------------------------------------------------------ */
 
@@ -106,7 +156,7 @@ export function validateDisplayName(raw: unknown): DisplayNameValidation {
  * What an identity surface should render for a profile. Priority:
  *
  *   1. `avatar` — a VALID gallery identifier → bundled local SVG asset;
- *   2. `avatarUrl` — legacy/Phase-19 uploaded avatar (public bucket URL);
+ *   2. `avatarUrl` — the user's uploaded photo (public `avatars` bucket);
  *   3. initials derived from the full name ("Yassine Salmi" → "YS"),
  *      or "?" when the name is empty.
  *

@@ -201,6 +201,41 @@ export function resetProfileAvatarColumnProbe(): void {
   profileAvatarProbe = null;
 }
 
+let profileAvatarUrlProbe: Promise<boolean> | null = null;
+
+/**
+ * Whether `profiles.avatar_url` exists — i.e. migration
+ * 20261013000000_profile_settings.sql (Phase 19: name parts + avatar) has
+ * been applied (MANUALLY, like every migration in this repo). Same contract
+ * as hasProfileAvatarColumn(): cached per process, only a CLEAN READ proves
+ * the column; any error resolves to `false`.
+ *
+ * Consumers: the profile page's avatar-upload affordance and the
+ * updateProfileAvatar server action (upload/remove write avatar_url). The
+ * gallery identifier (`avatar`) is probed separately — the two columns
+ * come from different migrations and may legitimately diverge.
+ */
+export function hasProfileAvatarUrlColumn(): Promise<boolean> {
+  profileAvatarUrlProbe ??= (async () => {
+    try {
+      const admin = createAdminClient();
+      const { error } = await admin
+        .from("profiles")
+        .select("avatar_url")
+        .limit(1);
+      return error === null;
+    } catch {
+      return false;
+    }
+  })();
+  return profileAvatarUrlProbe;
+}
+
+/** Test hook: drop the cached probe so a test can simulate a schema change. */
+export function resetProfileAvatarUrlColumnProbe(): void {
+  profileAvatarUrlProbe = null;
+}
+
 let applicantProfileProbe: Promise<boolean> | null = null;
 
 /**

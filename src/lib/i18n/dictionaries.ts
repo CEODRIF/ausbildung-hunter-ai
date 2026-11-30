@@ -628,6 +628,15 @@ const de = {
         error: "Speichern fehlgeschlagen. Bitte versuche es erneut.",
         invalidName:
           "Der Name darf nicht leer sein und muss höchstens 50 Zeichen lang sein.",
+        name: "Namen bearbeiten",
+        changePhoto: "Foto ändern",
+        uploadPhoto: "Eigenes Foto hochladen",
+        uploadHint: "JPG, PNG oder WebP — max. 2 MB",
+        removePhoto: "Foto entfernen",
+        fileTooLarge: "Dieses Bild ist zu groß (max. 2 MB).",
+        unsupportedType:
+          "Diese Datei ist kein unterstütztes Bild (JPG, PNG oder WebP).",
+        invalidAvatar: "Dieses Avatar konnte nicht gespeichert werden.",
         avatars: {
           "avatar-01": "Lila geometrisches Monogramm",
           "avatar-02": "Minimales abstraktes Porträt",
@@ -3625,6 +3634,15 @@ const en: Dict = {
         error: "Failed to save. Please try again.",
         invalidName:
           "The name must not be empty and may be at most 50 characters long.",
+        name: "Edit name",
+        changePhoto: "Change photo",
+        uploadPhoto: "Upload your own photo",
+        uploadHint: "JPG, PNG or WebP — max. 2 MB",
+        removePhoto: "Remove photo",
+        fileTooLarge: "This image is too large (max. 2 MB).",
+        unsupportedType:
+          "This file is not a supported image (JPG, PNG or WebP).",
+        invalidAvatar: "This avatar could not be saved.",
         avatars: {
           "avatar-01": "Purple geometric monogram",
           "avatar-02": "Minimal abstract portrait",
@@ -6583,6 +6601,15 @@ const fr: Dict = {
         error: "Échec de l'enregistrement. Veuillez réessayer.",
         invalidName:
           "Le nom ne doit pas être vide et peut contenir au plus 50 caractères.",
+        name: "Modifier le nom",
+        changePhoto: "Changer de photo",
+        uploadPhoto: "Télécharger votre propre photo",
+        uploadHint: "JPG, PNG ou WebP — 2 Mo max.",
+        removePhoto: "Supprimer la photo",
+        fileTooLarge: "Cette image est trop volumineuse (2 Mo max.).",
+        unsupportedType:
+          "Ce fichier n'est pas une image prise en charge (JPG, PNG ou WebP).",
+        invalidAvatar: "Ce avatar n'a pas pu être enregistré.",
         avatars: {
           "avatar-01": "Monogramme géométrique violet",
           "avatar-02": "Portrait abstrait minimal",
@@ -9531,6 +9558,14 @@ const ar: Dict = {
         success: "تم حفظ الملف الشخصي بنجاح.",
         error: "فشل الحفظ. يرجى المحاولة مرة أخرى.",
         invalidName: "يجب ألا يكون الاسم فارغاً وبحد أقصى 50 حرفاً.",
+        name: "تعديل الاسم",
+        changePhoto: "تغيير الصورة",
+        uploadPhoto: "ارفع صورتك الخاصة",
+        uploadHint: "JPG أو PNG أو WebP — بحد أقصى 2 م.ب",
+        removePhoto: "إزالة الصورة",
+        fileTooLarge: "هذه الصورة كبيرة جداً (بحد أقصى 2 م.ب).",
+        unsupportedType: "هذا الملف ليس صورة مدعومة (JPG أو PNG أو WebP).",
+        invalidAvatar: "تعذر حفظ هذه الصورة الرمزية.",
         avatars: {
           "avatar-01": "مونوغرام هندسي بنفسجي",
           "avatar-02": "بورتريه تجريدي بسيط",

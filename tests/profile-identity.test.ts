@@ -537,15 +537,28 @@ describe("updateProfileIdentity", () => {
 describe("source contracts", () => {
   const PAGE = readFileSync("src/app/settings/profile/page.tsx", "utf8");
   const MENU = readFileSync("src/components/profile-menu.tsx", "utf8");
-  const FORM = readFileSync("src/components/profile-identity-form.tsx", "utf8");
+  const NAME_EDITOR = readFileSync(
+    "src/components/profile-name-editor.tsx",
+    "utf8",
+  );
+  const AVATAR_EDITOR = readFileSync(
+    "src/components/profile-avatar-editor.tsx",
+    "utf8",
+  );
   const ACTIONS = readFileSync("src/app/settings/profile/actions.ts", "utf8");
   const AVATAR = readFileSync("src/components/user-avatar.tsx", "utf8");
 
-  it("the profile page gates the gallery on the probe and renders the editor", () => {
+  it("the profile page gates the editors on the probes and renders them IN the hero", () => {
     expect(PAGE).toContain("hasProfileAvatarColumn()");
-    expect(PAGE).toContain("<ProfileIdentityForm");
+    expect(PAGE).toContain("hasProfileAvatarUrlColumn()");
+    // The standalone "edit profile" form section is gone — editing happens
+    // next to the name and on the avatar, inside the hero identity card:
+    expect(PAGE).not.toContain("ProfileIdentityForm");
+    expect(PAGE).toContain("<ProfileNameEditor");
+    expect(PAGE).toContain("<ProfileAvatarEditor");
+    expect(PAGE).toContain("galleryEnabled={avatarSupported}");
+    expect(PAGE).toContain("uploadEnabled={avatarUrlSupported}");
     expect(PAGE).toContain("<UserAvatar");
-    expect(PAGE).toContain("avatarEnabled={avatarSupported}");
   });
 
   it("the account menu renders the shared UserAvatar (gallery-aware)", () => {
@@ -559,16 +572,22 @@ describe("source contracts", () => {
     expect(AVATAR).toContain('height={256}');
   });
 
-  it("the form guards against double submission and exposes accessible controls", () => {
-    expect(FORM).toContain("useTransition");
-    expect(FORM).toContain("inFlight.current");
-    expect(FORM).toContain('aria-pressed={selected}');
-    expect(FORM).toContain('role="status"');
-    expect(FORM).toContain('role="alert"');
-    // The form iterates the canonical registry; ALLOWLIST ENFORCEMENT lives
-    // server-side (the form never re-implements validation of stored values).
-    expect(FORM).toContain("PROFILE_AVATAR_IDS.map");
-    expect(FORM).toContain("avatarAssetPath");
+  it("the inline editors guard against double submission and expose accessible controls", () => {
+    for (const src of [NAME_EDITOR, AVATAR_EDITOR]) {
+      expect(src).toContain("useTransition");
+      expect(src).toContain("inFlight.current");
+      expect(src).toContain('role="status"');
+      expect(src).toContain('role="alert"');
+      expect(src).toContain("router.refresh()");
+    }
+    // The avatar editor iterates the canonical registry; ALLOWLIST
+    // ENFORCEMENT lives server-side (never re-implemented client-side).
+    expect(AVATAR_EDITOR).toContain('aria-pressed={selected}');
+    expect(AVATAR_EDITOR).toContain("PROFILE_AVATAR_IDS.map");
+    expect(AVATAR_EDITOR).toContain("avatarAssetPath");
+    // Free photo upload: the user's own file, not just the gallery.
+    expect(AVATAR_EDITOR).toContain('type="file"');
+    expect(AVATAR_EDITOR).toContain("image/jpeg,image/png,image/webp");
   });
 
   it("the action is session-scoped and allowlist-validated, never leaks errors", () => {
