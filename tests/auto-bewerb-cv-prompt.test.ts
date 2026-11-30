@@ -359,12 +359,12 @@ describe("cv-pdf renderer — platform-resolved photo only", () => {
     // the abphoto token is never interpreted inside the renderer.
     expect(renderer).toContain('options.photoDataUrl ??');
     expect(renderer).toContain('startsWith("data:image/")');
-    // The photo sits in a FIXED box per density tier (96×128 / 90×120 /
-    // 84×112 pt, all 3:4) — consistent sizing, aspect preserved, never
+    // The photo sits in a FIXED box per density tier (100×125 / 94×118 /
+    // 88×110 pt, 4:5) — consistent sizing, aspect preserved, never
     // stretched: the loader fits the image into the tier's box.
-    expect(renderer).toContain("photoW: 96, photoH: 128");
-    expect(renderer).toContain("photoW: 90, photoH: 120");
-    expect(renderer).toContain("photoW: 84, photoH: 112");
+    expect(renderer).toContain("photoW: 100, photoH: 125");
+    expect(renderer).toContain("photoW: 94, photoH: 118");
+    expect(renderer).toContain("photoW: 88, photoH: 110");
     expect(renderer).toContain("if (h > tier.photoH)");
   });
 });

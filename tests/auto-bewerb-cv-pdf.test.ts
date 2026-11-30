@@ -389,7 +389,7 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     expect(pdf.getPageCount()).toBe(1);
     const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
     // comfortable tier name size (the baseCv fixture is lean enough for it)
-    expect(name.size).toBeCloseTo(21, 0);
+    expect(name.size).toBeCloseTo(24, 0);
   });
 
   it("ONE-PAGE POLICY: an overflowing document is an explicit, actionable error (never a silent multi-page file)", async () => {
@@ -417,7 +417,7 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     for (let i = 1; i <= 14; i += 1) expect(all).toContain(`Systemadministrator (${i})`);
     // densest tier (the largest density that was tried)
     const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(17.5, 1);
+    expect(name.size).toBeCloseTo(20, 1);
   });
 
   it("embeds the candidate photograph top-right when present", async () => {
@@ -509,8 +509,10 @@ describe("AUTO BEWERB — modern template port (layout geometry)", () => {
     expect(nonSans.length).toBe(0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
     expect(name.font.startsWith("Helvetica-Bold")).toBe(true);
-    const company = runs.find((r) => r.text === " , Kältebau Nord GmbH")!;
-    expect(company.font.startsWith("Helvetica-Oblique")).toBe(true);
+    const company = runs.find((r) => r.text === " — Kältebau Nord GmbH")!;
+    // The company is set in REGULAR type under the bold role (the old
+    // ", Company" + oblique pairing was the visible quality problem).
+    expect(company.font.startsWith("Helvetica-Oblique")).toBe(false);
     // the LinkedIn "in" glyph is a small bold vector complement
     const inGlyph = runs.find((r) => r.text === "in")!;
     expect(inGlyph.font.startsWith("Helvetica-Bold")).toBe(true);
@@ -590,10 +592,10 @@ describe("AUTO BEWERB — modern template port (layout geometry)", () => {
       const mt = 12 * MM;
       expect(placement!.y + placement!.h).toBeCloseTo(height - mt, 1);
       expect(placement!.x + placement!.w).toBeCloseTo(width - MARGIN_X, 1);
-      // Aspect ratio preserved inside the 96×128pt box.
+      // Aspect ratio preserved inside the 100×125pt box.
       expect(placement!.w / placement!.h).toBeCloseTo(w / h, 1);
-      expect(placement!.w).toBeLessThanOrEqual(96 + 0.01);
-      expect(placement!.h).toBeLessThanOrEqual(128 + 0.01);
+      expect(placement!.w).toBeLessThanOrEqual(100 + 0.01);
+      expect(placement!.h).toBeLessThanOrEqual(125 + 0.01);
     }
   });
 
@@ -611,10 +613,10 @@ describe("AUTO BEWERB — modern template port (layout geometry)", () => {
     const runs = pageTextRuns(pdf, 0);
     const title = runs.find((r) => r.text === "Systemadministrator")!;
     const date = runs.find((r) => r.text === "2022/03 – heute")!;
-    const company = runs.find((r) => r.text === " , Tech GmbH")!;
+    const company = runs.find((r) => r.text === " — Tech GmbH")!;
     const location = runs.find((r) => r.text === "Hamburg")!;
     expect(title.font.startsWith("Helvetica-Bold")).toBe(true);
-    expect(company.font.startsWith("Helvetica-Oblique")).toBe(true);
+    expect(company.font.startsWith("Helvetica-Oblique")).toBe(false);
     // Date on the SAME baseline as the job title, flush right…
     expect(date.y).toBeCloseTo(title.y, 2);
     expect(date.x + runWidth(date)).toBeCloseTo(RIGHT, 0.5);
@@ -917,7 +919,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(21, 0); // comfortable tier (lean profile)
+    expect(name.size).toBeCloseTo(24, 0); // comfortable tier (lean profile)
     const stream = pageStream(pdf, 0);
     const placement = imagePlacement(stream)!;
     // The header rule: an ACCENT stroke, 0.75pt wide, spanning the full content width.
@@ -943,7 +945,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const other = runs.find((r) => r.text === "deutscher")!;
     // Name top / other-facts bottom via the renderer's line-box math
     // (firstBaseline: (size·lh − size)/2 + 0.72·size; descent 0.28·size).
-    const nameTop = name.y + ((21 * 1.15 - 21) / 2 + 21 * 0.72);
+    const nameTop = name.y + ((24 * 1.12 - 24) / 2 + 24 * 0.72);
     const otherBottom = other.y - other.size * 0.28;
     const textCenter = (nameTop + otherBottom) / 2;
     const placement = imagePlacement(pageStream(pdf, 0))!;
@@ -955,7 +957,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const contentTop = A4_HEIGHT - 12 * MM; // comfortable tier
     const nameTopOf = (pdf: PDFDocument): number => {
       const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-      return name.y + ((21 * 1.15 - 21) / 2 + 21 * 0.72);
+      return name.y + ((24 * 1.12 - 24) / 2 + 24 * 0.72);
     };
     // (a) without a photo: the name starts at the very top.
     const a = await PDFDocument.load(await generateCvPdf(baseCv()));
@@ -968,7 +970,7 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
       "Informaticstechniker für Daten- und Systemanalyse bei der sehr sehr sehr sehr sehr langen Unternehmensname " +
       "GmbH & Co. KG mit Sitz in einem überregional bedeutenden Wirtschaftsstandort";
     const b = await PDFDocument.load(await generateCvPdf(cv));
-    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === 13);
+    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === 12.5);
     expect(titleRuns.length).toBeGreaterThanOrEqual(4); // the title really wraps into several lines
     expect(nameTopOf(b)).toBeGreaterThanOrEqual(contentTop - 0.5);
   });
@@ -1079,10 +1081,12 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     expect(frame!.x).toBeCloseTo(x, 1);
     expect(frame!.y).toBeCloseTo(top, 1); // the frame sits ON the photo, not below it
     expect(frame!.d).toContain("6.5 0 m"); // bottom edge
-    expect(frame!.d).toContain("89.5 0 l");
-    expect(frame!.d).toContain("96 121.5 l"); // right edge
-    expect(frame!.d).toContain("6.5 128 l"); // top edge
-    expect(frame!.d).toContain("0 6.5 l"); // left edge
+    // Frame geometry follows the PLACED photo rect (w × h of this image):
+    // w − radius … the right edge at h − radius … and both outer corners.
+    expect(frame!.d).toContain(`${w - 6.5} 0 l`);
+    expect(frame!.d).toContain(`${w} ${h - 6.5} l`); // right edge
+    expect(frame!.d).toContain(`6.5 ${h} l`); // top edge
+    expect(frame!.d).toContain(`0 6.5 l`); // left edge
   });
 
   it("renders a SQUARE photo with rounded corners too (notches follow the placed image)", async () => {

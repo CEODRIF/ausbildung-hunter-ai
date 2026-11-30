@@ -149,37 +149,40 @@ interface Tier {
 
 const COMFORTABLE: Tier = {
   ml: 10 * MM, mt: 12 * MM, mb: 10 * MM,
-  name: 21, title: 13, contact: 9.5, heading: 10, entry: 10, base: 9.5,
-  nameLh: 1.15, titleLh: 1.3, contactLh: 1.5, baseLh: 1.5, entryLh: 1.35, metaLh: 1.4,
-  headerTitleGap: 3, headerContactGap: 9, otherGap: 3,
-  sectionGap: 13, headingLh: 1.2, headingPadB: 3, sectionPadT: 6, ruleTh: 1.2,
-  spaceBetween: 9, bulletTop: 1.5,
+  // Reference layout: a LARGE, confident name; a clearly subordinate title;
+  // section headings that read as structure (11.5 pt bold + a rule) instead
+  // of bold body text. Body stays 9.5 pt with a calmer 1.45 leading.
+  name: 24, title: 12.5, contact: 9.5, heading: 11.5, entry: 10.5, base: 9.5,
+  nameLh: 1.12, titleLh: 1.3, contactLh: 1.5, baseLh: 1.45, entryLh: 1.3, metaLh: 1.4,
+  headerTitleGap: 4, headerContactGap: 9, otherGap: 3,
+  sectionGap: 12, headingLh: 1.2, headingPadB: 2.5, sectionPadT: 5.5, ruleTh: 1.2,
+  spaceBetween: 8.5, bulletTop: 1.5,
   iconSize: 8.25, iconTextGap: 3.75, contactItemGap: 12,
-  photoW: 96, photoH: 128, photoGap: 19.5, photoRadius: 6.5, headerRuleGap: 8,
+  photoW: 100, photoH: 125, photoGap: 19.5, photoRadius: 6.5, headerRuleGap: 8,
   skillsGap: 21, langGap: 18, descGap: 2, techGap: 1.5,
 };
 
 const COMPACT: Tier = {
   ml: 10 * MM, mt: 11 * MM, mb: 10 * MM,
-  name: 19, title: 12, contact: 8.6, heading: 9.75, entry: 9.75, base: 9,
-  nameLh: 1.12, titleLh: 1.25, contactLh: 1.4, baseLh: 1.4, entryLh: 1.3, metaLh: 1.35,
-  headerTitleGap: 2.5, headerContactGap: 7.5, otherGap: 2.5,
-  sectionGap: 11, headingLh: 1.15, headingPadB: 2.5, sectionPadT: 5, ruleTh: 1.1,
+  name: 22, title: 11.5, contact: 8.6, heading: 11, entry: 10, base: 9,
+  nameLh: 1.1, titleLh: 1.25, contactLh: 1.4, baseLh: 1.38, entryLh: 1.28, metaLh: 1.35,
+  headerTitleGap: 3, headerContactGap: 7.5, otherGap: 2.5,
+  sectionGap: 10.5, headingLh: 1.15, headingPadB: 2.25, sectionPadT: 4.5, ruleTh: 1.1,
   spaceBetween: 7, bulletTop: 1.2,
   iconSize: 7.5, iconTextGap: 3.5, contactItemGap: 10,
-  photoW: 90, photoH: 120, photoGap: 18, photoRadius: 6, headerRuleGap: 7,
+  photoW: 94, photoH: 118, photoGap: 18, photoRadius: 6, headerRuleGap: 7,
   skillsGap: 21, langGap: 18, descGap: 1.5, techGap: 1.5,
 };
 
 const DENSE: Tier = {
   ml: 9 * MM, mt: 10 * MM, mb: 9 * MM,
-  name: 17.5, title: 11, contact: 8, heading: 9.25, entry: 9.25, base: 8.5,
-  nameLh: 1.1, titleLh: 1.2, contactLh: 1.35, baseLh: 1.32, entryLh: 1.26, metaLh: 1.3,
-  headerTitleGap: 2, headerContactGap: 6, otherGap: 2,
-  sectionGap: 9, headingLh: 1.12, headingPadB: 2, sectionPadT: 4, ruleTh: 1,
+  name: 20, title: 10.5, contact: 8, heading: 10.5, entry: 9.5, base: 8.5,
+  nameLh: 1.08, titleLh: 1.2, contactLh: 1.35, baseLh: 1.32, entryLh: 1.24, metaLh: 1.3,
+  headerTitleGap: 2.5, headerContactGap: 6, otherGap: 2,
+  sectionGap: 8.5, headingLh: 1.12, headingPadB: 2, sectionPadT: 4, ruleTh: 1,
   spaceBetween: 5.5, bulletTop: 1,
   iconSize: 7, iconTextGap: 3, contactItemGap: 9,
-  photoW: 84, photoH: 112, photoGap: 16, photoRadius: 5.5, headerRuleGap: 6,
+  photoW: 88, photoH: 110, photoGap: 16, photoRadius: 5.5, headerRuleGap: 6,
   skillsGap: 16, langGap: 14, descGap: 1.5, techGap: 1,
 };
 
@@ -496,8 +499,11 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     origin: number,
   ): number => {
     let h = 0;
+    // Reference layout: `Rolle — Unternehmen`, the company set in regular
+    // type (the old `, Unternehmen` + oblique pairing read like a typo and
+    // was the single most visible quality problem in the generated CVs).
     const segs: Chunk[] = [{ text: bold, font: fonts.bold }];
-    if (italic) segs.push({ text: ` , ${italic}`, font: fonts.obi });
+    if (italic) segs.push({ text: ` — ${italic}`, font: fonts.reg });
     const datesW = dates ? fonts.reg.widthOfTextAtSize(dates, tier.contact) : 0;
     const metaW = meta ? fonts.reg.widthOfTextAtSize(meta, tier.contact) : 0;
     const reserve = Math.max(datesW, metaW);
@@ -505,7 +511,15 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     for (const line of leadLines) {
       let x = left;
       for (const chunk of line) {
-        pushText(x, origin + h, chunk.font, tier.entry, chunk.font === fonts.obi ? META : BODY, chunk.text, tier.entryLh);
+        pushText(
+          x,
+          origin + h,
+          chunk.font,
+          tier.entry,
+          chunk.text.trimStart().startsWith("—") ? META : BODY,
+          chunk.text,
+          tier.entryLh,
+        );
         x += chunk.font.widthOfTextAtSize(chunk.text, tier.entry);
       }
       h += lineH(tier.entry, tier.entryLh);
