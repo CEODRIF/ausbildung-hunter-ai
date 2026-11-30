@@ -660,11 +660,19 @@ describe("Performance invariants (source scans — no fakery)", () => {
     expect(read("../../src/app/opportunities/[id]/loading.tsx")).not.toContain("setTimeout");
   });
 
-  it("detail prefetch is BOUNDED (at most 3 rows per loaded result set)", () => {
+  it("detail opening cannot storm the network (bounded prefetch invariant)", () => {
     const component = read("../../src/components/opportunity-search.tsx");
-    const match = component.match(/MAX_DETAIL_PREFETCHES\s*=\s*(\d+)/);
-    expect(match).not.toBeNull();
-    expect(Number(match?.[1])).toBeLessThanOrEqual(3);
+    // Opening an offer no longer prefetches routes at all: the half-screen
+    // drawer renders the in-memory row instantly and fetches its details ONCE
+    // on open — strictly below the old ≤3 bounded prefetch cap (zero requests
+    // while merely scrolling or hovering).
+    expect(component).not.toContain("MAX_DETAIL_PREFETCHES");
+    expect(component).not.toContain("router.prefetch");
+    // Exactly one details request per open, aborted when the drawer closes:
+    const drawer = read("../../src/components/opportunity-detail-drawer.tsx");
+    expect(drawer).toContain("/api/opportunities/");
+    expect(drawer).toContain("AbortController");
+    expect(drawer).toContain("controller.abort()");
   });
 
   it("the search component never renders hardcoded counts (real data only)", () => {
