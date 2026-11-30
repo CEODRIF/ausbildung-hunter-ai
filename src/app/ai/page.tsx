@@ -47,7 +47,9 @@ export default async function AIPage({
         fileLimitMb={fileLimitMb}
         aiEntitlement={aiEntitlement}
       />
-      <PageGuide page="ai" />
+      {/* `raised`: the chat composer is docked to the bottom of the viewport,
+          so the guide (and its reopen chip) sits above it instead of on it. */}
+      <PageGuide page="ai" raised />
     </>
   );
 }

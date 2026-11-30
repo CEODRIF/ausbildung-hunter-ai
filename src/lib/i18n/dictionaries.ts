@@ -1334,6 +1334,8 @@ const de = {
     // Per-page walkthrough guide (paragraph stepper).
     pageGuideGotIt: "Verstanden",
     pageGuideDontShowAgain: "Nicht wieder anzeigen",
+    pageGuideReopen: "Seitenhilfe",
+    pageGuideReopenAria: "Seitenhilfe erneut anzeigen",
     pageGuideStep: "Schritt {current} von {total}",
     unavailableTitle: "Stelle nicht verfügbar",
     homeOfficePossible: "Homeoffice möglich",
@@ -4325,6 +4327,8 @@ const en: Dict = {
     // Per-page walkthrough guide (paragraph stepper).
     pageGuideGotIt: "Got it",
     pageGuideDontShowAgain: "Don't show again",
+    pageGuideReopen: "Page guide",
+    pageGuideReopenAria: "Show the page guide again",
     pageGuideStep: "Step {current} of {total}",
     unavailableTitle: "Opportunity unavailable",
     homeOfficePossible: "Home office possible",
@@ -7306,6 +7310,8 @@ const fr: Dict = {
     // Per-page walkthrough guide (paragraph stepper).
     pageGuideGotIt: "Compris",
     pageGuideDontShowAgain: "Ne plus afficher",
+    pageGuideReopen: "Aide de la page",
+    pageGuideReopenAria: "Réafficher l’aide de la page",
     pageGuideStep: "Étape {current} sur {total}",
     unavailableTitle: "Offre indisponible",
     homeOfficePossible: "Télétravail possible",
@@ -10259,6 +10265,8 @@ const ar: Dict = {
     // Per-page walkthrough guide (paragraph stepper).
     pageGuideGotIt: "فهمت",
     pageGuideDontShowAgain: "عدم الإظهار مرة أخرى",
+    pageGuideReopen: "دليل الصفحة",
+    pageGuideReopenAria: "إظهار دليل الصفحة من جديد",
     pageGuideStep: "فقرة {current} من {total}",
     unavailableTitle: "الوظيفة غير متاحة",
     homeOfficePossible: "عمل عن بُعد ممكن",

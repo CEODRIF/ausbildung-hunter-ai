@@ -119,6 +119,37 @@ describe("PageGuide — dismissal persistence", () => {
     renderGuide("wohnen");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
+
+  it("a permanently dismissed guide stays REACHABLE through the reopen chip", () => {
+    // `opportunityDetails` is untouched by the tests above (a session dismissal
+    // left from another test keeps that page quiet by design).
+    window.localStorage.setItem(STORAGE_PREFIX + "opportunityDetails", "1");
+    renderGuide("opportunityDetails");
+    // The card itself stays closed (the dismissal is respected)…
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // …but the page can never be left without a way back to its guide.
+    const chip = screen.getByRole("button", { name: "Seitenhilfe erneut anzeigen" });
+    expect(chip).toBeInTheDocument();
+
+    fireEvent.click(chip);
+    // The guide opens at the first paragraph and the dismissal is forgotten,
+    // so the next visit shows it normally again.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog()).getByText(/^Schritt 1 von \d+$/)).toBeInTheDocument();
+    expect(
+      window.localStorage.getItem(STORAGE_PREFIX + "opportunityDetails"),
+    ).toBeNull();
+  });
+
+  it("the reopen chip is per page: one page's dismissal never adds a chip elsewhere", () => {
+    window.localStorage.setItem(STORAGE_PREFIX + "ai", "1");
+    renderGuide("wohnen");
+    // A different page is untouched: its own guide shows, no chip.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Seitenhilfe erneut anzeigen" }),
+    ).toBeNull();
+  });
 });
 
 describe("PageGuide — content contract", () => {
@@ -147,8 +178,12 @@ describe("PageGuide — content contract", () => {
     expect(component).toContain("shrink-0 items-center gap-2");
     expect(component).toContain("min-h-10 flex-1");
     // Desktop keeps the original corner position and card width.
-    expect(component).toContain("sm:bottom-4 sm:end-4");
+    expect(component).toContain("sm:bottom-4");
+    expect(component).toContain("sm:end-4");
     expect(component).toContain("sm:w-[min(92vw,22rem)]");
+    // The AI page's docked composer is cleared by the `raised` anchor.
+    expect(component).toContain("raised");
+    expect(component).toContain("sm:bottom-[8.5rem]");
   });
 
   it("every user-facing page is wired to <PageGuide> with a known key", () => {
@@ -166,9 +201,11 @@ describe("PageGuide — content contract", () => {
     ];
     for (const [file, key] of wired) {
       const source = readFileSync(file, "utf8");
-      expect(source, `${file} must render the guide`).toContain(
-        `<PageGuide page="${key}" />`,
-      );
+      // The AI page passes `raised` (its composer is docked to the bottom);
+      // every other page uses the plain form.
+      const expected =
+        key === "ai" ? `<PageGuide page="ai" raised` : `<PageGuide page="${key}" />`;
+      expect(source, `${file} must render the guide`).toContain(expected);
       expect(GUIDE_PAGES, `${key} must be a known guide key`).toContain(
         key as (typeof GUIDE_PAGES)[number],
       );
