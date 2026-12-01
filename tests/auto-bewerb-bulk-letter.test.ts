@@ -55,11 +55,11 @@ describe("bulk cover-letter generation contract (Step 5)", () => {
   it("continues past a single company's failure (no abort, per-company state)", () => {
     // Each failure message is stored per company; the loop has no early
     // return on error.
-    expect(STEP5).toContain("setPerCompany((p) => ({ ...p, [c.company.id]: failure }))");
+    expect(STEP5).toContain("setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }))");
   });
 
   it("reports the ACTUAL error (provider/quota/network) instead of a generic message", () => {
-    expect(STEP5).toContain('return data.error ?? t("autoBewerb.generateError");');
+    expect(STEP5).toContain('message: data.error ?? t("autoBewerb.generateError")');
   });
 
   it("shows the required status states + Preview / Edit / Retry actions", () => {

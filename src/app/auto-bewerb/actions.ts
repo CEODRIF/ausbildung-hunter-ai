@@ -37,6 +37,7 @@ import { sanitizeEmailHtml } from "@/lib/application-drafts";
 import { resolveOpportunityCached } from "@/lib/opportunities/search";
 import { hasRealContactEmail } from "@/lib/opportunities/providers/arbeitsagentur";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { checkFeature } from "@/lib/billing/entitlement-service";
 
 /**
  * AUTO BEWERB — server actions.
@@ -481,4 +482,58 @@ export async function scheduleCompaniesAction(
     });
   }
   return { ok: true, value: results };
+}
+
+/**
+ * Generation allowance for the two metered bulk operations of the wizard
+ * (Lebenslauf = `resume_ai`, per cycle; Anschreiben = `cover_letter`, per day).
+ *
+ * The bulk buttons use it to gate themselves BEFORE a run and to explain a
+ * stop honestly: with N companies and M units left, generating all N is
+ * impossible — the wizard must say so up front instead of painting a wall of
+ * identical "limit reached" rows one by one (the reported symptom).
+ *
+ * Read-only, first-party (`checkFeature` reads the plan + the meter).
+ */
+export async function getGenerationAllowanceAction(): Promise<{
+  cv: GenerationAllowance;
+  letter: GenerationAllowance;
+}> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) {
+    const empty: GenerationAllowance = {
+      limit: 0,
+      used: 0,
+      remaining: 0,
+      resetsAt: null,
+    };
+    return { cv: empty, letter: empty };
+  }
+  const [cv, letter] = await Promise.all([
+    checkFeature(user.id, "resume_ai"),
+    checkFeature(user.id, "cover_letter"),
+  ]);
+  const shape = (e: {
+    limit: number | null;
+    used: number;
+    remaining: number | null;
+    resetsAt: number | null;
+  }): GenerationAllowance => ({
+    limit: e.limit,
+    used: e.used,
+    // `null` means UNMETERED (no plan quota) — never report that as zero.
+    remaining: e.remaining,
+    resetsAt: e.resetsAt,
+  });
+  return { cv: shape(cv), letter: shape(letter) };
+}
+
+export interface GenerationAllowance {
+  /** null = unmetered plan (no cap). */
+  limit: number | null;
+  used: number;
+  /** null = unmetered; 0 = exhausted. */
+  remaining: number | null;
+  /** Epoch ms (UTC) when the counter resets; null when it never resets. */
+  resetsAt: number | null;
 }
