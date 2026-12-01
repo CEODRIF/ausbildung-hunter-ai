@@ -57,6 +57,12 @@ export type RateLimitScope =
    // letter + email drafting). Same cost profile as studio_ai — the
    // per-feature DAILY quota is the real gate, this only caps bursts.
    | "auto_bewerb_ai"
+  // PAGE-level DAILY caps for the two bulk generators. They exist
+  // INDEPENDENTLY of the plan: a plan can be unlimited while the page still
+  // stops at its own daily ceiling (owner decision 2026-12-01 — the page,
+  // not the plan, governs here).
+  | "auto_bewerb_cv_daily"
+  | "auto_bewerb_letter_daily"
    // Paid third-party web lookups issued by the Germany copilot chat.
    | "web_search"
    // Unauthenticated auth flows — keyed by a hashed client IP, never a user id
@@ -122,6 +128,10 @@ export const RATE_LIMITS: Record<
   studio_ai: { max: 10, windowSeconds: 60 },
    // auto_bewerb_ai: paid AUTO BEWERB AI calls (see scope comment above).
    auto_bewerb_ai: { max: 10, windowSeconds: 60 },
+  // Page ceilings: 100 generations per user per rolling 24 h window, applied
+  // to every plan (unlimited plans included) — the page's own guard.
+  auto_bewerb_cv_daily: { max: 100, windowSeconds: 86400 },
+  auto_bewerb_letter_daily: { max: 100, windowSeconds: 86400 },
   // web_search: one live lookup per question that needs current information.
   // Generous for a real conversation, but a cap on third-party spend.
   web_search: { max: 20, windowSeconds: 600 },

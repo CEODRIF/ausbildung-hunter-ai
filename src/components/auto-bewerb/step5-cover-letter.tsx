@@ -145,7 +145,7 @@ export function Step5CoverLetter() {
       const failure = await generateOne(c);
       // QUOTA: stop at the first exhausted day-unit instead of repeating the
       // same failure on every remaining company.
-      if (failure?.code === "quota_exhausted") {
+      if (failure?.code === "quota_exhausted" || failure?.code === "page_daily_limit") {
         clearCompanyState(c.company.id);
         setQuotaStop(true);
         break;
@@ -171,7 +171,7 @@ export function Step5CoverLetter() {
       clearCompanyState(c.company.id);
       await refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
-    } else if (failure.code === "quota_exhausted") {
+    } else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {
       clearCompanyState(c.company.id);
       setQuotaStop(true);
     } else {

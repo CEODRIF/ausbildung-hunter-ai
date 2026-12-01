@@ -135,7 +135,7 @@ export function Step4CvGeneration() {
       const failure = await generateOne(c);
       // QUOTA: stop the whole run at the first exhausted unit — retrying the
       // remaining companies would only paint an identical red row each.
-      if (failure?.code === "quota_exhausted") {
+      if (failure?.code === "quota_exhausted" || failure?.code === "page_daily_limit") {
         clearCompanyState(c.company.id);
         setQuotaStop(true);
         break;
@@ -161,7 +161,7 @@ export function Step4CvGeneration() {
       clearCompanyState(c.company.id);
       await refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
-    } else if (failure.code === "quota_exhausted") {
+    } else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {
       clearCompanyState(c.company.id);
       setQuotaStop(true);
     } else {

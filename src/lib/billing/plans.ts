@@ -67,14 +67,20 @@ export const PLAN_LABELS: Record<PlanId, string> = {
  * Admin-assigned plus/pro per-feature matrix — TS MIRROR of migration
  * 20261125000000 (drift-guarded by tests/subscription-migrations.test.ts).
  *
- * DECISION D1 (docs/subscription-system-design-2026-10-24.md): no canonical
- * per-feature values for plus/pro existed, so this is a documented
- * PROPOSAL awaiting product sign-off: Plus mirrors the Premium-10d feature
- * set, Pro mirrors the Premium-Monthly feature set, while each plan keeps
- * its own historic (higher) AI/e-mail per-day columns (400/150 AI,
- * 150/500 e-mails — NOT part of this matrix). `ai_assistant` is
- * deliberately absent: the engine reads AI limits from
- * `billing_plans.ai_requests_per_day` for every matrix plan.
+ * OWNER DECISION (2026-12-01, migration 20261225000000):
+ *   - ai_assistant       -> UNLIMITED (`ai_requests_per_day = NULL`; a
+ *                           non-number reads as unmetered, never as zero),
+ *   - resume_ai          -> UNLIMITED (JSON null in the matrix),
+ *   - cover_letter       -> UNLIMITED (JSON null in the matrix),
+ *   - opportunity_search -> UNLIMITED (JSON null in the matrix = unmetered).
+ * Everything else keeps the 20261125 values (scanner, deckblatt,
+ * email_drafts, saved_*, automation, upload, legacy e-mail columns).
+ *
+ * PAGE CEILINGS ARE UNTOUCHED: "unlimited" is a PLAN statement only. The two
+ * bulk generators still stop at their own 100-per-day page limit
+ * (`auto_bewerb_cv_daily` / `auto_bewerb_letter_daily`) for every plan.
+ * `ai_assistant` stays absent from this matrix on purpose: the engine reads
+ * AI limits from `billing_plans.ai_requests_per_day` for every matrix plan.
  * Changing these values later = edit this constant + one UPDATE on
  * `billing_plans.feature_limits`; no other code path reads plan-specific
  * feature values.
@@ -84,12 +90,12 @@ export const PLUS_PRO_FEATURE_LIMITS: Record<
   Record<Exclude<FeatureIdLite, "ai_assistant">, number | null>
 > = {
   plus: {
-    cover_letter: 25,
-    resume_ai: 20,
+    cover_letter: null,
+    resume_ai: null,
     scanner: 20,
     deckblatt: 15,
     email_drafts: 60,
-    opportunity_search: 150,
+    opportunity_search: null,
     saved_opportunities: 200,
     saved_applications: 200,
     salary_calculator: null,
@@ -97,12 +103,12 @@ export const PLUS_PRO_FEATURE_LIMITS: Record<
     upload: 15,
   },
   pro: {
-    cover_letter: 50,
-    resume_ai: 60,
+    cover_letter: null,
+    resume_ai: null,
     scanner: 60,
     deckblatt: 30,
     email_drafts: 120,
-    opportunity_search: 300,
+    opportunity_search: null,
     saved_opportunities: 500,
     saved_applications: 500,
     salary_calculator: null,

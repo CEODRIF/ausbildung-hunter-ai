@@ -81,6 +81,22 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // PAGE-LEVEL daily ceiling — enforced for EVERY plan, including the
+  // unlimited ones: the plan grants no cap, the page still guards its own
+  // 100 generations per day (owner decision 2026-12-01).
+  const pageDaily = await checkRateLimit("auto_bewerb_letter_daily", user.id);
+  if (!pageDaily.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Tageslimit dieser Seite erreicht (100 pro Tag). Bitte später erneut versuchen.",
+        code: "page_daily_limit",
+        limit: pageDaily.limit,
+        retry_after: pageDaily.retryAfterSeconds,
+      },
+      { status: 429, headers: rateLimitHeaders(pageDaily) },
+    );
+  }
   const limited = await checkRateLimit("auto_bewerb_ai", user.id);
   if (!limited.allowed) return tooManyRequests(limited);
 
