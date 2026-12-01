@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Check, CheckCircle2, Download, Eye, Loader2, Mail, Pencil, RefreshCw, Sparkles } from "lucide-react";
 import { Button, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
+import { localeForLang } from "@/lib/i18n/core";
 import type { AutoBewerbCompanyView, AutoBewerbLetter } from "@/lib/auto-bewerb/schema";
 import {
+  getGenerationAllowanceAction,
   markDocumentReviewedAction,
   saveCompanyDocumentAction,
+  type GenerationAllowance,
 } from "@/app/auto-bewerb/actions";
 import { companyLabel, Note, SectionCard, useAutoBewerb } from "./shared";
 import { LetterPdfPreview } from "./letter-pdf-preview";
@@ -37,17 +40,45 @@ import { LetterPdfPreview } from "./letter-pdf-preview";
  */
 export function Step5CoverLetter() {
   const { ws, refresh, notify, drafts, setDraft, goToStep } = useAutoBewerb();
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   /** Per-company in-flight / failure state (saved letters derive from ws).
    *  A string value is the ACTUAL error message to display. */
   const [perCompany, setPerCompany] = useState<Record<string, "generating" | string>>({});
   /** Bulk run progress (null = never started / finished and summarized). */
   const [bulk, setBulk] = useState<{ total: number; done: number; failed: number; currentId: string | null; finished: boolean } | null>(null);
+  // Plan allowance for `cover_letter` (per DAY) — see step 4.
+  const [allowance, setAllowance] = useState<GenerationAllowance | null>(null);
+  const [quotaStop, setQuotaStop] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"doc" | "edit">("doc");
   const [saving, setSaving] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+
+  /** Refreshed after every run (and once on mount). */
+  const loadAllowance = async () => {
+    try {
+      const next = await getGenerationAllowanceAction();
+      setAllowance(next.letter);
+    } catch {
+      // Non-fatal — the route still enforces the real limit.
+    }
+  };
+
+  // Declared BEFORE the empty-state return so the hook order never changes.
+  useEffect(() => {
+    let alive = true;
+    getGenerationAllowanceAction()
+      .then((next) => {
+        if (alive) setAllowance(next.letter);
+      })
+      .catch(() => {
+        // Non-fatal (see loadAllowance).
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const running = Boolean(bulk && !bulk.finished);
   const targets = ws.companies.filter((c) => !c.letter);
@@ -59,7 +90,9 @@ export function Step5CoverLetter() {
   /** Generate AND persist one company's letter. Resolves to `null` on
    *  success (only after the server confirmed the save) or the ACTUAL
    *  error message (provider / quota / network / persistence). */
-  const generateOne = async (view: AutoBewerbCompanyView): Promise<string | null> => {
+  const generateOne = async (
+    view: AutoBewerbCompanyView,
+  ): Promise<{ code?: string; message: string } | null> => {
     // Regeneration is anchored on the user's current wording when present
     // (the unsaved draft for THIS company — never another company's).
     const draftText = drafts.letter[view.company.id]?.text;
@@ -69,12 +102,17 @@ export function Step5CoverLetter() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ companyId: view.company.id, currentText: draftText }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; letter?: AutoBewerbLetter };
-      if (!res.ok || !data.letter) return data.error ?? t("autoBewerb.generateError");
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        letter?: AutoBewerbLetter;
+      };
+      if (!res.ok || !data.letter)
+        return { code: data.code, message: data.error ?? t("autoBewerb.generateError") };
       const saveRes = await saveCompanyDocumentAction(view.company.id, "cover_letter", data.letter);
-      return saveRes.ok ? null : t("autoBewerb.saveError");
+      return saveRes.ok ? null : { message: t("autoBewerb.saveError") };
     } catch {
-      return t("autoBewerb.generateError");
+      return { message: t("autoBewerb.generateError") };
     }
   };
 
@@ -88,22 +126,40 @@ export function Step5CoverLetter() {
   /** The bulk operation — sequential, one AI call at a time, never stops
    *  on a single failure, skips companies that already have a saved
    *  letter (no unnecessary overwrite). */
+  const quotaLeft = allowance?.remaining ?? null;
+  const quotaBlocked = quotaLeft === 0;
+  const resetLabel =
+    allowance?.resetsAt != null
+      ? new Intl.DateTimeFormat(localeForLang(lang), { dateStyle: "medium", timeStyle: "short" }).format(
+          new Date(allowance.resetsAt),
+        )
+      : null;
+
   const generateAll = async () => {
     if (running || targets.length === 0 || !ws.profile?.extracted) return;
     setBulk({ total: targets.length, done: 0, failed: 0, currentId: targets[0].company.id, finished: false });
+    setQuotaStop(false);
     for (const c of targets) {
       setBulk((b) => (b ? { ...b, currentId: c.company.id } : b));
       setPerCompany((p) => ({ ...p, [c.company.id]: "generating" }));
       const failure = await generateOne(c);
+      // QUOTA: stop at the first exhausted day-unit instead of repeating the
+      // same failure on every remaining company.
+      if (failure?.code === "quota_exhausted") {
+        clearCompanyState(c.company.id);
+        setQuotaStop(true);
+        break;
+      }
       if (failure === null) {
         clearCompanyState(c.company.id);
         await refresh(true); // server is the source of truth — the row now shows "ready"
       } else {
-        setPerCompany((p) => ({ ...p, [c.company.id]: failure }));
+        setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }));
       }
       setBulk((b) => (b ? { ...b, done: b.done + 1, failed: b.failed + (failure === null ? 0 : 1), currentId: null } : b));
     }
     setBulk((b) => (b ? { ...b, finished: true, currentId: null } : b));
+    void loadAllowance();
   };
 
   /** Retry ONE failed company — successful letters are never regenerated. */
@@ -115,9 +171,13 @@ export function Step5CoverLetter() {
       clearCompanyState(c.company.id);
       await refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
+    } else if (failure.code === "quota_exhausted") {
+      clearCompanyState(c.company.id);
+      setQuotaStop(true);
     } else {
-      setPerCompany((p) => ({ ...p, [c.company.id]: failure }));
+      setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }));
     }
+    void loadAllowance();
   };
 
   const stateOf = (c: AutoBewerbCompanyView): "none" | "generating" | "failed" | "ready" => {
@@ -192,7 +252,7 @@ export function Step5CoverLetter() {
           <Button
             variant="primary"
             onClick={() => void generateAll()}
-            disabled={running || targets.length === 0 || !ws.profile?.extracted}
+            disabled={running || targets.length === 0 || !ws.profile?.extracted || quotaBlocked}
             className="w-full sm:w-auto"
           >
             {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -204,6 +264,25 @@ export function Step5CoverLetter() {
               : t("autoBewerb.letterBulkAllDone")}
           </span>
         </div>
+
+        {(quotaBlocked || quotaStop) && (
+          <div className="mt-4">
+            <Note kind="error">
+              <span className="font-semibold">{t("autoBewerb.quotaLetterTitle")}</span>
+              {" "}
+              {quotaBlocked
+                ? t("autoBewerb.quotaLetterBody", {
+                    limit: allowance?.limit ?? 0,
+                    reset: resetLabel ?? "—",
+                  })
+                : t("autoBewerb.quotaStoppedBody", {
+                    done: bulk?.done ?? 0,
+                    total: bulk?.total ?? targets.length,
+                    reset: resetLabel ?? "—",
+                  })}
+            </Note>
+          </div>
+        )}
 
         {/* Live progress */}
         {bulk && !bulk.finished && (

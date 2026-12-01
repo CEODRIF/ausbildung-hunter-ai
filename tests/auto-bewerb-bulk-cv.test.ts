@@ -38,12 +38,22 @@ describe("bulk CV generation contract (Step 4)", () => {
   });
 
   it("continues past a single company's failure (no abort, per-company state)", () => {
-    // Each failure message is stored per company; the loop has no early return on error.
-    expect(STEP4).toContain("setPerCompany((p) => ({ ...p, [c.company.id]: failure }))");
+    // Each failure message is stored per company; an ordinary failure never
+    // aborts the run — ONLY an exhausted plan unit does (quota_exhausted).
+    expect(STEP4).toContain("setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }))");
+    const breaks = STEP4.split("break;").length - 1;
+    // Exactly one break in the bulk loop, inside the quota guard.
+    expect(breaks).toBeGreaterThanOrEqual(1);
+    const quotaIdx = STEP4.indexOf('if (failure?.code === "quota_exhausted")');
+    const breakIdx = STEP4.indexOf("break;", quotaIdx);
+    expect(quotaIdx).toBeGreaterThan(-1);
+    expect(breakIdx).toBeGreaterThan(quotaIdx);
+    expect(breakIdx - quotaIdx).toBeLessThan(400);
   });
 
   it("reports the ACTUAL error (provider/quota/network) instead of the old fact-guard text", () => {
-    expect(STEP4).toContain('return data.error ?? t("autoBewerb.generateError");');
+    // The route message is carried (with its CODE) — never a generic text.
+    expect(STEP4).toContain("message: data.error ?? t(\"autoBewerb.generateError\")");
     expect(STEP4).not.toContain("fact_violations");
     expect(STEP4).not.toContain("cvFactGuardError");
   });

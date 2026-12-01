@@ -2690,6 +2690,14 @@ const de = {
     cvBulkProgress: "{done} von {total} Lebensläufen erstellt",
     cvBulkOk: "{count} Lebensläufe erfolgreich erstellt",
     cvBulkFailedSummary: "{count} Unternehmen benötigen einen erneuten Versuch",
+    quotaExhaustedTitle: "Lebenslauf-Limit erreicht",
+    quotaExhaustedBody:
+      "Ihr Tarif erlaubt {limit} Lebensläufe je Abrechnungszeitraum — das Kontingent ist aufgebraucht. Es wird am {reset} zurückgesetzt; danach lassen sich die übrigen Unternehmen erneut erstellen.",
+    quotaLetterTitle: "Anschreiben-Limit erreicht",
+    quotaLetterBody:
+      "Ihr Tarif erlaubt {limit} Anschreiben pro Tag — das Kontingent ist aufgebraucht. Es wird am {reset} zurückgesetzt; danach lassen sich die übrigen Unternehmen erneut erstellen.",
+    quotaStoppedBody:
+      "{done} von {total} wurden erstellt, dann war das Limit erreicht (zurückgesetzt am {reset}). Bereits erstellte Dokumente bleiben erhalten.",
     cvStatusNone: "Kein Lebenslauf erstellt",
     cvStatusGenerating: "Wird erstellt …",
     cvStatusReady: "Lebenslauf bereit",
@@ -5670,6 +5678,14 @@ const en: Dict = {
     cvBulkProgress: "{done} / {total} CVs generated",
     cvBulkOk: "{count} CVs generated successfully",
     cvBulkFailedSummary: "{count} companies need a retry",
+    quotaExhaustedTitle: "CV limit reached",
+    quotaExhaustedBody:
+      "Your plan allows {limit} CVs per billing period and the allowance is used up. It resets on {reset} — the remaining companies can then be generated again.",
+    quotaLetterTitle: "Cover-letter limit reached",
+    quotaLetterBody:
+      "Your plan allows {limit} cover letters per day and the allowance is used up. It resets on {reset} — the remaining companies can then be generated again.",
+    quotaStoppedBody:
+      "{done} of {total} were created, then the limit was reached (resets on {reset}). Documents already created are kept.",
     cvStatusNone: "No CV created",
     cvStatusGenerating: "Generating …",
     cvStatusReady: "CV ready",
@@ -8664,6 +8680,14 @@ const fr: Dict = {
     cvBulkProgress: "{done} / {total} CV générés",
     cvBulkOk: "{count} CV générés avec succès",
     cvBulkFailedSummary: "{count} entreprises nécessitent une nouvelle tentative",
+    quotaExhaustedTitle: "Limite de CV atteinte",
+    quotaExhaustedBody:
+      "Votre offre autorise {limit} CV par période de facturation et le quota est épuisé. Il se réinitialise le {reset} — les autres entreprises pourront ensuite être traitées.",
+    quotaLetterTitle: "Limite de lettres de motivation atteinte",
+    quotaLetterBody:
+      "Votre offre autorise {limit} lettres de motivation par jour et le quota est épuisé. Il se réinitialise le {reset} — les autres entreprises pourront ensuite être traitées.",
+    quotaStoppedBody:
+      "{done} sur {total} ont été créés, puis la limite a été atteinte (réinitialisée le {reset}). Les documents déjà créés sont conservés.",
     cvStatusNone: "Aucun CV créé",
     cvStatusGenerating: "Génération en cours …",
     cvStatusReady: "CV prêt",
@@ -11565,6 +11589,15 @@ const ar: Dict = {
     cvBulkProgress: "{done} من {total} سير ذاتية",
     cvBulkOk: "تم إنشاء {count} سيرة ذاتية بنجاح",
     cvBulkFailedSummary: "تحتاج {count} شركات إلى إعادة المحاولة",
+    quotaExhaustedTitle: "وصلت لحدّ إنشاء السيرة الذاتية",
+    quotaExhaustedBody:
+      "يسمح باقتك بـ {limit} سيرة ذاتية في دورة الفاتورة، وقد استُنفدت. يتجدّد الحد في {reset}، وبعدها يمكن إنشاء بقية الشركات.",
+    quotaLetterTitle: "وصلت لحدّ الرسائل التحفيزية",
+    quotaLetterBody:
+      "يسمح باقتك بـ {limit} رسالة تحفيزية يوميًا، وقد استُنفدت. يتجدّد الحد في {reset}، وبعدها يمكن إنشاء بقية الشركات.",
+    quotaStoppedBody:
+      "أُنشئ {done} من {total} ثم وصلت للحدّ (يتجدّد في {reset}). المستندات التي أُنشئت محفوظة.",
+    
     cvStatusNone: "لم يتم إنشاء سيرة ذاتية",
     cvStatusGenerating: "جارٍ الإنشاء …",
     cvStatusReady: "السيرة الذاتية جاهزة",
