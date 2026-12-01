@@ -511,7 +511,8 @@ export function effectiveFeatureLimit(
     const row = sub.planRow!;
     // AI requests come from the plan row's canonical per-day COLUMN (single
     // source of truth — the matrix deliberately omits ai_assistant:
-    // trial 5, premium 100/200, plus 400, pro 1500).
+    // trial 5, premium 100/200; plus/pro are UNLIMITED since 20261225 —
+    // the column is NULL, and a non-number reads as unmetered, never zero).
     if (featureId === "ai_assistant") {
       const ai = row.ai_requests_per_day;
       return typeof ai === "number" && Number.isFinite(ai) ? ai : null;
