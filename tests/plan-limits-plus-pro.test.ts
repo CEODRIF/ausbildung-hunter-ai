@@ -6,8 +6,8 @@ import { PLUS_PRO_FEATURE_LIMITS } from "@/lib/billing/plans";
  * Plus/Pro limits — OWNER DECISION 2026-12-01.
  *
  *   ai_assistant       -> unlimited (ai_requests_per_day = NULL)
- *   resume_ai          -> 100 per cycle
- *   cover_letter       -> 100 per day
+ *   resume_ai          -> unlimited (JSON null in the matrix)
+ *   cover_letter       -> unlimited (JSON null in the matrix)
  *   opportunity_search -> unlimited (JSON null in the matrix)
  *
  * The database is the enforcement source; `PLUS_PRO_FEATURE_LIMITS` is its
@@ -26,9 +26,9 @@ describe("plus/pro migration (20261225)", () => {
     expect(SQL).toContain("where plan_id in ('plus', 'pro')");
   });
 
-  it("raises the two generation caps to 100 and unmeters the search", () => {
-    expect(SQL).toContain('"cover_letter": 100');
-    expect(SQL).toContain('"resume_ai": 100');
+  it("unmeters both generators AND the search", () => {
+    expect(SQL).toContain('"cover_letter": null');
+    expect(SQL).toContain('"resume_ai": null');
     expect(SQL).toContain('"opportunity_search": null');
     // A numeric search cap must not linger in this migration.
     expect(SQL).not.toContain('"opportunity_search": 150');
@@ -53,10 +53,10 @@ describe("plus/pro migration (20261225)", () => {
 
 describe("TS mirror matches the migration", () => {
   for (const plan of ["plus", "pro"] as const) {
-    it(`${plan}: cover_letter/resume_ai = 100, search + AI unmetered`, () => {
+    it(`${plan}: cover_letter/resume_ai/search/AI are all unmetered`, () => {
       const row = PLUS_PRO_FEATURE_LIMITS[plan];
-      expect(row.cover_letter).toBe(100);
-      expect(row.resume_ai).toBe(100);
+      expect(row.cover_letter).toBeNull();
+      expect(row.resume_ai).toBeNull();
       // null = unmetered (the engine never reads it as zero).
       expect(row.opportunity_search).toBeNull();
     });
@@ -73,4 +73,36 @@ describe("TS mirror matches the migration", () => {
       expect(PLUS_PRO_FEATURE_LIMITS[plan].salary_calculator).toBeNull();
     });
   }
+});
+
+describe("the PAGE keeps its own daily ceiling (unlimited plan or not)", () => {
+  const RL = readFileSync("src/lib/rate-limit.ts", "utf8");
+  const CV_ROUTE = readFileSync("src/app/api/auto-bewerb/generate-cv/route.ts", "utf8");
+  const LETTER_ROUTE = readFileSync("src/app/api/auto-bewerb/generate-letter/route.ts", "utf8");
+  const STEP4 = readFileSync("src/components/auto-bewerb/step4-cv-generation.tsx", "utf8");
+  const STEP5 = readFileSync("src/components/auto-bewerb/step5-cover-letter.tsx", "utf8");
+
+  it("both page scopes exist at 100 per 24 h", () => {
+    expect(RL).toContain("auto_bewerb_cv_daily: { max: 100, windowSeconds: 86400 }");
+    expect(RL).toContain("auto_bewerb_letter_daily: { max: 100, windowSeconds: 86400 }");
+  });
+
+  it("each generator route enforces its page scope with its own code", () => {
+    for (const [route, scope] of [
+      [CV_ROUTE, "auto_bewerb_cv_daily"],
+      [LETTER_ROUTE, "auto_bewerb_letter_daily"],
+    ] as const) {
+      expect(route).toContain(`checkRateLimit("${scope}", user.id)`);
+      expect(route).toContain('code: "page_daily_limit"');
+      // 429 (not a silent skip) and no plan lookup involved.
+      expect(route).toContain("status: 429");
+    }
+  });
+
+  it("the wizard stops the run on the page limit exactly like on a plan limit", () => {
+    for (const step of [STEP4, STEP5]) {
+      expect(step).toContain('failure?.code === "page_daily_limit"');
+      expect(step).toContain('failure.code === "page_daily_limit"');
+    }
+  });
 });

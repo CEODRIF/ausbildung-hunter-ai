@@ -44,11 +44,11 @@ describe("bulk CV generation contract (Step 4)", () => {
     const breaks = STEP4.split("break;").length - 1;
     // Exactly one break in the bulk loop, inside the quota guard.
     expect(breaks).toBeGreaterThanOrEqual(1);
-    const quotaIdx = STEP4.indexOf('if (failure?.code === "quota_exhausted")');
+    const quotaIdx = STEP4.indexOf('if (failure?.code === "quota_exhausted"');
     const breakIdx = STEP4.indexOf("break;", quotaIdx);
     expect(quotaIdx).toBeGreaterThan(-1);
     expect(breakIdx).toBeGreaterThan(quotaIdx);
-    expect(breakIdx - quotaIdx).toBeLessThan(400);
+    expect(breakIdx - quotaIdx).toBeLessThan(600);
   });
 
   it("reports the ACTUAL error (provider/quota/network) instead of the old fact-guard text", () => {

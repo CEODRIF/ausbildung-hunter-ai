@@ -5,8 +5,12 @@
 --   ai_assistant        -> UNLIMITED  (billing_plans.ai_requests_per_day = NULL;
 --                                       the engine treats a non-number as
 --                                       "unmetered", never as zero)
---   resume_ai           -> 100        (per billing cycle)
---   cover_letter        -> 100        (per day)
+--   resume_ai           -> UNLIMITED  (JSON null in the matrix)
+--   cover_letter        -> UNLIMITED  (JSON null in the matrix)
+--
+-- The PAGE keeps its own daily ceiling (100 generations/day, enforced by the
+-- routes' rate limits, migration-free): an unlimited plan never lifts the
+-- page limit — the page governs, not the plan (owner decision 2026-12-01).
 --   opportunity_search  -> UNLIMITED  (JSON null in the matrix = unmetered)
 --
 -- Everything else keeps the value seeded by 20261125000000 (scanner,
@@ -27,8 +31,8 @@
 update public.billing_plans
    set ai_requests_per_day = null,
        feature_limits = coalesce(feature_limits, '{}'::jsonb) || '{
-         "cover_letter": 100,
-         "resume_ai": 100,
+         "cover_letter": null,
+         "resume_ai": null,
          "opportunity_search": null
        }'::jsonb
  where plan_id in ('plus', 'pro');

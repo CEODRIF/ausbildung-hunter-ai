@@ -70,11 +70,15 @@ export const PLAN_LABELS: Record<PlanId, string> = {
  * OWNER DECISION (2026-12-01, migration 20261225000000):
  *   - ai_assistant       -> UNLIMITED (`ai_requests_per_day = NULL`; a
  *                           non-number reads as unmetered, never as zero),
- *   - resume_ai          -> 100 per billing cycle,
- *   - cover_letter       -> 100 per day,
+ *   - resume_ai          -> UNLIMITED (JSON null in the matrix),
+ *   - cover_letter       -> UNLIMITED (JSON null in the matrix),
  *   - opportunity_search -> UNLIMITED (JSON null in the matrix = unmetered).
  * Everything else keeps the 20261125 values (scanner, deckblatt,
  * email_drafts, saved_*, automation, upload, legacy e-mail columns).
+ *
+ * PAGE CEILINGS ARE UNTOUCHED: "unlimited" is a PLAN statement only. The two
+ * bulk generators still stop at their own 100-per-day page limit
+ * (`auto_bewerb_cv_daily` / `auto_bewerb_letter_daily`) for every plan.
  * `ai_assistant` stays absent from this matrix on purpose: the engine reads
  * AI limits from `billing_plans.ai_requests_per_day` for every matrix plan.
  * Changing these values later = edit this constant + one UPDATE on
@@ -86,8 +90,8 @@ export const PLUS_PRO_FEATURE_LIMITS: Record<
   Record<Exclude<FeatureIdLite, "ai_assistant">, number | null>
 > = {
   plus: {
-    cover_letter: 100,
-    resume_ai: 100,
+    cover_letter: null,
+    resume_ai: null,
     scanner: 20,
     deckblatt: 15,
     email_drafts: 60,
@@ -99,8 +103,8 @@ export const PLUS_PRO_FEATURE_LIMITS: Record<
     upload: 15,
   },
   pro: {
-    cover_letter: 100,
-    resume_ai: 100,
+    cover_letter: null,
+    resume_ai: null,
     scanner: 60,
     deckblatt: 30,
     email_drafts: 120,

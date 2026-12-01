@@ -54,8 +54,9 @@ describe("a run stops at the first exhausted unit", () => {
     });
 
     it(`${name}: quota_exhausted breaks the loop and clears the row state`, () => {
+      // Both the PLAN limit and the PAGE daily ceiling stop the run.
       const quotaBlock = src.slice(
-        src.indexOf('if (failure?.code === "quota_exhausted")'),
+        src.indexOf('if (failure?.code === "quota_exhausted"'),
       );
       expect(quotaBlock.length).toBeGreaterThan(0);
       // The row is not marked failed (it was never attempted/failed by the
@@ -64,7 +65,7 @@ describe("a run stops at the first exhausted unit", () => {
       expect(quotaBlock.slice(0, 400)).toContain("break;");
       expect(quotaBlock.slice(0, 400)).toContain("setQuotaStop(true)");
       // A retry that hits the limit does not paint a red row either.
-      expect(src).toContain('} else if (failure.code === "quota_exhausted") {');
+      expect(src).toContain('} else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {');
     });
 
     it(`${name}: the bulk button is disabled when nothing is left`, () => {
