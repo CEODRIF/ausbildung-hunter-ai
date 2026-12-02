@@ -429,6 +429,10 @@ export async function reserveAIUsage(userId: string) {
   const admin = createAdminClient();
   // Server-side entitlement (plan-aware; no-plan states resolve to 0).
   const entitlements = await getEntitlements(userId);
+  // NULL = the plan sets NO daily cap (plus/pro since 20261225): skip the
+  // meter entirely. Passing it to the RPC as a number turned "unlimited" into
+  // "already exhausted" and rejected every chat request.
+  if (entitlements.aiPerDay === null) return;
   const { error } = await admin.rpc("reserve_ai_request", {
     target_user_id: userId,
     max_requests: entitlements.aiPerDay,

@@ -167,7 +167,12 @@ export interface BillingStatus {
   /** Server-side mock-payment gate (never client-supplied). */
   mockPaymentsEnabled: boolean;
   /** Legacy daily counters (billing_plans columns, free fallback). */
-  aiPerDay: number;
+  /**
+   * Daily AI requests. `null` = the plan sets NO cap (unmetered) — callers
+   * must SKIP the meter, never treat it as 0 (that made every unlimited plan
+   * deny its own chat requests: "AI daily request limit reached").
+   */
+  aiPerDay: number | null;
   emailsPerDay: number;
   emailsUsedToday: number;
   /** Per-feature entitlements (undefined = could not be resolved). */
@@ -1136,10 +1141,14 @@ export async function getBillingStatus(
     mockPaymentsEnabled: mockPaymentsEnabled(),
     // No-entitlement fallback is 0 (NO PERMANENT FREE PLAN, 2026-10-24):
     // display values match the fail-closed entitlement decision.
-    aiPerDay:
-      typeof sub.planRow?.ai_requests_per_day === "number"
+    // `ai_requests_per_day = NULL` (plus/pro since 20261225) means UNLIMITED:
+    // a known plan row with a null column is unmetered, while a missing row /
+    // unknown plan still fails closed at 0.
+    aiPerDay: sub.planRow
+      ? typeof sub.planRow.ai_requests_per_day === "number"
         ? sub.planRow.ai_requests_per_day
-        : 0,
+        : null
+      : 0,
     emailsPerDay:
       typeof sub.planRow?.emails_per_day === "number"
         ? sub.planRow.emails_per_day

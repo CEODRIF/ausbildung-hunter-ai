@@ -160,10 +160,14 @@ export async function POST(request: Request) {
   }
 
   const entitlements = await getEntitlements(user.id);
-  const { error: usageError } = await admin.rpc("reserve_ai_request", {
-    target_user_id: user.id,
-    max_requests: entitlements.aiPerDay,
-  });
+  // NULL = unmetered plan (plus/pro): no meter, no cap.
+  const { error: usageError } =
+    entitlements.aiPerDay === null
+      ? { error: null }
+      : await admin.rpc("reserve_ai_request", {
+          target_user_id: user.id,
+          max_requests: entitlements.aiPerDay,
+        });
   if (usageError) {
     await releaseFeatureOp(user.id, "scanner", runId).catch(() => undefined);
     return NextResponse.json(
