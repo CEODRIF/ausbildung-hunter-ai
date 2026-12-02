@@ -33,7 +33,8 @@ export interface Entitlements {
   /** Effective daily limits (plan catalog values; quota upgrades are
    *  applied by the email quota RPC on top — see migration 13). */
   emailsPerDay: number;
-  aiPerDay: number;
+  /** null = unmetered (no daily cap) — skip the meter. */
+  aiPerDay: number | null;
   /** The persisted subscription row (any status) or null when the user
    *  has never had a subscription. */
   subscription: SubscriptionState | null;
@@ -141,7 +142,7 @@ export async function getEntitlements(
       planId,
       planLabel: PLAN_LABELS[planId],
       emailsPerDay: planLimits.emails,
-      aiPerDay: planLimits.ai,
+      aiPerDay: planLimits.ai ?? null,
       subscription,
       source: "subscription",
     };

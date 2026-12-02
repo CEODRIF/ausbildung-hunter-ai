@@ -122,10 +122,15 @@ export async function runScan(scanId: string) {
   scannerReserved = true;
   // Plan-aware AI limit, resolved server-side (free users: unchanged).
   const entitlements = await getEntitlements(user.id);
-  const { error: usageError } = await admin.rpc("reserve_ai_request", {
-    target_user_id: user.id,
-    max_requests: entitlements.aiPerDay,
-  });
+  // NULL = unmetered plan (plus/pro): skip the meter — passing NULL as a
+  // number made the RPC compare against 0 and reject every request.
+  const { error: usageError } =
+    entitlements.aiPerDay === null
+      ? { error: null }
+      : await admin.rpc("reserve_ai_request", {
+          target_user_id: user.id,
+          max_requests: entitlements.aiPerDay,
+        });
   if (usageError) {
     // The AI reservation failed — release the scanner operation so the
     // failed scan costs nothing.
