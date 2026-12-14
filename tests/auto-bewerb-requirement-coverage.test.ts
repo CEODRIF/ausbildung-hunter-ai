@@ -522,8 +522,9 @@ describe("PDF rendering — PROFIL + every skill survive into the document", () 
     const bytes = await generateCvPdf(result, { photoDataUrl: null, allowMultiPage: true });
     const pdf = await PDFDocument.load(bytes as unknown as Uint8Array);
     const text = extractAllText(pdf);
-    // PROFIL is rendered (the section that used to disappear).
-    expect(text).toContain("Profil");
+    // PROFIL is rendered (the section that used to disappear; the ATS
+    // layout renders section headings UPPERCASE).
+    expect(text).toContain("PROFIL");
     // Every original skill is in the PDF.
     for (const skill of ["Webdesign", "WordPress", "Zuverlässigkeit", "Pünktlichkeit", "Sicherungskonzepte"]) {
       expect(text, `missing in PDF: ${skill}`).toContain(skill);

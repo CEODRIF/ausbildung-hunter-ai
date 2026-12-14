@@ -1,14 +1,27 @@
 /**
  * AUTO BEWERB — A4 CV document renderer (functional tests).
  *
- * `generateCvPdf` renders the saved CvDocument to a real PDF using the
- * design of the CV builder's "modern" template (src/components/
- * cv-templates/modern-template.tsx): left-aligned header with a steel-blue
- * bold name, lighter-steel title and an icon contact line, the candidate
- * photo top-right (aspect preserved), steel-blue section headings with thin
- * blue rules, "Position, Unternehmen" entries with dates + location stacked
- * top-right, two-column skills, three-column languages (level under the
- * language), two-column certificates and project entries.
+ * `generateCvPdf` renders the saved CvDocument to a real PDF in the
+ * ATS-friendly "ATS Klassisch" layout (src/lib/auto-bewerb/cv-pdf.ts):
+ *
+ *   - ONE column, strict top-to-bottom reading order — no side columns,
+ *     tables or multi-column grids, so a parser reads the text exactly in
+ *     the order a human does
+ *   - NO icons / vector glyphs: the contact line is plain text
+ *     ("E-Mail: …   |   Telefon: …   |   Wohnort: …"), the personal facts are
+ *     labelled the same way ("Geburtsdatum:", "Staatsangehörigkeit:",
+ *     "Verfügbarkeit:" unless the value already reads "Verfügbar …")
+ *   - dark-navy ACCENT (#1e3a5f) name, UPPERCASE bold section headings with
+ *     a grey hairline, a 1pt full-width header divider; INK (#111827) entry
+ *     titles + labels, BODY (#1f2937) text, META (#4b5563) title / dates /
+ *     "Organisation, Ort", RULE (#9ca3af) hairlines, separators, photo frame
+ *   - entries: bold title with the date range right-aligned on the first
+ *     title baseline, "Organisation, Ort" on the next line, then
+ *     single-column "•" bullets
+ *   - skills and languages as wrapped inline lists ("  •  "-separated,
+ *     languages as bold "Sprache: " + level); certificates one bullet each
+ *   - the photo top-right, aspect preserved, plain rectangle with a thin
+ *     0.6pt RULE-colored stroked frame (no rounded corners)
  *
  * The ONE-PAGE POLICY: the renderer measures the whole document and picks
  * the most comfortable density tier that fits exactly one A4 page — nothing
@@ -25,14 +38,16 @@
  * (ä ö ü ß) without rendering errors.
  *
  * The layout assertions parse the PDF content stream (text runs with their
- * exact x/y positions, fonts, fill colors, and the image placement matrix)
- * — they verify the actual geometry, not just the presence of text.
+ * exact x/y positions, fonts, fill colors, stroked rules/frames and the image
+ * placement matrix) — they verify the actual geometry, not just the presence
+ * of text.
  */
 import { readFileSync } from "node:fs";
 import { deflateSync, inflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
-import { CvPdfOverflowError, contactIconAxis, cvPdfFilename, generateCvPdf } from "@/lib/auto-bewerb/cv-pdf";
+import * as cvPdfModule from "@/lib/auto-bewerb/cv-pdf";
+import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "@/lib/auto-bewerb/cv-pdf";
 import {
   cvEmpty,
   emptyEducation,
@@ -46,12 +61,26 @@ import { defaultCvCustomization } from "@/lib/templates/cv-customization";
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 const MM = 72 / 25.4;
-/** comfortable tier margins (the largest tier a realistic profile uses). */
-const MARGIN_X = 10 * MM;
+/** comfortable tier margins (the largest tier a lean profile uses). */
+const MARGIN_X = 15 * MM;
+const MARGIN_TOP = 14 * MM;
 const RIGHT = A4_WIDTH - MARGIN_X;
 /** densest tier margins — the outer bound every run must respect. */
 const OUTER_LEFT = 9 * MM - 1.5;
 const OUTER_RIGHT = A4_WIDTH - 9 * MM + 1.5;
+
+/** Comfortable tier typography (sizes in pt, line-heights as factors). */
+const T1 = {
+  name: 22, nameLh: 1.15, title: 11.5, contact: 9, contactLh: 1.5,
+  heading: 10.5, headingLh: 1.2, headingPadB: 2.5,
+  entry: 10.5, entryLh: 1.3, base: 9.5, sub: 9.5, subLh: 1.35,
+  bulletIndent: 11, photoW: 92, photoH: 115, photoGap: 18, headerRuleGap: 9,
+};
+
+/** Baseline offset inside a line box (renderer's firstBaseline, 0.72 em ascent). */
+const baselineOffset = (size: number, lh: number): number => (size * lh - size) / 2 + size * 0.72;
+
+const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol;
 
 /** Smallest valid 1×1 PNG (data-URI) — the schema only accepts data: images. */
 const TINY_PNG =
@@ -194,21 +223,6 @@ const fullText = (pdf: PDFDocument): string => {
   for (let i = 0; i < pdf.getPageCount(); i += 1) parts.push(pageText(pdf, i));
   return parts.join(" ");
 };
-
-const colorOf = (run: TextRun): [number, number, number] | null => run.color;
-
-/** Approximate RGB comparison (pdf-lib serialises with many decimals). */
-const closeColor = (c: [number, number, number] | null, target: [number, number, number]): boolean =>
-  Boolean(c) &&
-  Math.abs(c![0] - target[0]) < 0.01 &&
-  Math.abs(c![1] - target[1]) < 0.01 &&
-  Math.abs(c![2] - target[2]) < 0.01;
-
-/** The modern template palette (modern-template.tsx IDENTITY). */
-const C_ACCENT: [number, number, number] = [47 / 255, 92 / 255, 153 / 255]; // #2f5c99
-const C_TITLE: [number, number, number] = [74 / 255, 120 / 255, 176 / 255]; // #4a78b0
-const C_BODY: [number, number, number] = [31 / 255, 41 / 255, 55 / 255]; // #1f2937
-const C_META: [number, number, number] = [85 / 255, 95 / 255, 107 / 255]; // #555f6b
 
 /** The `w 0 0 h x y cm` image placement matrix of the (single) photo. */
 function imagePlacement(stream: string): { x: number; y: number; w: number; h: number } | null {
@@ -355,11 +369,154 @@ function hasImage(bytes: Uint8Array): boolean {
   return new TextDecoder("latin1").decode(bytes).includes("/Image");
 }
 
+
+const colorOf = (run: TextRun): [number, number, number] | null => run.color;
+
+/** Approximate RGB comparison (pdf-lib serialises with many decimals). */
+const closeColor = (c: [number, number, number] | null, target: [number, number, number]): boolean =>
+  Boolean(c) &&
+  Math.abs(c![0] - target[0]) < 0.01 &&
+  Math.abs(c![1] - target[1]) < 0.01 &&
+  Math.abs(c![2] - target[2]) < 0.01;
+
+/** The ATS palette (cv-pdf.ts). */
+const C_ACCENT: [number, number, number] = [30 / 255, 58 / 255, 95 / 255]; // #1e3a5f
+const C_INK: [number, number, number] = [17 / 255, 24 / 255, 39 / 255]; // #111827
+const C_BODY: [number, number, number] = [31 / 255, 41 / 255, 55 / 255]; // #1f2937
+const C_META: [number, number, number] = [75 / 255, 85 / 255, 99 / 255]; // #4b5563
+const C_RULE: [number, number, number] = [156 / 255, 163 / 255, 175 / 255]; // #9ca3af
+
+const isBold = (r: TextRun): boolean => r.font.startsWith("Helvetica-Bold");
+const isOblique = (r: TextRun): boolean => r.font.startsWith("Helvetica-Oblique");
+
+/** A stroked straight line (drawLine): color, width, endpoints. */
+interface StrokeLine {
+  color: [number, number, number];
+  width: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function strokeLines(stream: string): StrokeLine[] {
+  const out: StrokeLine[] = [];
+  const re =
+    /q\s*([\d.]+) ([\d.]+) ([\d.]+) RG\s*([\d.]+) w\s*\[\] 0 d\s*([\d.]+) ([\d.]+) m\s*[\d.]+ [\d.]+ m\s*([\d.]+) ([\d.]+) l\s*S\s*Q/g;
+  for (const m of stream.matchAll(re)) {
+    out.push({
+      color: [Number(m[1]), Number(m[2]), Number(m[3])],
+      width: Number(m[4]),
+      x0: Number(m[5]),
+      y0: Number(m[6]),
+      x1: Number(m[7]),
+      y1: Number(m[8]),
+    });
+  }
+  return out;
+}
+
+/** A stroked rectangle (drawRectangle with border only), in page coords. */
+interface StrokeRect {
+  color: [number, number, number];
+  width: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  filled: boolean;
+}
+
+function strokeRects(stream: string): StrokeRect[] {
+  const out: StrokeRect[] = [];
+  const re =
+    /q\s*(?:([\d.]+) ([\d.]+) ([\d.]+) rg\s*)?([\d.]+) ([\d.]+) ([\d.]+) RG\s*([\d.]+) w\s*\[\] 0 d\s*1 0 0 1 ([\d.]+) ([\d.]+) cm\s*(?:1 0 0 1 0 0 cm\s*)*0 0 m\s*0 ([\d.]+) l\s*([\d.]+) ([\d.]+) l\s*([\d.]+) 0 l\s*h\s*(S|B|f)\s*Q/g;
+  for (const m of stream.matchAll(re)) {
+    const h = Number(m[10]);
+    const w = Number(m[11]);
+    // the four corners must form an axis-aligned rectangle
+    if (Number(m[12]) !== h || Number(m[13]) !== w) continue;
+    out.push({
+      color: [Number(m[4]), Number(m[5]), Number(m[6])],
+      width: Number(m[7]),
+      x: Number(m[8]),
+      y: Number(m[9]),
+      w,
+      h,
+      filled: m[14] !== "S" || m[1] !== undefined,
+    });
+  }
+  return out;
+}
+
+/** The content stream WITHOUT the text objects (vector graphics only). */
+const graphicsOnly = (stream: string): string => stream.replace(/BT[\s\S]*?ET/g, "");
+
+/** One visual line of the page: runs sharing a baseline, left → right. */
+interface Line {
+  y: number;
+  runs: TextRun[];
+  text: string;
+}
+
+/**
+ * ATS reading order: runs sorted top → bottom, then left → right, grouped
+ * into lines. Adjacent runs (no gap) are concatenated directly, visually
+ * separated runs (e.g. the right-aligned date) with a single space.
+ */
+function readingLines(runs: TextRun[]): Line[] {
+  const sorted = [...runs].sort((a, b) => (Math.abs(a.y - b.y) < 0.5 ? a.x - b.x : b.y - a.y));
+  const lines: Line[] = [];
+  for (const r of sorted) {
+    const last = lines[lines.length - 1];
+    if (last && Math.abs(last.y - r.y) < 0.5) last.runs.push(r);
+    else lines.push({ y: r.y, runs: [r], text: "" });
+  }
+  for (const ln of lines) {
+    ln.runs.sort((a, b) => a.x - b.x);
+    ln.text = ln.runs
+      .map((r, i) => {
+        if (i === 0) return r.text;
+        const prev = ln.runs[i - 1];
+        const gap = r.x - (prev.x + runWidth(prev));
+        return (gap > 1 ? " " : "") + r.text;
+      })
+      .join("");
+  }
+  return lines;
+}
+
+const readingText = (runs: TextRun[]): string => readingLines(runs).map((l) => l.text).join("\n");
+
+/** Assert `fragments` appear in `text` strictly in the given order. */
+function expectInOrder(text: string, fragments: string[]): void {
+  let from = 0;
+  for (const f of fragments) {
+    const idx = text.indexOf(f, from);
+    expect(idx, `"${f}" missing or out of reading order (searched from ${from})`).toBeGreaterThanOrEqual(0);
+    from = idx + f.length;
+  }
+}
+
+/** baseCv + one fully specified job (the entry-geometry fixture). */
+function jobCv(): CvDocument {
+  const cv = baseCv();
+  const e = emptyExperience();
+  e.jobTitle = "Systemadministrator";
+  e.company = "Tech GmbH";
+  e.location = "Hamburg";
+  e.start = "2022/03";
+  e.isCurrent = true;
+  e.responsibilities = ["Wartung der IT-Infrastruktur", "Betreuung der Endanwender"];
+  cv.experience = [e];
+  return cv;
+}
+
 /* ------------------------------------------------------------------ */
 /* Core document contract                                              */
 /* ------------------------------------------------------------------ */
 
-describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () => {
+describe("AUTO BEWERB — one-page A4 CV renderer (ATS layout)", () => {
   it("renders true A4 page dimensions with German document metadata", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(baseCv()));
     expect(pdf.getPageCount()).toBe(1);
@@ -387,9 +544,12 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
   it("keeps a modest profile on one page at the most comfortable tier", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(baseCv()));
     expect(pdf.getPageCount()).toBe(1);
-    const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-    // comfortable tier name size (the baseCv fixture is lean enough for it)
-    expect(name.size).toBeCloseTo(26, 0);
+    const runs = pageTextRuns(pdf, 0);
+    const name = runs.find((r) => r.text === "Mustapha Drif")!;
+    // comfortable tier name size + 15mm side margin (the baseCv fixture is lean enough for it)
+    expect(name.size).toBeCloseTo(T1.name, 2);
+    expect(name.x).toBeCloseTo(MARGIN_X, 2);
+    expect(runs.find((r) => r.text === "PROFIL")!.size).toBeCloseTo(T1.heading, 2);
   });
 
   it("ONE-PAGE POLICY: an overflowing document is an explicit, actionable error (never a silent multi-page file)", async () => {
@@ -415,9 +575,10 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     // all 14 experience entries survive the overflow
     const all = fullText(pdf);
     for (let i = 1; i <= 14; i += 1) expect(all).toContain(`Systemadministrator (${i})`);
-    // densest tier (the largest density that was tried)
+    // densest tier (the last density that was tried): 18pt name, 9mm margins
     const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(22, 1);
+    expect(name.size).toBeCloseTo(18, 2);
+    expect(name.x).toBeCloseTo(9 * MM, 2);
   });
 
   it("embeds the candidate photograph top-right when present", async () => {
@@ -427,16 +588,20 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     expect(hasImage(bytes)).toBe(true);
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(1);
+    const placement = imagePlacement(pageStream(pdf, 0))!;
+    expect(placement).toBeTruthy();
+    expect(placement.x + placement.w).toBeCloseTo(RIGHT, 2);
+    expect(placement.y + placement.h).toBeCloseTo(A4_HEIGHT - MARGIN_TOP, 2);
   });
 
   it("lets options.photoDataUrl win over a legacy inline photo", async () => {
     const cv = baseCv();
-    cv.personal.photo = TINY_PNG; // 1×1 — would render tiny if used
+    cv.personal.photo = TINY_PNG; // 1×1 — would render square if used
     const pdf = await PDFDocument.load(await generateCvPdf(cv, { photoDataUrl: photoPngDataUrl(300, 400) }));
     const placement = imagePlacement(pageStream(pdf, 0));
     expect(placement).toBeTruthy();
     // the 300×400 (3:4) photo is used, not the 1×1
-    expect(placement!.w / placement!.h).toBeCloseTo(300 / 400, 1);
+    expect(placement!.w / placement!.h).toBeCloseTo(300 / 400, 2);
   });
 
   it("ignores an unreadable photo instead of failing the render", async () => {
@@ -446,6 +611,8 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     expect(hasImage(bytes)).toBe(false);
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(1);
+    // no photo → no frame either
+    expect(strokeRects(pageStream(pdf, 0)).length).toBe(0);
   });
 
   it("never interprets an abphoto: reference itself (server's job)", async () => {
@@ -470,6 +637,8 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
     expect(text).toContain("Größe Müller");
     expect(text).toContain("Überwachung & Steuerung");
     expect(text).toContain("ä ö ü ß Ä Ö Ü");
+    // the umlaut label of the facts line is real text too
+    expect(text).toContain("Staatsangehörigkeit: ");
   });
 
   it("produces a deterministic, diacritic-safe filename", () => {
@@ -495,176 +664,456 @@ describe("AUTO BEWERB — one-page A4 CV renderer (modern template design)", () 
 });
 
 /* ------------------------------------------------------------------ */
-/* Modern-template design (typography, color, geometry)                */
+/* ATS design (typography, color, geometry)                            */
 /* ------------------------------------------------------------------ */
 
-describe("AUTO BEWERB — modern template port (layout geometry)", () => {
-  it("uses the Helvetica family for ALL text (no serif anywhere)", async () => {
-    const cv = richCv();
-    cv.personal.linkedin = "linkedin.com/in/mustapha-drif";
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
+describe("AUTO BEWERB — ATS layout geometry", () => {
+  it("uses the Helvetica family for ALL text (no serif anywhere); oblique ONLY for project technologies", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     expect(runs.length).toBeGreaterThan(30);
     const nonSans = runs.filter((r) => !r.font.startsWith("Helvetica"));
     expect(nonSans.length).toBe(0);
-    const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(name.font.startsWith("Helvetica-Bold")).toBe(true);
-    const company = runs.find((r) => r.text === " — Kältebau Nord GmbH")!;
-    // The company is set in REGULAR type under the bold role (the old
-    // ", Company" + oblique pairing was the visible quality problem).
-    expect(company.font.startsWith("Helvetica-Oblique")).toBe(false);
-    // the LinkedIn "in" glyph is a small bold vector complement
-    const inGlyph = runs.find((r) => r.text === "in")!;
-    expect(inGlyph.font.startsWith("Helvetica-Bold")).toBe(true);
-    expect(inGlyph.size).toBeLessThanOrEqual(6);
+    expect(isBold(runs.find((r) => r.text === "Mustapha Drif")!)).toBe(true);
+    // The "Organisation, Ort" sub-line is REGULAR (not oblique, not bold).
+    const company = runs.find((r) => r.text === "Kältebau Nord GmbH, Hamburg")!;
+    expect(company, "sub-line 'Kältebau Nord GmbH, Hamburg' missing").toBeTruthy();
+    expect(isOblique(company) || isBold(company)).toBe(false);
+    // Contact labels are bold real text (no icon glyphs).
+    const label = runs.find((r) => r.text === "E-Mail: ")!;
+    expect(isBold(label)).toBe(true);
+    // The only oblique text is the project technologies line.
+    const oblique = runs.filter(isOblique).map((r) => r.text);
+    expect(oblique.sort()).toEqual(["Linux, VLAN, DNS", "Markdown"]);
   });
 
-  it("paints the modern palette: steel-blue name + headings, lighter-steel title, meta-toned contact/entries", async () => {
-    const cv = richCv();
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
+  it("paints the ATS palette: navy name + headings, META title/dates/sub-line, INK titles/labels, BODY text, RULE separators", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
-    const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(closeColor(colorOf(name), C_ACCENT)).toBe(true);
-    const title = runs.find((r) => r.text === "Fachinformatiker für Systemintegration — Bewerbung bei Henkel")!;
-    expect(closeColor(colorOf(title), C_TITLE)).toBe(true);
-    const heading = runs.find((r) => r.text === "Berufserfahrung")!;
+    const find = (t: string): TextRun => {
+      const r = runs.find((x) => x.text === t);
+      expect(r, `run "${t}" missing`).toBeTruthy();
+      return r!;
+    };
+    expect(closeColor(colorOf(find("Mustapha Drif")), C_ACCENT)).toBe(true);
+    expect(closeColor(colorOf(find("Fachinformatiker für Systemintegration — Bewerbung bei Henkel")), C_META)).toBe(true);
+    const heading = find("BERUFSERFAHRUNG");
     expect(closeColor(colorOf(heading), C_ACCENT)).toBe(true);
-    expect(heading.font.startsWith("Helvetica-Bold")).toBe(true);
-    const contact = runs.find((r) => r.text === "mustapha.drif@example.de")!;
-    expect(closeColor(colorOf(contact), C_META)).toBe(true);
-    const bullet = runs.find((r) => r.text === "Montage von Heizungsanlagen")!;
-    expect(closeColor(colorOf(bullet), C_BODY)).toBe(true);
-    const date = runs.find((r) => r.text === "06/2025 – 08/2025")!;
-    expect(closeColor(colorOf(date), C_META)).toBe(true);
+    expect(isBold(heading)).toBe(true);
+    // contact: label INK bold, value BODY regular, separator RULE
+    const label = find("E-Mail: ");
+    expect(closeColor(colorOf(label), C_INK)).toBe(true);
+    const contact = find("mustapha.drif@example.de");
+    expect(closeColor(colorOf(contact), C_BODY)).toBe(true);
+    expect(isBold(contact)).toBe(false);
+    const sep = find("   |   ");
+    expect(closeColor(colorOf(sep), C_RULE)).toBe(true);
+    // entries: title INK bold, dates + sub-line META, bullets BODY
+    const job = find("Praktikant Kältetechnik");
+    expect(closeColor(colorOf(job), C_INK)).toBe(true);
+    expect(isBold(job)).toBe(true);
+    expect(closeColor(colorOf(find("06/2025 – 08/2025")), C_META)).toBe(true);
+    expect(closeColor(colorOf(find("Kältebau Nord GmbH, Hamburg")), C_META)).toBe(true);
+    expect(closeColor(colorOf(find("Montage von Heizungsanlagen")), C_BODY)).toBe(true);
+    // inline-list separator in RULE
+    const dot = runs.find((r) => r.text === "  •  ")!;
+    expect(closeColor(colorOf(dot), C_RULE)).toBe(true);
+    // facts label INK
+    expect(closeColor(colorOf(find("Geburtsdatum: ")), C_INK)).toBe(true);
   });
 
-  it("lays out a LEFT-aligned header (name → title → icon contact line → other facts)", async () => {
-    const cv = baseCv();
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
+  it("lays out a LEFT-aligned header (name → title → labelled contact line → labelled facts line)", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(baseCv()));
     const runs = pageTextRuns(pdf, 0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(name.x).toBeCloseTo(MARGIN_X, 1); // left edge, not centered
+    expect(name.x).toBeCloseTo(MARGIN_X, 2); // left edge, not centered
+    // no photo → the name's line box starts exactly at the top margin
+    expect(name.y + baselineOffset(T1.name, T1.nameLh)).toBeCloseTo(A4_HEIGHT - MARGIN_TOP, 2);
     const title = runs.find((r) => r.text === "Fachinformatiker — Bewerbung bei Tech GmbH")!;
     expect(title.y).toBeLessThan(name.y); // below the name
-    expect(title.x).toBeCloseTo(MARGIN_X, 1);
-    // contact line: first item is the email, right of its icon
+    expect(title.x).toBeCloseTo(MARGIN_X, 2);
+    expect(title.size).toBeCloseTo(T1.title, 2);
+    // contact line: "E-Mail: " label at the left margin, value directly after it
+    const mailLabel = runs.find((r) => r.text === "E-Mail: ")!;
     const email = runs.find((r) => r.text === "mustapha.drif@example.de")!;
-    expect(email.y).toBeLessThan(title.y);
-    expect(email.x).toBeGreaterThan(MARGIN_X + 10);
+    expect(mailLabel.y).toBeLessThan(title.y);
+    expect(mailLabel.x).toBeCloseTo(MARGIN_X, 2);
+    expect(email.y).toBeCloseTo(mailLabel.y, 3);
+    expect(email.x).toBeCloseTo(mailLabel.x + runWidth(mailLabel), 2);
+    expect(email.size).toBeCloseTo(T1.contact, 2);
+    // "   |   " separator, then the phone label + value on the same line
+    const sep = runs.find((r) => r.text === "   |   " && near(r.y, email.y, 0.01))!;
+    expect(sep.x).toBeCloseTo(email.x + runWidth(email), 2);
+    const phoneLabel = runs.find((r) => r.text === "Telefon: ")!;
     const phone = runs.find((r) => r.text === "+49 151 23456789")!;
-    expect(phone.y).toBeCloseTo(email.y, 1); // same line
-    expect(phone.x).toBeGreaterThan(email.x);
-    // the other-facts line (nationality) sits below the contact line
-    const other = runs.find((r) => r.text === "deutscher")!;
-    expect(other.y).toBeLessThan(email.y);
-    expect(other.x).toBeCloseTo(MARGIN_X, 1);
+    expect(phoneLabel.x).toBeCloseTo(sep.x + runWidth(sep), 2);
+    expect(phone.x).toBeCloseTo(phoneLabel.x + runWidth(phoneLabel), 2);
+    expect(phone.y).toBeCloseTo(email.y, 3);
+    // the facts line (nationality) sits one contact line below, labelled
+    const natLabel = runs.find((r) => r.text === "Staatsangehörigkeit: ")!;
+    const nat = runs.find((r) => r.text === "deutscher")!;
+    expect(natLabel.x).toBeCloseTo(MARGIN_X, 2);
+    expect(isBold(natLabel)).toBe(true);
+    expect(nat.x).toBeCloseTo(natLabel.x + runWidth(natLabel), 2);
+    // contact lines: 9pt × 1.5 line box (+ the location may wrap to a second
+    // contact line) → nationality is a whole number of contact lines + 1.5pt gap below.
+    const lastContactY = Math.min(
+      ...runs.filter((r) => ["Wohnort: ", "Düsseldorf, Deutschland", "+49 151 23456789"].includes(r.text)).map((r) => r.y),
+    );
+    expect(lastContactY - nat.y).toBeCloseTo(T1.contact * T1.contactLh + 1.5, 2);
   });
 
-  it("lists the contact items in the builder's order (email, phone, location, website, linkedin)", async () => {
+  it("lists the contact items in the builder's order (email, phone, location, website, linkedin) as `Label: value` pairs", async () => {
     const cv = baseCv();
     cv.personal.website = "www.example.de";
     cv.personal.linkedin = "linkedin.com/in/md";
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
-    const runs = pageTextRuns(pdf, 0).filter((r) =>
-      ["www.example.de", "linkedin.com/in/md", "+49 151 23456789", "mustapha.drif@example.de", "Düsseldorf, Deutschland"].includes(r.text),
-    );
-    // row-first reading order (top line left→right, then next line)
-    const sorted = [...runs].sort((a, b) => (Math.abs(a.y - b.y) < 0.5 ? a.x - b.x : b.y - a.y));
-    expect(sorted.map((r) => r.text).slice(0, 3)).toEqual([
-      "mustapha.drif@example.de",
-      "+49 151 23456789",
-      "Düsseldorf, Deutschland",
+    const runs = pageTextRuns(pdf, 0);
+    const header = readingText(runs.filter((r) => r.size === T1.contact)).replace(/\n/g, "   |   ");
+    expectInOrder(header, [
+      "E-Mail: mustapha.drif@example.de",
+      "   |   ",
+      "Telefon: +49 151 23456789",
+      "   |   ",
+      "Wohnort: Düsseldorf, Deutschland",
+      "   |   ",
+      "Website: www.example.de",
+      "   |   ",
+      "LinkedIn: linkedin.com/in/md",
     ]);
+    // every label is bold INK, every value regular BODY
+    for (const label of ["E-Mail: ", "Telefon: ", "Wohnort: ", "Website: ", "LinkedIn: "]) {
+      const r = runs.find((x) => x.text === label)!;
+      expect(r, `label ${label} missing`).toBeTruthy();
+      expect(isBold(r)).toBe(true);
+      expect(closeColor(r.color, C_INK)).toBe(true);
+    }
+    // no line starts or ends with a separator
+    for (const ln of readingLines(runs.filter((r) => r.size === T1.contact))) {
+      expect(ln.runs[0].text).not.toBe("   |   ");
+      expect(ln.runs[ln.runs.length - 1].text).not.toBe("   |   ");
+    }
+  });
+
+  it("labels availability 'Verfügbarkeit:' — unless the value already reads 'Verfügbar …'", async () => {
+    const a = richCv(); // availability "ab 01.09.2026"
+    const runsA = pageTextRuns(await PDFDocument.load(await generateCvPdf(a)), 0);
+    const lab = runsA.find((r) => r.text === "Verfügbarkeit: ")!;
+    const val = runsA.find((r) => r.text === "ab 01.09.2026")!;
+    expect(lab, "'Verfügbarkeit: ' label missing").toBeTruthy();
+    expect(isBold(lab)).toBe(true);
+    expect(val.y).toBeCloseTo(lab.y, 3);
+    expect(val.x).toBeCloseTo(lab.x + runWidth(lab), 2);
+    expect(readingText(runsA)).toContain("Geburtsdatum: 04.06.2007   |   Staatsangehörigkeit: deutscher   |   Verfügbarkeit: ab 01.09.2026");
+
+    const b = baseCv();
+    b.personal.availability = "Verfügbar ab sofort";
+    const runsB = pageTextRuns(await PDFDocument.load(await generateCvPdf(b)), 0);
+    expect(runsB.some((r) => r.text.startsWith("Verfügbarkeit"))).toBe(false);
+    const plain = runsB.find((r) => r.text === "Verfügbar ab sofort")!;
+    expect(plain).toBeTruthy();
+    expect(isBold(plain)).toBe(false);
+    expect(closeColor(plain.color, C_BODY)).toBe(true);
+    expect(readingText(runsB)).toContain("Staatsangehörigkeit: deutscher   |   Verfügbar ab sofort");
   });
 
   it("places the photo flush in the upper-right with its aspect ratio preserved (never stretched)", async () => {
-    // Portrait 3:4 (standard Bewerbungsfoto) and landscape 4:3.
-    for (const [w, h] of [[300, 400], [400, 300]] as const) {
+    // Portrait 3:4 (standard Bewerbungsfoto), landscape 4:3 and square.
+    for (const [w, h] of [[300, 400], [400, 300], [300, 300]] as const) {
       const cv = baseCv();
       cv.personal.photo = photoPngDataUrl(w, h);
       const pdf = await PDFDocument.load(await generateCvPdf(cv));
       const placement = imagePlacement(pageStream(pdf, 0));
       expect(placement).toBeTruthy();
-      const { width, height } = pdf.getPage(0).getSize();
-      // Top-right: the photo's top edge touches the top margin and its
-      // right edge touches the right margin (photo-bearing baseCv is lean
-      // → comfortable tier, mt 12mm).
-      const mt = 12 * MM;
-      expect(placement!.y + placement!.h).toBeCloseTo(height - mt, 1);
-      expect(placement!.x + placement!.w).toBeCloseTo(width - MARGIN_X, 1);
-      // Aspect ratio preserved inside the 100×125pt box.
-      expect(placement!.w / placement!.h).toBeCloseTo(w / h, 1);
-      expect(placement!.w).toBeLessThanOrEqual(100 + 0.01);
-      expect(placement!.h).toBeLessThanOrEqual(125 + 0.01);
+      // Top-right: the photo's top edge touches the top margin and its right
+      // edge touches the right margin (photo-bearing baseCv is lean →
+      // comfortable tier, mt 14mm, ml 15mm).
+      expect(placement!.y + placement!.h).toBeCloseTo(A4_HEIGHT - MARGIN_TOP, 2);
+      expect(placement!.x + placement!.w).toBeCloseTo(RIGHT, 2);
+      // Aspect ratio preserved inside the 92×115pt box, touching it on one side.
+      expect(placement!.w / placement!.h).toBeCloseTo(w / h, 2);
+      expect(placement!.w).toBeLessThanOrEqual(T1.photoW + 0.01);
+      expect(placement!.h).toBeLessThanOrEqual(T1.photoH + 0.01);
+      expect(near(placement!.w, T1.photoW, 0.01) || near(placement!.h, T1.photoH, 0.01)).toBe(true);
     }
   });
 
-  it("right-aligns the date on the job-title baseline and the location on the next line", async () => {
-    const cv = baseCv();
-    const e = emptyExperience();
-    e.jobTitle = "Systemadministrator";
-    e.company = "Tech GmbH";
-    e.location = "Hamburg";
-    e.start = "2022/03";
-    e.isCurrent = true;
-    e.responsibilities = ["Wartung der IT-Infrastruktur"];
-    cv.experience = [e];
+  it("frames the photo with a plain stroked 0.6pt RULE rectangle (no rounded-corner notches, no curves)", async () => {
+    for (const [w, h] of [[300, 400], [300, 300]] as const) {
+      const cv = baseCv();
+      cv.personal.photo = photoPngDataUrl(w, h);
+      const pdf = await PDFDocument.load(await generateCvPdf(cv));
+      const stream = pageStream(pdf, 0);
+      const p = imagePlacement(stream)!;
+      const rects = strokeRects(stream);
+      expect(rects.length, "exactly one rectangle (the frame)").toBe(1);
+      const frame = rects[0];
+      expect(frame.filled, "the frame is stroked, never filled over the photo").toBe(false);
+      expect(closeColor(frame.color, C_RULE)).toBe(true);
+      expect(frame.width).toBeCloseTo(0.6, 3);
+      // exactly the placed photo rect
+      expect(frame.x).toBeCloseTo(p.x, 3);
+      expect(frame.y).toBeCloseTo(p.y, 3);
+      expect(frame.w).toBeCloseTo(p.w, 3);
+      expect(frame.h).toBeCloseTo(p.h, 3);
+      // the frame is drawn AFTER the image (sits on top of its edge)
+      expect(stream.indexOf("/Image-")).toBeLessThan(stream.search(/0\.6 w\s*\[\] 0 d\s*1 0 0 1/));
+      // plain rectangle: no bezier curves (rounded notches) and no white fills anywhere
+      const g = graphicsOnly(stream);
+      expect(/[\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ [\d.]+ c\s/.test(g), "no curve segments").toBe(false);
+      expect(/\b1 1 1 rg/.test(g), "no white corner masks").toBe(false);
+    }
+  });
+
+  it("the header has NO icon vector paths: only text, the photo, its frame and the divider rule", async () => {
+    const cv = richCv();
+    cv.personal.photo = photoPngDataUrl(300, 400);
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
+    const stream = pageStream(pdf, 0);
+    const g = graphicsOnly(stream);
+    // no filled vector shapes (icons were filled paths/circles) and no svg flips
+    expect(/\n(f|B|f\*|B\*)\n/.test(g), "no filled paths").toBe(false);
+    expect(g).not.toContain("1 0 0 -1 0 0 cm");
+    // every graphics group is either the image, a straight stroked line, or the frame
+    const groups = g.split(/\nQ\n?/).map((s) => s.trim()).filter((s) => s.length > 0 && s !== "q");
+    const lines = strokeLines(stream);
+    const rects = strokeRects(stream);
+    const images = (stream.match(/\/Image-[^ ]+ Do/g) ?? []).length;
+    expect(images).toBe(1);
+    expect(groups.length).toBe(lines.length + rects.length + images);
+    // labelled contact text instead of glyphs
+    const runs = pageTextRuns(pdf, 0);
+    for (const label of ["E-Mail: ", "Telefon: ", "Wohnort: ", "Website: ", "LinkedIn: "]) {
+      expect(runs.some((r) => r.text === label), `label ${label}`).toBe(true);
+    }
+    expect(runs.some((r) => r.text === "in")).toBe(false); // the old LinkedIn glyph
+  });
+
+  it("right-aligns the date at the right content edge on the title baseline; 'Organisation, Ort' one line below at the left margin", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(jobCv()));
     const runs = pageTextRuns(pdf, 0);
     const title = runs.find((r) => r.text === "Systemadministrator")!;
     const date = runs.find((r) => r.text === "2022/03 – heute")!;
-    const company = runs.find((r) => r.text === " — Tech GmbH")!;
-    const location = runs.find((r) => r.text === "Hamburg")!;
-    expect(title.font.startsWith("Helvetica-Bold")).toBe(true);
-    expect(company.font.startsWith("Helvetica-Oblique")).toBe(false);
-    // Date on the SAME baseline as the job title, flush right…
-    expect(date.y).toBeCloseTo(title.y, 2);
-    expect(date.x + runWidth(date)).toBeCloseTo(RIGHT, 0.5);
-    // …location on the line below, also flush right (stacked top-right).
-    expect(location.y).toBeLessThan(date.y);
-    expect(location.y).toBeGreaterThan(date.y - 20);
-    expect(location.x + runWidth(location)).toBeCloseTo(RIGHT, 0.5);
+    const sub = runs.find((r) => r.text === "Tech GmbH, Hamburg")!;
+    expect(sub, "'Tech GmbH, Hamburg' sub-line missing").toBeTruthy();
+    expect(isBold(title)).toBe(true);
+    expect(title.size).toBeCloseTo(T1.entry, 2);
+    expect(title.x).toBeCloseTo(MARGIN_X, 2);
+    // Date on the SAME baseline as the title, flush right, sub-size, regular.
+    expect(date.y).toBeCloseTo(title.y, 3);
+    expect(date.x + runWidth(date)).toBeCloseTo(RIGHT, 2);
+    expect(date.size).toBeCloseTo(T1.sub, 2);
+    expect(isBold(date)).toBe(false);
+    // …date and title never collide.
+    expect(title.x + runWidth(title)).toBeLessThan(date.x - 10);
+    // Sub-line: exactly one title line box below (title lh 1.3, sub lh 1.35), left margin.
+    expect(sub.x).toBeCloseTo(MARGIN_X, 2);
+    const expectedDrop =
+      T1.entry * T1.entryLh - baselineOffset(T1.entry, T1.entryLh) + baselineOffset(T1.sub, T1.subLh);
+    expect(title.y - sub.y).toBeCloseTo(expectedDrop, 3);
+    // No other run shares the sub-line (nothing stacked top-right any more).
+    expect(runs.filter((r) => near(r.y, sub.y, 0.5)).length).toBe(1);
+    // Bullets follow below the sub-line: "•" at left+1.5, text at the indent.
+    const b1 = runs.find((r) => r.text === "Wartung der IT-Infrastruktur")!;
+    expect(b1.y).toBeLessThan(sub.y);
+    expect(b1.x).toBeCloseTo(MARGIN_X + T1.bulletIndent, 2);
+    const dot = runs.find((r) => r.text === "•" && near(r.y, b1.y, 0.01))!;
+    expect(dot, "bullet dot on the bullet's baseline").toBeTruthy();
+    expect(dot.x).toBeCloseTo(MARGIN_X + 1.5, 2);
   });
 
-  it("lays out skills as two row-aligned columns (modern template grid)", async () => {
-    const cv = baseCv(); // 5 skills → row-first: left Java/Systemintegration/Bewerbung, right Netzwerktechnik/Kubernetes
+  it("joins only the provided parts of 'Organisation, Ort' and hides dates/location via customization", async () => {
+    const cv = jobCv();
+    cv.experience[0].location = "";
+    let runs = pageTextRuns(await PDFDocument.load(await generateCvPdf(cv)), 0);
+    expect(runs.some((r) => r.text === "Tech GmbH")).toBe(true);
+    expect(runs.some((r) => r.text.startsWith("Tech GmbH,"))).toBe(false);
+
+    const hidden = jobCv();
+    const s = defaultCvCustomization();
+    s.entries.showDates = false;
+    s.entries.showLocation = false;
+    hidden.customization = s;
+    runs = pageTextRuns(await PDFDocument.load(await generateCvPdf(hidden)), 0);
+    expect(runs.some((r) => r.text.includes("2022/03"))).toBe(false);
+    expect(runs.some((r) => r.text === "Tech GmbH")).toBe(true);
+    expect(runs.some((r) => r.text.includes("Hamburg"))).toBe(false);
+  });
+
+  it("renders skills as ONE inline flow in reading order with '  •  ' separators", async () => {
+    const cv = baseCv(); // 5 short skills → one line
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
-    const skillsContentW = A4_WIDTH - 2 * MARGIN_X;
-    const gap = 21; // comfortable tier skillsGap
-    const colW = (skillsContentW - gap) / 2;
+    const heading = runs.find((r) => r.text === "KENNTNISSE")!;
     const java = runs.find((r) => r.text === "Java")!;
-    const netzwerk = runs.find((r) => r.text === "Netzwerktechnik")!;
-    expect(java.x).toBeCloseTo(MARGIN_X + 10.5, 1); // bullet indent
-    expect(netzwerk.x).toBeCloseTo(MARGIN_X + colW + gap + 10.5, 1);
-    // First rows of both columns sit on the same baseline.
-    expect(netzwerk.y).toBeCloseTo(java.y, 2);
+    expect(java.x).toBeCloseTo(MARGIN_X, 2); // no bullet indent, no grid column
+    expect(java.y).toBeLessThan(heading.y);
+    const line = readingLines(runs).find((l) => near(l.y, java.y, 0.01))!;
+    expect(line.text).toBe(cv.skills.join("  •  "));
+    // contiguous runs: skill, sep, skill, sep … each starting where the previous ends
+    expect(line.runs.map((r) => r.text)).toEqual(cv.skills.flatMap((sk, i) => (i ? ["  •  ", sk] : [sk])));
+    for (let i = 1; i < line.runs.length; i += 1) {
+      const prev = line.runs[i - 1];
+      expect(line.runs[i].x).toBeCloseTo(prev.x + runWidth(prev), 2);
+    }
+    for (const r of line.runs) {
+      expect(r.size).toBeCloseTo(T1.base, 2);
+      expect(closeColor(r.color, r.text === "  •  " ? C_RULE : C_BODY)).toBe(true);
+    }
   });
 
-  it("lays out languages as a three-column grid with the level under each language", async () => {
-    const cv = richCv();
+  it("wraps a long skills list into further full-width lines without splitting items or dangling separators", async () => {
+    const cv = baseCv();
+    cv.skills = Array.from({ length: 24 }, (_, i) => `Kompetenzbereich ${i + 1}`);
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
-    const de = runs.find((r) => r.text === "Deutsch")!;
-    const en = runs.find((r) => r.text === "Englisch")!;
-    const ar = runs.find((r) => r.text === "Arabisch")!;
-    expect(en.x).toBeGreaterThan(de.x + 50);
-    expect(ar.x).toBeGreaterThan(en.x + 50);
-    expect(en.y).toBeCloseTo(de.y, 2);
-    expect(ar.y).toBeCloseTo(de.y, 2);
-    const deLevel = runs.find((r) => r.text === "verhandlungssicher")!;
-    expect(deLevel.x).toBeCloseTo(de.x, 1);
-    expect(deLevel.y).toBeLessThan(de.y);
-    expect(de.font.startsWith("Helvetica-Bold")).toBe(true);
-    expect(deLevel.font.startsWith("Helvetica-Oblique")).toBe(false);
+    const skillLines = readingLines(runs).filter((l) => l.runs.some((r) => /^Kompetenzbereich \d+$/.test(r.text)));
+    expect(skillLines.length).toBeGreaterThanOrEqual(2);
+    const contentRight = A4_WIDTH - pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!.x;
+    for (const ln of skillLines) {
+      expect(ln.runs[0].x).toBeCloseTo(A4_WIDTH - contentRight, 2); // each line starts at the left margin
+      expect(ln.runs[0].text).not.toBe("  •  ");
+      expect(ln.runs[ln.runs.length - 1].text).not.toBe("  •  ");
+      const last = ln.runs[ln.runs.length - 1];
+      expect(last.x + runWidth(last)).toBeLessThanOrEqual(contentRight + 0.01);
+    }
+    // reading order = document order, every item whole
+    expect(skillLines.map((l) => l.text).join("  •  ")).toBe(cv.skills.join("  •  "));
   });
 
-  it("renders certificate bullets with the FULL fact set (name — issuer — date)", async () => {
+  it("renders languages inline as bold 'Sprache: ' + regular level ('Deutsch: verhandlungssicher')", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
-    const text = fullText(pdf);
-    expect(text).toContain("IT-Support-Zertifikat — Tech Süd AG — 2025");
-    expect(text).toContain("Kältetechnik-Grundkurs — Kältebau Nord — 2025");
-    expect(text).toContain("Erste Hilfe — DRK — 2024");
+    const runs = pageTextRuns(pdf, 0);
+    const de = runs.find((r) => r.text === "Deutsch: ")!;
+    const deLevel = runs.find((r) => r.text === "verhandlungssicher")!;
+    expect(isBold(de)).toBe(true);
+    expect(closeColor(de.color, C_INK)).toBe(true);
+    expect(isBold(deLevel) || isOblique(deLevel)).toBe(false);
+    expect(closeColor(deLevel.color, C_BODY)).toBe(true);
+    expect(deLevel.y).toBeCloseTo(de.y, 3);
+    expect(deLevel.x).toBeCloseTo(de.x + runWidth(de), 2);
+    const left = runs.find((r) => r.text === "Mustapha Drif")!.x;
+    expect(de.x).toBeCloseTo(left, 2);
+    const line = readingLines(runs).find((l) => near(l.y, de.y, 0.01))!;
+    expect(line.text).toBe("Deutsch: verhandlungssicher  •  Englisch: sehr gut  •  Arabisch: Muttersprache");
+    // a language without a level renders as the bold name alone
+    const cv = baseCv();
+    cv.languages = [{ id: "l1", language: "Türkisch", level: "" }, { id: "l2", language: "Deutsch", level: "C1" }];
+    const runs2 = pageTextRuns(await PDFDocument.load(await generateCvPdf(cv)), 0);
+    const tr = runs2.find((r) => r.text === "Türkisch")!;
+    expect(isBold(tr)).toBe(true);
+    expect(readingText(runs2)).toContain("Türkisch  •  Deutsch: C1");
+  });
+
+  it("renders certificates as a single-column bullet list with the FULL fact set (name — issuer — date)", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
+    const runs = pageTextRuns(pdf, 0);
+    const certs = ["IT-Support-Zertifikat — Tech Süd AG — 2025", "Kältetechnik-Grundkurs — Kältebau Nord — 2025", "Erste Hilfe — DRK — 2024"];
+    const certRuns = certs.map((c) => {
+      const r = runs.find((x) => x.text === c);
+      expect(r, `certificate "${c}" missing`).toBeTruthy();
+      return r!;
+    });
+    // one column: identical x, strictly descending baselines, each with its own "•"
+    for (let i = 0; i < certRuns.length; i += 1) {
+      expect(certRuns[i].x).toBeCloseTo(certRuns[0].x, 3);
+      if (i) expect(certRuns[i].y).toBeLessThan(certRuns[i - 1].y);
+      const dot = runs.find((r) => r.text === "•" && near(r.y, certRuns[i].y, 0.01));
+      expect(dot, `bullet for ${certs[i]}`).toBeTruthy();
+      expect(dot!.x).toBeLessThan(certRuns[i].x);
+      expect(runs.filter((r) => near(r.y, certRuns[i].y, 0.01)).length).toBe(2); // dot + text only
+    }
+  });
+
+  it("renders UPPERCASE ACCENT bold headings, each with a full-width RULE hairline directly below", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(baseCv()));
+    const runs = pageTextRuns(pdf, 0);
+    const stream = pageStream(pdf, 0);
+    const hairlines = strokeLines(stream).filter((l) => closeColor(l.color, C_RULE));
+    const headings = ["PROFIL", "KENNTNISSE", "SPRACHEN"];
+    expect(hairlines.length).toBe(headings.length);
+    // heading baseline → hairline: line box (10.5 × 1.2) + padB 2.5 − baseline offset
+    const drop = T1.heading * T1.headingLh + T1.headingPadB - baselineOffset(T1.heading, T1.headingLh);
+    for (const h of headings) {
+      const r = runs.find((x) => x.text === h)!;
+      expect(r, `heading ${h} missing`).toBeTruthy();
+      expect(isBold(r)).toBe(true);
+      expect(closeColor(r.color, C_ACCENT)).toBe(true);
+      expect(r.size).toBeCloseTo(T1.heading, 2);
+      expect(r.x).toBeCloseTo(MARGIN_X, 2);
+      const rule = hairlines.find((l) => near(l.y0, r.y - drop, 0.01));
+      expect(rule, `hairline under ${h}`).toBeTruthy();
+      expect(rule!.y1).toBeCloseTo(rule!.y0, 6); // horizontal
+      expect(rule!.width).toBeCloseTo(0.6, 3);
+      expect(rule!.x0).toBeCloseTo(MARGIN_X, 2);
+      expect(rule!.x1).toBeCloseTo(RIGHT, 2);
+    }
+    // mixed-case section titles are gone
+    for (const old of ["Profil", "Kenntnisse", "Sprachen"]) expect(runs.some((r) => r.text === old)).toBe(false);
+  });
+
+  it("ATS reading order: text sorted top-to-bottom yields every section in document order, no column interleaving", async () => {
+    const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
+    const runs = pageTextRuns(pdf, 0);
+    const lines = readingLines(runs);
+    // within each visual line, runs never overlap (one column; the date is the only right-side item)
+    for (const ln of lines) {
+      for (let i = 1; i < ln.runs.length; i += 1) {
+        const prev = ln.runs[i - 1];
+        expect(prev.x + runWidth(prev), `overlap on line "${ln.text}"`).toBeLessThanOrEqual(ln.runs[i].x + 0.01);
+      }
+    }
+    // body lines all start at the left margin (or the bullet indent) — no second column
+    const left = runs.find((r) => r.text === "Mustapha Drif")!.x;
+    const headerRule = strokeLines(pageStream(pdf, 0)).find((l) => closeColor(l.color, C_ACCENT))!;
+    for (const ln of lines.filter((l) => l.y < headerRule.y0)) {
+      expect(ln.runs[0].x - left, `line "${ln.text}" starts in a column`).toBeLessThan(12);
+      expect(ln.runs[0].x).toBeGreaterThanOrEqual(left - 0.01);
+    }
+    expectInOrder(lines.map((l) => l.text).join("\n"), [
+      "Mustapha Drif",
+      "Fachinformatiker für Systemintegration — Bewerbung bei Henkel",
+      "E-Mail: mustapha.drif@example.de",
+      "Geburtsdatum: 04.06.2007",
+      "PROFIL",
+      "Motivierter Fachinformatiker",
+      "BERUFSERFAHRUNG",
+      "Praktikant Kältetechnik 06/2025 – 08/2025",
+      "Kältebau Nord GmbH, Hamburg",
+      "Montage von Heizungsanlagen",
+      "Wartung der IT-Infrastruktur",
+      "Erfassung von Schaltplänen",
+      "Eigenständige Abnahme einer Anlage",
+      "Auszubildender Fachinformatiker 09/2023 – heute",
+      "Tech Süd AG, Düsseldorf",
+      "Systemintegration kleiner Netzwerke",
+      "Support der Endanwender",
+      "AUSBILDUNG & STUDIUM",
+      "Abitur — Gymnasium 2022 – 2025",
+      "Berthold-Brecht-Schule, Düsseldorf",
+      "Fächer: Mathematik, Informatik, Physik.",
+      "Schulvorbereitung 2022",
+      "Realschule, Düsseldorf",
+      "KENNTNISSE",
+      "Java  •  Netzwerktechnik  •  Systemintegration",
+      "SPRACHEN",
+      "Deutsch: verhandlungssicher  •  Englisch: sehr gut  •  Arabisch: Muttersprache",
+      "ZERTIFIKATE",
+      "IT-Support-Zertifikat — Tech Süd AG — 2025",
+      "Kältetechnik-Grundkurs — Kältebau Nord — 2025",
+      "Erste Hilfe — DRK — 2024",
+      "PROJEKTE",
+      "Heimnetzwerk 2024",
+      "Eigenbau",
+      "Aufbau und Konfiguration eines Heimnetzwerks.",
+      "Linux, VLAN, DNS",
+      "Schul-Wiki 2023",
+      "Entwicklung",
+      "Dokumentation der Schul-IT.",
+      "Markdown",
+      "INTERESSEN",
+      "IT-Projekte, Fußball, Musik",
+    ]);
   });
 });
 
@@ -739,7 +1188,7 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     const text = fullText(pdf);
     for (let i = 1; i <= 14; i += 1) {
       expect(text).toContain(`Systemadministrator (${i})`);
-      expect(text).toContain(`Firma ${i} GmbH`);
+      expect(text).toContain(`Firma ${i} GmbH, Berlin`);
     }
     // every bullet line of the last entry is present
     for (let j = 1; j <= 5; j += 1) expect(text).toContain(`Verantwortungsbereich ${j}: Wartung, Betrieb und Ausweitung`);
@@ -761,11 +1210,18 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     cv.personal.fullName = "Test Person";
     cv.summary = "Kurzprofil.";
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
+    const runs = pageTextRuns(pdf, 0);
     const text = fullText(pdf);
-    expect(text).toContain("Profil");
-    for (const heading of ["Berufserfahrung", "Ausbildung & Studium", "Kenntnisse", "Zertifikate", "Sprachen", "Projekte", "Interessen"]) {
+    expect(runs.some((r) => r.text === "PROFIL")).toBe(true);
+    for (const heading of ["BERUFSERFAHRUNG", "AUSBILDUNG & STUDIUM", "KENNTNISSE", "ZERTIFIKATE", "SPRACHEN", "PROJEKTE", "INTERESSEN"]) {
       expect(text).not.toContain(heading);
     }
+    // no empty contact/facts lines either (no labels without values)
+    for (const label of ["E-Mail: ", "Telefon: ", "Wohnort: ", "Geburtsdatum: ", "Staatsangehörigkeit: ", "Verfügbarkeit: "]) {
+      expect(runs.some((r) => r.text === label), label).toBe(false);
+    }
+    // exactly one section hairline (PROFIL)
+    expect(strokeLines(pageStream(pdf, 0)).filter((l) => closeColor(l.color, C_RULE)).length).toBe(1);
   });
 
   it("honors the document's section order (builder's organization logic)", async () => {
@@ -775,11 +1231,15 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     cv.customization = s;
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
-    const exp = runs.find((r) => r.text === "Berufserfahrung")!;
-    const edu = runs.find((r) => r.text === "Ausbildung & Studium")!;
-    const sum = runs.find((r) => r.text === "Profil")!;
+    const exp = runs.find((r) => r.text === "BERUFSERFAHRUNG")!;
+    const edu = runs.find((r) => r.text === "AUSBILDUNG & STUDIUM")!;
+    const sum = runs.find((r) => r.text === "PROFIL")!;
     expect(exp.y).toBeGreaterThan(edu.y); // experience now sits above education
     expect(edu.y).toBeGreaterThan(sum.y);
+    expectInOrder(readingText(runs), [
+      "BERUFSERFAHRUNG", "Praktikant Kältetechnik", "AUSBILDUNG & STUDIUM", "Abitur — Gymnasium",
+      "PROFIL", "Motivierter Fachinformatiker", "KENNTNISSE", "SPRACHEN", "ZERTIFIKATE", "PROJEKTE", "INTERESSEN",
+    ]);
   });
 
   it("honors per-section visibility (hidden sections are not rendered)", async () => {
@@ -790,11 +1250,11 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const text = fullText(pdf);
-    expect(runs.some((r) => r.text === "Kenntnisse")).toBe(false);
+    expect(runs.some((r) => r.text === "KENNTNISSE")).toBe(false);
     expect(text).not.toContain("Java");
     // the rest is still there
-    expect(runs.some((r) => r.text === "Berufserfahrung")).toBe(true);
-    expect(runs.some((r) => r.text === "Sprachen")).toBe(true);
+    expect(runs.some((r) => r.text === "BERUFSERFAHRUNG")).toBe(true);
+    expect(runs.some((r) => r.text === "SPRACHEN")).toBe(true);
   });
 
   it("renders company-specific content: the layout is shared, the document per company", async () => {
@@ -818,7 +1278,7 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     expect(textB).toContain("Tech Süd AG");
     expect(textB).not.toContain("Kältebau Nord GmbH");
     // Same section structure for both companies.
-    for (const heading of ["Profil", "Berufserfahrung", "Kenntnisse", "Sprachen"]) {
+    for (const heading of ["PROFIL", "BERUFSERFAHRUNG", "KENNTNISSE", "SPRACHEN"]) {
       expect(textA).toContain(heading);
       expect(textB).toContain(heading);
     }
@@ -829,7 +1289,12 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     const n = pdf.getPageCount();
     expect(n).toBeGreaterThanOrEqual(2);
     for (let i = 0; i < n; i += 1) {
-      expect(pageText(pdf, i)).toContain(`Seite ${i + 1} von ${n}`);
+      const label = pageTextRuns(pdf, i).find((r) => r.text === `Seite ${i + 1} von ${n}`)!;
+      expect(label, `page number on page ${i + 1}`).toBeTruthy();
+      // subtle: small META text, horizontally centered
+      expect(label.size).toBeCloseTo(8.5, 2);
+      expect(closeColor(label.color, C_META)).toBe(true);
+      expect(label.x + runWidth(label) / 2).toBeCloseTo(A4_WIDTH / 2, 1);
     }
     const single = await PDFDocument.load(await generateCvPdf(richCv()));
     expect(single.getPageCount()).toBe(1);
@@ -840,100 +1305,44 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     const pdf = await PDFDocument.load(await generateCvPdf(longCv(), { allowMultiPage: true }));
     expect(pdf.getPageCount()).toBeGreaterThanOrEqual(2);
     expect(pageText(pdf, 1)).toContain("Mustapha Drif — Lebenslauf");
+    const running = pageTextRuns(pdf, 1).find((r) => r.text === "Mustapha Drif — Lebenslauf")!;
+    expect(running.x).toBeCloseTo(9 * MM, 2); // dense tier left margin
+    expect(closeColor(running.color, C_META)).toBe(true);
+    // …underlined by a thin ACCENT rule
+    const rule = strokeLines(pageStream(pdf, 1)).find((l) => closeColor(l.color, C_ACCENT));
+    expect(rule).toBeTruthy();
+    expect(rule!.y0).toBeLessThan(running.y);
   });
 });
 
 /* ------------------------------------------------------------------ */
-/* Round-11 design: header hierarchy, icon alignment, rounded photo    */
+/* Header band: divider rule + vertical centering against the photo    */
 /* ------------------------------------------------------------------ */
 
-/** A drawSvgPath group: anchor (translate), flip, color, width, path data. */
-interface SvgGroup {
-  x: number;
-  y: number;
-  flip: boolean;
-  fill: [number, number, number] | null;
-  stroke: [number, number, number] | null;
-  width: number | null;
-  d: string;
-  close: string;
-}
-
-/** `(?:(?!Q)[\s\S])*` = any run that never crosses a group boundary (Q). */
-function svgGroups(stream: string): SvgGroup[] {
-  const out: SvgGroup[] = [];
-  // q [color/width ops] 1 0 0 1 X Y cm [more cm] path-ops (f|S|B) Q —
-  // the anchor cm is the FIRST translate in the group (the flip cm has −1).
-  const re = /q(?:(?!Q)[\s\S])*?1 0 0 1 ([\d.]+) ([\d.]+) cm(?:(?!Q)[\s\S])*?\b(f|S|B)\b\s*Q/g;
-  for (const m of stream.matchAll(re)) {
-    const body = m[0];
-    const fill = body.match(/([\d.]+) ([\d.]+) ([\d.]+) rg/);
-    const stroke = body.match(/([\d.]+) ([\d.]+) ([\d.]+) RG/);
-    const width = body.match(/([\d.]+) w/);
-    out.push({
-      x: Number(m[1]),
-      y: Number(m[2]),
-      flip: body.includes("1 0 0 -1 0 0 cm"),
-      fill: fill ? [Number(fill[1]), Number(fill[2]), Number(fill[3])] : null,
-      stroke: stroke ? [Number(stroke[1]), Number(stroke[2]), Number(stroke[3])] : null,
-      width: width ? Number(width[1]) : null,
-      d: body,
-      close: m[3],
-    });
-  }
-  return out;
-}
-
-/** Absolute-coordinate circle groups (drawCircle): `q <color> rg 0 w [] 0 d q m + 4 cubics Q f Q`. */
-interface CircleGroup {
-  cx: number;
-  cy: number;
-  r: number;
-  fill: [number, number, number] | null;
-}
-
-function circleGroups(stream: string): CircleGroup[] {
-  const out: CircleGroup[] = [];
-  const re = /q\s*([\d.]+) ([\d.]+) ([\d.]+) rg\s*0 w\s*\[\] 0 d\s*q\s*([\d.]+) ([\d.]+) m([\s\S]*?)Q\s*f\s*Q/g;
-  for (const m of stream.matchAll(re)) {
-    const first = m[6].match(/[\d.]+ [\d.]+ [\d.]+ [\d.]+ ([\d.]+) ([\d.]+) c/);
-    if (!first) continue;
-    const mx = Number(m[4]);
-    const my = Number(m[5]);
-    const r = Number(first[1]) - mx; // first bezier ends at (cx, cy − r)
-    out.push({ cx: mx + r, cy: my, r, fill: [Number(m[1]), Number(m[2]), Number(m[3])] });
-  }
-  return out;
-}
-
-/** Bezier midpoint (t = 0.5) of one cubic. */
-const cubicMid = (p0: [number, number], c1: [number, number], c2: [number, number], p3: [number, number]): [number, number] => [
-  (p0[0] + 3 * c1[0] + 3 * c2[0] + p3[0]) / 8,
-  (p0[1] + 3 * c1[1] + 3 * c2[1] + p3[1]) / 8,
-];
-
-describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () => {
-  it("separates the header from the body with a full-width steel-blue divider rule", async () => {
+describe("AUTO BEWERB — header band (divider rule, centering against the photo)", () => {
+  it("separates the header from the body with a 1pt full-width ACCENT divider rule", async () => {
     const cv = baseCv();
     cv.personal.photo = photoPngDataUrl(300, 400);
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
-    expect(name.size).toBeCloseTo(26, 0); // comfortable tier (lean profile)
+    expect(name.size).toBeCloseTo(T1.name, 2); // comfortable tier (lean profile)
     const stream = pageStream(pdf, 0);
     const placement = imagePlacement(stream)!;
-    // The header rule: an ACCENT stroke, 0.75pt wide, spanning the full content width.
-    const rule = stream.match(
-      /0\.1843137254901961 0\.3607843137254902 0\.6 RG\s*0\.75 w\s*\[\] 0 d\s*([\d.]+) ([\d.]+) m\s*[\d.]+ [\d.]+ m\s*([\d.]+) ([\d.]+) l\s*S/,
-    );
-    expect(rule, "header divider rule missing").toBeTruthy();
-    expect(Number(rule![1])).toBeCloseTo(MARGIN_X, 1); // full width: left margin …
-    expect(Number(rule![3])).toBeCloseTo(A4_WIDTH - MARGIN_X, 1); // … to right margin
-    // … directly below the photo's bottom edge (comfortable headerRuleGap = 8pt).
-    expect(Number(rule![2])).toBeCloseTo(placement.y - 8, 1);
-    // and below every header text line.
-    const other = runs.find((r) => r.text === "deutscher")!;
-    expect(Number(rule![2])).toBeLessThan(other.y - 4);
+    const accentRules = strokeLines(stream).filter((l) => closeColor(l.color, C_ACCENT));
+    expect(accentRules.length, "exactly one header divider").toBe(1);
+    const rule = accentRules[0];
+    expect(rule.width).toBeCloseTo(1, 3);
+    expect(rule.x0).toBeCloseTo(MARGIN_X, 2); // full width: left margin …
+    expect(rule.x1).toBeCloseTo(RIGHT, 2); // … to right margin
+    expect(rule.y1).toBeCloseTo(rule.y0, 6);
+    // … headerRuleGap (9pt) below the photo's bottom edge,
+    expect(rule.y0).toBeCloseTo(placement.y - T1.headerRuleGap, 2);
+    // below every header text line, and above the first section heading.
+    const nat = runs.find((r) => r.text === "deutscher")!;
+    expect(rule.y0).toBeLessThan(nat.y - 4);
+    const profil = runs.find((r) => r.text === "PROFIL")!;
+    expect(profil.y + T1.heading * 0.72).toBeLessThan(rule.y0);
   });
 
   it("vertically centers the header text block against the photo band (no dead space beside the photo)", async () => {
@@ -943,26 +1352,30 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
     const runs = pageTextRuns(pdf, 0);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
     const other = runs.find((r) => r.text === "deutscher")!;
-    // Name top / other-facts bottom via the renderer's line-box math
-    // (firstBaseline: (size·lh − size)/2 + 0.72·size; descent 0.28·size).
-    const nameTop = name.y + ((26 * 1.1 - 26) / 2 + 26 * 0.72);
-    const otherBottom = other.y - other.size * 0.28;
+    // Line-box edges via the renderer's math: top of the name line box,
+    // bottom of the last (facts) line box.
+    const nameTop = name.y + baselineOffset(T1.name, T1.nameLh);
+    const otherBottom = other.y + baselineOffset(T1.contact, T1.contactLh) - T1.contact * T1.contactLh;
     const textCenter = (nameTop + otherBottom) / 2;
     const placement = imagePlacement(pageStream(pdf, 0))!;
     const photoCenter = placement.y + placement.h / 2;
-    expect(Math.abs(textCenter - photoCenter), `text ${textCenter} vs photo ${photoCenter}`).toBeLessThan(1.5);
+    expect(Math.abs(textCenter - photoCenter), `text ${textCenter} vs photo ${photoCenter}`).toBeLessThan(0.05);
+    // and the text block stays left of the photo (photoGap 18pt)
+    for (const r of runs.filter((x) => x.y > placement.y)) {
+      expect(r.x + runWidth(r), `"${r.text}" runs into the photo column`).toBeLessThanOrEqual(placement.x - T1.photoGap + 0.01);
+    }
   });
 
   it("applies NO header shift without a photo, and none when the text is taller than the photo", async () => {
-    const contentTop = A4_HEIGHT - 12 * MM; // comfortable tier
+    const contentTop = A4_HEIGHT - MARGIN_TOP; // comfortable tier
     const nameTopOf = (pdf: PDFDocument): number => {
       const name = pageTextRuns(pdf, 0).find((r) => r.text === "Mustapha Drif")!;
-      return name.y + ((26 * 1.1 - 26) / 2 + 26 * 0.72);
+      return name.y + baselineOffset(T1.name, T1.nameLh);
     };
     // (a) without a photo: the name starts at the very top.
     const a = await PDFDocument.load(await generateCvPdf(baseCv()));
-    expect(nameTopOf(a)).toBeCloseTo(contentTop, 0.5);
-    // (b) photo + a header text block TALLER than the 128pt photo band: no shift.
+    expect(nameTopOf(a)).toBeCloseTo(contentTop, 2);
+    // (b) photo + a header text block TALLER than the 115pt photo band: no shift.
     const cv = baseCv();
     cv.personal.photo = photoPngDataUrl(300, 400);
     cv.personal.professionalTitle =
@@ -970,147 +1383,13 @@ describe("AUTO BEWERB — header hierarchy, icon alignment, rounded photo", () =
       "Informaticstechniker für Daten- und Systemanalyse bei der sehr sehr sehr sehr sehr langen Unternehmensname " +
       "GmbH & Co. KG mit Sitz in einem überregional bedeutenden Wirtschaftsstandort";
     const b = await PDFDocument.load(await generateCvPdf(cv));
-    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === 12);
+    const titleRuns = pageTextRuns(b, 0).filter((r) => r.size === T1.title);
     expect(titleRuns.length).toBeGreaterThanOrEqual(4); // the title really wraps into several lines
-    expect(nameTopOf(b)).toBeGreaterThanOrEqual(contentTop - 0.5);
-  });
-
-  it("contactIconAxis: every icon shares one optical axis per contact line (baseline + 0.22·size)", () => {
-    // Matches the template's flex centering (1.5em line box, 0.72em ascent).
-    expect(contactIconAxis(731.0093, 9.5)).toBeCloseTo(733.0993, 4);
-    expect(contactIconAxis(0, 10)).toBeCloseTo(2.2, 6);
-    expect(contactIconAxis(100, 8)).toBeCloseTo(101.76, 6);
-  });
-
-  it("centers EVERY icon glyph (mail, phone, pin, globe, linkedin) on its line's axis", async () => {
-    const cv = baseCv();
-    cv.personal.photo = photoPngDataUrl(300, 400);
-    cv.personal.website = "www.mustapha-drif.de";
-    cv.personal.linkedin = "linkedin.com/in/mustapha-drif";
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
-    const stream = pageStream(pdf, 0);
-    const runs = pageTextRuns(pdf, 0);
-    const groups = svgGroups(stream);
-    const circles = circleGroups(stream);
-
-    // Line 1: mail / phone / pin — axis from the email baseline.
-    const email = runs.find((r) => r.text === "mustapha.drif@example.de")!;
-    const axis1 = contactIconAxis(email.y, email.size);
-    const mail = groups.find(
-      (g) => !g.flip && g.fill && closeColor(g.fill, C_BODY) && g.close === "f" && /0 0 m\s*0 5\.8 l\s*8\.4 5\.8 l\s*8\.4 0 l\s*h/.test(g.d),
-    );
-    expect(mail, "mail envelope rect missing").toBeTruthy();
-    expect(mail!.y + 2.9).toBeCloseTo(axis1, 1); // rect center on the axis
-    const phone = groups.find((g) => g.flip && g.fill && closeColor(g.fill, C_BODY) && g.d.includes("2.38 3.88 m"));
-    expect(phone, "phone handset missing").toBeTruthy();
-    expect(phone!.y).toBeCloseTo(axis1 + 4.23, 1); // scaled handset center on the axis
-    const pinOuter = circles.find((c) => closeColor(c.fill, C_BODY) && Math.abs(c.cy - (axis1 + 0.7)) < 0.5 && c.r > 1 && c.r < 4);
-    expect(pinOuter, "pin circle missing").toBeTruthy();
-    expect(pinOuter!.r).toBeCloseTo(3.1, 1);
-    const pinTip = groups.find((g) => g.flip && g.fill && closeColor(g.fill, C_BODY) && g.d.includes("1.2 0 m"));
-    expect(pinTip, "pin tip triangle missing").toBeTruthy();
-    expect(pinTip!.y).toBeCloseTo(axis1 - 2.4, 1);
-    // All three glyphs agree on the SAME axis.
-    expect(mail!.y + 2.9).toBeCloseTo(phone!.y - 4.23, 1);
-    expect(pinOuter!.cy - 0.7).toBeCloseTo(axis1, 1);
-
-    // Line 2: globe / linkedin — axis from the website baseline.
-    const web = runs.find((r) => r.text === "www.mustapha-drif.de")!;
-    const axis2 = contactIconAxis(web.y, web.size);
-    const globe = circles.find((c) => closeColor(c.fill, C_BODY) && Math.abs(c.cy - axis2) < 0.3 && Math.abs(c.r - 3.7) < 0.3);
-    expect(globe, "globe circle missing").toBeTruthy();
-    const linkedin = groups.find(
-      (g) => !g.flip && g.fill && closeColor(g.fill, C_BODY) && g.close === "f" && /0 0 m\s*0 7\.4 l\s*7\.4 7\.4 l\s*7\.4 0 l\s*h/.test(g.d),
-    );
-    expect(linkedin, "linkedin rect missing").toBeTruthy();
-    expect(linkedin!.y + 3.7).toBeCloseTo(axis2, 1);
-    // …and the white "in" glyph sits inside the box.
-    const inRun = runs.find((r) => r.text === "in")!;
-    expect(closeColor(inRun.color, [1, 1, 1])).toBe(true);
-  });
-
-  it("gives the photograph professionally rounded corners: four white arc notches + a 0.75pt accent frame", async () => {
-    const cv = baseCv();
-    cv.personal.photo = photoPngDataUrl(300, 400);
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
-    const stream = pageStream(pdf, 0);
-    const placement = imagePlacement(stream)!;
-    const { x, y, w, h } = placement; // y = bottom edge
-    const top = y + h;
-    const rr = 6.5; // comfortable-tier photoRadius
-    const groups = svgGroups(stream);
-
-    // Exactly four white-filled, y-flipped, arc-closed groups (the notches).
-    const notches = groups.filter(
-      (g) => g.flip && g.fill && closeColor(g.fill, [1, 1, 1]) && g.close === "f" && /0 0 m\s*[-\d.]+ 0 l\s*[-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ c\s*h/.test(g.d),
-    );
-    expect(notches.length, "expected exactly 4 corner notches").toBe(4);
-
-    // Each notch: anchored at one photo corner, line along one edge, quarter-arc
-    // whose bezier midpoint sits rr·(1−1/√2) ≈ 0.2929·rr from BOTH edges —
-    // an inverted sweep flag would put the midpoint near the corner itself
-    // (≈ 0.7071·rr) and fail this check.
-    const expected: [number, number, number, number][] = [
-      [x, top, +1, +1], // TL: line right, arc down — midpoint (+, +)
-      [x + w, top, -1, +1], // TR: line left, arc down — midpoint (−, +)
-      [x, y, +1, -1], // BL: line right, arc up — midpoint (+, −)
-      [x + w, y, -1, -1], // BR: line left, arc up — midpoint (−, −)
-    ];
-    for (const [ax, ay, sx, sy] of expected) {
-      const notch = notches.find((g) => Math.abs(g.x - ax) < 0.05 && Math.abs(g.y - ay) < 0.05);
-      expect(notch, `notch at (${ax}, ${ay}) missing`).toBeTruthy();
-      const m = notch!.d.match(/0 0 m\s*([-\d.]+) 0 l\s*([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) c/)!;
-      const p0: [number, number] = [Number(m[1]), 0];
-      const c1: [number, number] = [Number(m[2]), Number(m[3])];
-      const c2: [number, number] = [Number(m[4]), Number(m[5])];
-      const p3: [number, number] = [Number(m[6]), Number(m[7])];
-      expect(Math.abs(p0[0]), "notch line length = radius").toBeCloseTo(rr, 1);
-      expect(Math.sign(p0[0])).toBe(sx);
-      expect(Math.sign(p3[1])).toBe(sy);
-      const [mx, my] = cubicMid(p0, c1, c2, p3);
-      expect(Math.abs(mx), "arc midpoint x").toBeCloseTo(0.2929 * rr, 1);
-      expect(Math.abs(my), "arc midpoint y").toBeCloseTo(0.2929 * rr, 1);
-    }
-
-    // The frame: stroked (not filled), 0.75pt, ACCENT, anchored at the photo's
-    // TOP-LEFT and spanning exactly the photo rect (0..w × 0..h local).
-    const frame = groups.find(
-      (g) => g.flip && g.stroke && closeColor(g.stroke, C_ACCENT) && g.width !== null && Math.abs(g.width - 0.75) < 0.01 && g.close === "S",
-    );
-    expect(frame, "accent frame missing").toBeTruthy();
-    expect(frame!.x).toBeCloseTo(x, 1);
-    expect(frame!.y).toBeCloseTo(top, 1); // the frame sits ON the photo, not below it
-    expect(frame!.d).toContain("6.5 0 m"); // bottom edge
-    // Frame geometry follows the PLACED photo rect (w × h of this image):
-    // w − radius … the right edge at h − radius … and both outer corners.
-    expect(frame!.d).toContain(`${w - 6.5} 0 l`);
-    expect(frame!.d).toContain(`${w} ${h - 6.5} l`); // right edge
-    expect(frame!.d).toContain(`6.5 ${h} l`); // top edge
-    expect(frame!.d).toContain(`0 6.5 l`); // left edge
-  });
-
-  it("renders a SQUARE photo with rounded corners too (notches follow the placed image)", async () => {
-    const cv = baseCv();
-    cv.personal.photo = photoPngDataUrl(300, 300); // 1:1 → placed 96×96
-    const pdf = await PDFDocument.load(await generateCvPdf(cv));
-    const stream = pageStream(pdf, 0);
-    const placement = imagePlacement(stream)!;
-    expect(placement!.w).toBeCloseTo(placement!.h, 1); // aspect preserved (square)
-    const groups = svgGroups(stream);
-    const notches = groups.filter(
-      (g) => g.flip && g.fill && closeColor(g.fill, [1, 1, 1]) && g.close === "f" && /0 0 m\s*[-\d.]+ 0 l\s*[-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ [-\d.]+ c\s*h/.test(g.d),
-    );
-    expect(notches.length).toBe(4);
-    const corners = notches.map((g) => [g.x, g.y]);
-    const top = placement!.y + placement!.h;
-    for (const [cx, cy] of [
-      [placement!.x, top],
-      [placement!.x + placement!.w, top],
-      [placement!.x, placement!.y],
-      [placement!.x + placement!.w, placement!.y],
-    ]) {
-      expect(corners.some(([gx, gy]) => Math.abs(gx - cx) < 0.05 && Math.abs(gy - cy) < 0.05), `notch at (${cx}, ${cy})`).toBe(true);
-    }
+    expect(nameTopOf(b)).toBeCloseTo(contentTop, 2);
+    // the divider then follows the TEXT block (not the photo)
+    const placement = imagePlacement(pageStream(b, 0))!;
+    const rule = strokeLines(pageStream(b, 0)).find((l) => closeColor(l.color, C_ACCENT))!;
+    expect(rule.y0).toBeLessThan(placement.y - T1.headerRuleGap - 1);
   });
 });
 
@@ -1133,7 +1412,7 @@ describe("AUTO BEWERB — exact page count: normal, long, stress, oversized (one
   });
 });
 
-describe("AUTO BEWERB — one-page contract under long content (round 11)", () => {
+describe("AUTO BEWERB — one-page contract under long content", () => {
   /**
    * Long-but-realistic profile: a ~4-line PROFIL (the 900-char cap keeps
    * longer ones honest), every contact field, 2 jobs × 3-4 bullets +
@@ -1183,7 +1462,7 @@ describe("AUTO BEWERB — one-page contract under long content (round 11)", () =
     }
   });
 
-  it("long words and long text wrap without clipping the page or overlapping the photo", async () => {
+  it("long words and long text wrap without clipping the page, overlapping the photo or overlapping each other", async () => {
     const cv = stressCv();
     // A word far longer than any line width (character-level wrap kicks in).
     cv.personal.website = "www.unser-sehr-langes-unternehmens-webportal-mit-einem-sehr-langem-domain-namen.example";
@@ -1211,23 +1490,41 @@ describe("AUTO BEWERB — one-page contract under long content (round 11)", () =
           expect(intersects, `p${i + 1} "${run.text}" overlaps the photo`).toBe(false);
         }
       }
+      // No two runs overlap each other (same-line collisions or line-box overlap).
+      for (let a = 0; a < runs.length; a += 1) {
+        for (let b = a + 1; b < runs.length; b += 1) {
+          const ra = runs[a];
+          const rb = runs[b];
+          const hOverlap = ra.x < rb.x + runWidth(rb) - 0.01 && rb.x < ra.x + runWidth(ra) - 0.01;
+          const vOverlap =
+            ra.y - ra.size * 0.2 < rb.y + rb.size * 0.7 && rb.y - rb.size * 0.2 < ra.y + ra.size * 0.7;
+          expect(hOverlap && vOverlap, `p${i + 1} "${ra.text}" overlaps "${rb.text}"`).toBe(false);
+        }
+      }
     }
   });
 });
 
-describe("AUTO BEWERB — preview/PDF design consistency (builder template twin)", () => {
+/* ------------------------------------------------------------------ */
+/* Static contract of the renderer module                               */
+/* ------------------------------------------------------------------ */
+
+describe("AUTO BEWERB — ATS renderer contract (module + source)", () => {
   const readSource = (p: string): string =>
     readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
-  const modern = readSource("src/components/cv-templates/modern-template.tsx");
-  const shared = readSource("src/components/cv-templates/shared.tsx");
+  const source = readSource("src/lib/auto-bewerb/cv-pdf.ts");
 
-  it("the modern template (the PDF's design twin) carries the rounded photo + header divider identity", () => {
-    expect(modern).toContain('photoShape: "rounded-portrait"');
-    expect(modern).toContain('alignItems: "center"'); // header text vertically centered against the photo band
-    expect(modern).toContain("borderBottom"); // the header divider (1px, like the PDF's 0.75pt rule)
+  it("exports no icon helpers any more (contactIconAxis removed)", () => {
+    expect("contactIconAxis" in cvPdfModule).toBe(false);
+    expect(Object.keys(cvPdfModule).sort()).toEqual(["CvPdfOverflowError", "cvPdfFilename", "generateCvPdf"]);
+  });
+
+  it("draws no vector glyphs: no SVG paths, circles or ellipses in the renderer", () => {
+    for (const api of ["drawSvgPath", "drawCircle", "drawEllipse"]) expect(source).not.toContain(api);
   });
 
   it("the template identity honors an explicit user photo shape (keep() guard)", () => {
+    const shared = readSource("src/components/cv-templates/shared.tsx");
     expect(shared).toMatch(/identity\.photoShape\s*\?\s*keep\(s\.photo\.shape, d\.photo\.shape, identity\.photoShape\)\s*:\s*s\.photo\.shape/);
   });
 });

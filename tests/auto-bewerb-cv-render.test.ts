@@ -167,7 +167,8 @@ describe("tailored CV renderer — multi-page continuation", () => {
     cv.summary = "Profil. ";
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const all = Array.from({ length: pdf.getPageCount() }, (_, i) => pageText(pdf, i)).join("\n");
-    for (const section of ["Profil", "Kenntnisse", "Sprachen"]) {
+    // ATS layout: section headings are rendered UPPERCASE.
+    for (const section of ["PROFIL", "KENNTNISSE", "SPRACHEN"]) {
       expect(all, `missing section ${section}`).toContain(section);
     }
   });

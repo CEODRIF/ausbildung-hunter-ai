@@ -335,7 +335,8 @@ describe("CV renderer — short / medium / long regression", () => {
     assertNoClipping(pdf);
     assertNoOverlap(pdf);
     const text = fullText(pdf);
-    for (const s of ["Berufserfahrung", "Ausbildung & Studium", "Kenntnisse", "Sprachen", "Zertifikate", "Interessen"]) {
+    // ATS layout: section headings are rendered UPPERCASE.
+    for (const s of ["BERUFSERFAHRUNG", "AUSBILDUNG & STUDIUM", "KENNTNISSE", "SPRACHEN", "ZERTIFIKATE", "INTERESSEN"]) {
       expect(text, `heading "${s}" missing`).toContain(s);
     }
     expect(text).toContain("Montage von Heizungsanlagen");
@@ -366,7 +367,7 @@ describe("CV renderer — short / medium / long regression", () => {
       }
     }
     // every section of the source document is still present
-    for (const s of ["Profil", "Berufserfahrung", "Ausbildung & Studium", "Kenntnisse", "Sprachen", "Zertifikate", "Interessen"]) {
+    for (const s of ["PROFIL", "BERUFSERFAHRUNG", "AUSBILDUNG & STUDIUM", "KENNTNISSE", "SPRACHEN", "ZERTIFIKATE", "INTERESSEN"]) {
       expect(text, `section "${s}" missing`).toContain(s);
     }
     // running header on every continuation page
@@ -385,10 +386,13 @@ describe("CV renderer — short / medium / long regression", () => {
     assertNoClipping(pdf);
     assertNoOverlap(pdf);
     const runs = pageRuns(pdf, 0);
-    const metaRuns = runs.filter((r) => r.text === "Düsseldorf" && r.size < 10);
-    expect(metaRuns.length).toBe(2); // both entries' location line
-    // the location line sits on the SECOND stack slot: one full line step
-    // (metaLh 1.3–1.5 across tiers) below its lead line's baseline
+    // ATS layout: "Unternehmen, Ort" is one sub-line under the entry title.
+    const metaRuns = runs.filter(
+      (r) => (r.text === "Heizungsbau Süd GmbH, Düsseldorf" || r.text === "Kältebau Nord GmbH, Düsseldorf") && r.size < 10,
+    );
+    expect(metaRuns.length).toBe(2); // both entries' organisation + location line
+    // the sub-line sits one full title line step (entryLh 1.24–1.3 across
+    // tiers) below its title line's baseline
     // (PDF y grows upward → the lead baseline has the LARGER y)
     for (const m of metaRuns) {
       const lead = runs.find((r) => r.size > m.size && r.y > m.y && r.y - m.y >= 1.25 * m.size && r.y - m.y <= 1.55 * m.size);

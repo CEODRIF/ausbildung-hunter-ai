@@ -214,8 +214,9 @@ describe("export-pdf route — real renderer output is a valid, NON-BLANK PDF", 
     // (The redesign renders the name in normal case, per the reference.)
     expect(all).toContain("Mustapha Drif");
     expect(all).toContain("Auszubildende:r Anlagenmechaniker SHK");
-    expect(all).toContain("Profil");
-    expect(all).toContain("Kenntnisse");
+    // ATS layout: section headings are rendered UPPERCASE.
+    expect(all).toContain("PROFIL");
+    expect(all).toContain("KENNTNISSE");
   });
 });
 
