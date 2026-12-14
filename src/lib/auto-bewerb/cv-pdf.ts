@@ -2,36 +2,29 @@
  * AUTO BEWERB — deterministic tailored-CV → PDF renderer (pdf-lib).
  *
  * The tailored CVs are stored as structured CvDocument JSON (user-reviewed).
- * This module renders that SAME document to a professional German
- * Lebenslauf PDF, porting 1:1 the visual design of the platform CV
- * builder's "modern" template (src/components/cv-templates/
- * modern-template.tsx, the builder's professional sans-serif design):
+ * This module renders that SAME document to a clean, ATS-friendly German
+ * Lebenslauf PDF ("ATS Klassisch" layout):
  *
- *   - left-aligned header: steel-blue bold name, lighter-steel title,
- *     icon contact line (email, phone, location, website, LinkedIn —
- *     every icon optically centered on the same axis) and an
- *     extra-facts line (nationality | Geburtsdatum | Verfügbarkeit);
- *     when the photo is taller than the text block, the text is centered
- *     against the photo band (no dead space beside the photo), and a
- *     steel-blue divider rule separates header from body
- *   - the candidate's photograph (when available) in the header's
- *     upper-right, aspect preserved, never stretched, with professional
- *     rounded corners and a thin steel-blue frame (the template renders
- *     the same 1px divider border)
- *   - steel-blue section headings (bold, thin blue rule underneath)
- *   - "Position, Unternehmen" entries (bold + italic), dates + location
- *     stacked top-right, bullet lists for responsibilities/achievements
- *   - skills as two columns, languages as up to three columns (level
- *     under the language), certificates as two columns, project entries,
- *     interests as a single paragraph
- *
- * The builder renders its templates as browser CSS (PDF export via the
- * print portal), which cannot run server-side — so this module reuses the
- * template's ACTUAL design system (palette, type scale, spacing, section
- * organization and entry structure) in pdf-lib. The platform's standard-14
- * Helvetica family is the PDF counterpart of the template's web-safe
- * sans-serif stack (WinAnsiEncoding — reliable ä ö ü ß in every viewer,
- * no binary font files to ship).
+ *   - ONE column, top-to-bottom reading order — no side columns, no tables,
+ *     no multi-column grids (applicant tracking systems read the text in
+ *     exactly the order it is drawn)
+ *   - no icons or graphics carrying information: the contact line uses
+ *     plain-text labels ("E-Mail:", "Telefon:", "Wohnort:", "LinkedIn:",
+ *     "Website:") and the personal facts are labelled the same way
+ *     ("Geburtsdatum:", "Staatsangehörigkeit:", "Verfügbarkeit:")
+ *   - standard German section headings in UPPERCASE bold with a thin rule
+ *     ("PROFIL", "BERUFSERFAHRUNG", "AUSBILDUNG & STUDIUM", "KENNTNISSE",
+ *     "SPRACHEN", "ZERTIFIKATE", "PROJEKTE", "INTERESSEN")
+ *   - entries: bold position/degree with the date range right-aligned on the
+ *     SAME line, then "Unternehmen, Ort" on the next line, then simple "•"
+ *     bullet points
+ *   - skills and languages as wrapped inline lists ("•"-separated), so the
+ *     text order is identical for a human reader and a parser
+ *   - one dark-navy accent for the name and headings, near-black body text,
+ *     standard Helvetica (real, extractable text — WinAnsiEncoding, reliable
+ *     ä ö ü ß in every viewer, no binary font files to ship)
+ *   - the candidate's photograph (when available) top-right, aspect
+ *     preserved, plain rectangle with a thin grey frame
  *
  * ONE-PAGE POLICY: the document is first fully MEASURED (exact word-wrap +
  * every block's height) and the largest of three density tiers
@@ -55,7 +48,8 @@
  * (src/lib/bew-letter-pdf.ts): zero external services, zero cost, and the
  * ONLY output the email send path and the A4 document preview ever use —
  * so the preview and the exported PDF are byte-identical by construction.
- * Nothing is invented here — empty sections are simply not rendered.
+ * Nothing is invented here — empty sections are simply not rendered, and
+ * every fact of the document is rendered (only its presentation changes).
  *
  * Photo contract: `options.photoDataUrl` (resolved, ownership-checked data
  * URL from the platform — the server ALWAYS passes this for generated CVs)
@@ -64,7 +58,7 @@
  * is NEVER interpreted here directly — it is the server's job to resolve
  * it (renderer stays deterministic + owner-agnostic).
  */
-import { PDFDocument, PDFImage, PDFPage, PDFFont, StandardFonts, rgb, type Color } from "pdf-lib";
+import { PDFDocument, PDFImage, PDFFont, StandardFonts, rgb, type Color } from "pdf-lib";
 import {
   certificateVisible,
   educationVisible,
@@ -80,15 +74,14 @@ const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 const MM = 72 / 25.4; // pt per millimetre
 
-/* The modern template's palette (modern-template.tsx IDENTITY) --------- */
-const ACCENT: Color = rgb(47 / 255, 92 / 255, 153 / 255); // #2f5c99 name, headings, rules
-const TITLE_TONE: Color = rgb(74 / 255, 120 / 255, 176 / 255); // #4a78b0 professional title
-const BODY: Color = rgb(31 / 255, 41 / 255, 55 / 255); // #1f2937 text + icons + bullets
-const META: Color = rgb(85 / 255, 95 / 255, 107 / 255); // #555f6b dates, locations, contact
-const RULE: Color = rgb(169 / 255, 186 / 255, 206 / 255); // #a9bace section hairline
+/* The ATS layout's palette — high contrast, one restrained accent ------ */
+const ACCENT: Color = rgb(30 / 255, 58 / 255, 95 / 255); // #1e3a5f name, headings, header rule
+const INK: Color = rgb(17 / 255, 24 / 255, 39 / 255); // #111827 entry titles, labels
+const BODY: Color = rgb(31 / 255, 41 / 255, 55 / 255); // #1f2937 body text + bullets
+const META: Color = rgb(75 / 255, 85 / 255, 99 / 255); // #4b5563 title, dates, company/location
+const RULE: Color = rgb(156 / 255, 163 / 255, 175 / 255); // #9ca3af section hairline, separators, photo frame
 
-/** German section titles — the builder's exact i18n labels
- *  (src/lib/i18n/dictionaries.ts, `templates.doc*`, German). */
+/** Standard German section titles (rendered UPPERCASE as ATS headings). */
 const SECTION_LABELS: Record<CvSectionKey, string> = {
   summary: "Profil",
   experience: "Berufserfahrung",
@@ -100,13 +93,17 @@ const SECTION_LABELS: Record<CvSectionKey, string> = {
   interests: "Interessen",
 };
 
+/** Separator between inline list items (contact line, skills, languages). */
+const INLINE_SEP = "  •  ";
+const CONTACT_SEP = "   |   ";
+
 /* ------------------------------------------------------------------ */
 /* Density tiers — the adaptive one-page fit system                    */
 /* ------------------------------------------------------------------ */
 
-/** All values in PDF points. Tier 2 (compact) equals the modern template's
- *  exact px scale (1 CSS px = 0.75 pt); tier 1 adds headroom, tier 3
- *  tightens for very full profiles. Every tier keeps a ≥8.5 pt body. */
+/** All values in PDF points. Tier 1 is the generous default; tier 3 keeps
+ *  the previous renderer's densest geometry (9 mm margins, 8.5 pt body) so
+ *  every document that fitted one page before still fits one page. */
 interface Tier {
   ml: number;
   mt: number;
@@ -117,12 +114,13 @@ interface Tier {
   heading: number;
   entry: number;
   base: number;
+  sub: number;
   nameLh: number;
   titleLh: number;
   contactLh: number;
   baseLh: number;
   entryLh: number;
-  metaLh: number; // right-stacked dates/location line step
+  subLh: number;
   headerTitleGap: number;
   headerContactGap: number;
   otherGap: number;
@@ -133,58 +131,47 @@ interface Tier {
   ruleTh: number;
   spaceBetween: number;
   bulletTop: number;
-  iconSize: number;
-  iconTextGap: number;
-  contactItemGap: number;
+  bulletIndent: number;
   photoW: number;
   photoH: number;
   photoGap: number;
-  photoRadius: number;
   /** Space between the header band and its divider rule. */
   headerRuleGap: number;
-  skillsGap: number;
-  langGap: number;
   descGap: number;
   techGap: number;
 }
 
 const COMFORTABLE: Tier = {
-  ml: 10 * MM, mt: 12 * MM, mb: 10 * MM,
-  // Reference layout: a LARGE, confident name; a clearly subordinate title;
-  // section headings that read as structure (11.5 pt bold + a rule) instead
-  // of bold body text. Body stays 9.5 pt with a calmer 1.45 leading.
-  name: 26, title: 12, contact: 9.5, heading: 12, entry: 10.5, base: 9.5,
-  nameLh: 1.1, titleLh: 1.3, contactLh: 1.5, baseLh: 1.45, entryLh: 1.3, metaLh: 1.4,
-  headerTitleGap: 4, headerContactGap: 10, otherGap: 3,
-  sectionGap: 13, headingLh: 1.2, headingPadB: 2.75, sectionPadT: 5.5, ruleTh: 0.9,
-  spaceBetween: 8.5, bulletTop: 1.5,
-  iconSize: 8.25, iconTextGap: 3.75, contactItemGap: 12,
-  photoW: 100, photoH: 125, photoGap: 19.5, photoRadius: 6.5, headerRuleGap: 8,
-  skillsGap: 21, langGap: 18, descGap: 2, techGap: 1.5,
+  ml: 15 * MM, mt: 14 * MM, mb: 12 * MM,
+  name: 22, title: 11.5, contact: 9, heading: 10.5, entry: 10.5, base: 9.5, sub: 9.5,
+  nameLh: 1.15, titleLh: 1.3, contactLh: 1.5, baseLh: 1.45, entryLh: 1.3, subLh: 1.35,
+  headerTitleGap: 3, headerContactGap: 8, otherGap: 1.5,
+  sectionGap: 13, headingLh: 1.2, headingPadB: 2.5, sectionPadT: 6, ruleTh: 0.6,
+  spaceBetween: 8, bulletTop: 1.5, bulletIndent: 11,
+  photoW: 92, photoH: 115, photoGap: 18, headerRuleGap: 9,
+  descGap: 1.5, techGap: 1,
 };
 
 const COMPACT: Tier = {
-  ml: 10 * MM, mt: 11 * MM, mb: 10 * MM,
-  name: 24, title: 11.5, contact: 8.6, heading: 11.5, entry: 10, base: 9,
-  nameLh: 1.08, titleLh: 1.25, contactLh: 1.4, baseLh: 1.4, entryLh: 1.28, metaLh: 1.35,
-  headerTitleGap: 3, headerContactGap: 8, otherGap: 2.5,
-  sectionGap: 11.5, headingLh: 1.15, headingPadB: 2.5, sectionPadT: 4.75, ruleTh: 0.85,
-  spaceBetween: 7, bulletTop: 1.2,
-  iconSize: 7.5, iconTextGap: 3.5, contactItemGap: 10,
-  photoW: 94, photoH: 118, photoGap: 18, photoRadius: 6, headerRuleGap: 7,
-  skillsGap: 21, langGap: 18, descGap: 1.5, techGap: 1.5,
+  ml: 12.5 * MM, mt: 12 * MM, mb: 10 * MM,
+  name: 20, title: 11, contact: 8.6, heading: 10, entry: 10, base: 9, sub: 9,
+  nameLh: 1.12, titleLh: 1.25, contactLh: 1.45, baseLh: 1.4, entryLh: 1.28, subLh: 1.3,
+  headerTitleGap: 2.5, headerContactGap: 6.5, otherGap: 1.25,
+  sectionGap: 11, headingLh: 1.15, headingPadB: 2.25, sectionPadT: 5, ruleTh: 0.6,
+  spaceBetween: 6.5, bulletTop: 1.2, bulletIndent: 10.5,
+  photoW: 88, photoH: 110, photoGap: 16, headerRuleGap: 7.5,
+  descGap: 1.25, techGap: 1,
 };
 
 const DENSE: Tier = {
   ml: 9 * MM, mt: 10 * MM, mb: 9 * MM,
-  name: 22, title: 11, contact: 8, heading: 10.5, entry: 9.5, base: 8.5,
-  nameLh: 1.06, titleLh: 1.2, contactLh: 1.35, baseLh: 1.34, entryLh: 1.24, metaLh: 1.3,
-  headerTitleGap: 2.5, headerContactGap: 6.5, otherGap: 2,
-  sectionGap: 9.5, headingLh: 1.12, headingPadB: 2.25, sectionPadT: 4, ruleTh: 0.8,
-  spaceBetween: 5.5, bulletTop: 1,
-  iconSize: 7, iconTextGap: 3, contactItemGap: 9,
-  photoW: 88, photoH: 110, photoGap: 16, photoRadius: 5.5, headerRuleGap: 6,
-  skillsGap: 16, langGap: 14, descGap: 1.5, techGap: 1,
+  name: 18, title: 10.5, contact: 8, heading: 9.5, entry: 9.5, base: 8.5, sub: 8.5,
+  nameLh: 1.1, titleLh: 1.2, contactLh: 1.35, baseLh: 1.34, entryLh: 1.24, subLh: 1.26,
+  headerTitleGap: 2, headerContactGap: 5, otherGap: 1,
+  sectionGap: 9, headingLh: 1.12, headingPadB: 2, sectionPadT: 4, ruleTh: 0.55,
+  spaceBetween: 5, bulletTop: 1, bulletIndent: 10,
+  photoW: 80, photoH: 100, photoGap: 14, headerRuleGap: 6,
+  descGap: 1, techGap: 1,
 };
 
 const TIERS: readonly Tier[] = [COMFORTABLE, COMPACT, DENSE];
@@ -199,11 +186,8 @@ interface Fonts {
   obi: PDFFont;
 }
 
-type IconKind = "mail" | "phone" | "pin" | "globe" | "linkedin";
-
 type PlanItem =
   | { kind: "text"; x: number; y: number; font: PDFFont; size: number; color: Color; text: string; keepThrough?: number }
-  | { kind: "icon"; icon: IconKind; x: number; y: number; size: number }
   | { kind: "rule"; y: number; thickness: number; color: Color; x0: number; x1: number }
   | { kind: "photo"; x: number; y: number; w: number; h: number; img: PDFImage };
 
@@ -276,28 +260,30 @@ function wrapLine(font: PDFFont, text: string, size: number, maxWidth: number): 
   return lines;
 }
 
-interface Chunk {
+/** A styled run of text (font + colour) inside an inline item. */
+interface Seg {
   text: string;
   font: PDFFont;
+  color: Color;
 }
 
-/** Wrap a line built of styled segments (bold lead + italic company) with
- *  exact per-segment metrics; consecutive same-font words merge. */
-function wrapSegments(segs: Chunk[], size: number, maxWidth: number): Chunk[][] {
+/** Wrap a line built of styled segments with exact per-segment metrics;
+ *  consecutive same-style words merge. */
+function wrapSegs(segs: Seg[], size: number, maxWidth: number): Seg[][] {
   if (maxWidth <= 0) maxWidth = 10;
-  const words: Chunk[] = [];
+  const words: Seg[] = [];
   for (const seg of segs) {
     for (const w of seg.text.split(/\s+/).filter(Boolean)) {
-      words.push({ text: w, font: seg.font });
+      words.push({ text: w, font: seg.font, color: seg.color });
     }
   }
-  const lines: Chunk[][] = [];
-  let line: Chunk[] = [];
+  const lines: Seg[][] = [];
+  let line: Seg[] = [];
   let lineW = 0;
-  for (const { text: word, font } of words) {
+  for (const { text: word, font, color } of words) {
     if (font.widthOfTextAtSize(word, size) > maxWidth && line.length === 0) {
       for (const piece of breakLongWord(font, word, size, maxWidth)) {
-        lines.push([{ text: piece, font }]);
+        lines.push([{ text: piece, font, color }]);
       }
       continue;
     }
@@ -305,15 +291,15 @@ function wrapSegments(segs: Chunk[], size: number, maxWidth: number): Chunk[][] 
     const ww = font.widthOfTextAtSize(withSpace, size);
     if (line.length && lineW + ww > maxWidth) {
       lines.push(line);
-      line = [{ text: word, font }];
+      line = [{ text: word, font, color }];
       lineW = font.widthOfTextAtSize(word, size);
     } else if (line.length === 0) {
-      line = [{ text: word, font }];
+      line = [{ text: word, font, color }];
       lineW = font.widthOfTextAtSize(word, size);
     } else {
       const last = line[line.length - 1];
-      if (last.font === font) last.text += withSpace;
-      else line.push({ text: withSpace, font });
+      if (last.font === font && last.color === color) last.text += withSpace;
+      else line.push({ text: withSpace, font, color });
       lineW += ww;
     }
   }
@@ -321,35 +307,42 @@ function wrapSegments(segs: Chunk[], size: number, maxWidth: number): Chunk[][] 
   return lines;
 }
 
+const segsWidth = (segs: Seg[], size: number): number =>
+  segs.reduce((w, s) => w + s.font.widthOfTextAtSize(s.text, size), 0);
+
 /* ------------------------------------------------------------------ */
-/* Contact items + icons (the modern template's header contact line)   */
+/* Header facts (plain-text labels — no icons)                         */
 /* ------------------------------------------------------------------ */
 
-interface ContactItem {
-  kind: IconKind;
+interface LabelledFact {
+  label: string;
   text: string;
 }
 
 /** email / phone / location / website / linkedin — the same order and the
  *  same "only what the candidate provided" rule as the builder. */
-function buildContactItems(cv: CvDocument): ContactItem[] {
+function buildContactItems(cv: CvDocument): LabelledFact[] {
   const { personal } = cv;
-  const items: ContactItem[] = [];
-  if (personal.email.trim()) items.push({ kind: "mail", text: personal.email.trim() });
-  if (personal.phone.trim()) items.push({ kind: "phone", text: personal.phone.trim() });
-  if (personal.location.trim()) items.push({ kind: "pin", text: personal.location.trim() });
-  if (personal.website.trim()) items.push({ kind: "globe", text: personal.website.trim() });
-  if (personal.linkedin.trim()) items.push({ kind: "linkedin", text: personal.linkedin.trim() });
+  const items: LabelledFact[] = [];
+  if (personal.email.trim()) items.push({ label: "E-Mail", text: personal.email.trim() });
+  if (personal.phone.trim()) items.push({ label: "Telefon", text: personal.phone.trim() });
+  if (personal.location.trim()) items.push({ label: "Wohnort", text: personal.location.trim() });
+  if (personal.website.trim()) items.push({ label: "Website", text: personal.website.trim() });
+  if (personal.linkedin.trim()) items.push({ label: "LinkedIn", text: personal.linkedin.trim() });
   return items;
 }
 
-/** nationality | date of birth | availability (may be empty). */
-function buildOtherText(cv: CvDocument): string {
+/** date of birth | nationality | availability (may be empty). The
+ *  availability value is shown as-is when it already reads as a sentence
+ *  ("Verfügbar ab …"), otherwise it gets the "Verfügbarkeit:" label. */
+function buildOtherItems(cv: CvDocument): LabelledFact[] {
   const { personal } = cv;
-  return [personal.nationality, personal.dateOfBirth, personal.availability]
-    .map((v) => v.trim())
-    .filter(Boolean)
-    .join("  |  ");
+  const items: LabelledFact[] = [];
+  if (personal.dateOfBirth.trim()) items.push({ label: "Geburtsdatum", text: personal.dateOfBirth.trim() });
+  if (personal.nationality.trim()) items.push({ label: "Staatsangehörigkeit", text: personal.nationality.trim() });
+  const avail = personal.availability.trim();
+  if (avail) items.push(/^verfügbar/i.test(avail) ? { label: "", text: avail } : { label: "Verfügbarkeit", text: avail });
+  return items;
 }
 
 const dateRange = (start: string, end: string, isCurrent?: boolean): string => {
@@ -388,8 +381,69 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     return lineH(size, lh);
   };
 
+  /** Draw one line of styled segments starting at x; returns nothing. */
+  const pushSegLine = (segs: Seg[], x: number, yTop: number, size: number, lh: number): void => {
+    let cx = x;
+    for (const seg of segs) {
+      plan.push({ kind: "text", x: cx, y: firstBaseline(yTop, size, lh), font: seg.font, size, color: seg.color, text: seg.text });
+      cx += seg.font.widthOfTextAtSize(seg.text, size);
+    }
+  };
+
+  /**
+   * Inline list: items (each a short run of styled segments) packed into
+   * lines separated by `sep`; an item never splits across lines unless it is
+   * wider than the whole line on its own (then it word-wraps). Returns the
+   * block height.
+   */
+  const inlineList = (items: Seg[][], sep: string, x0: number, maxW: number, origin: number, size: number, lh: number): number => {
+    const sepW = fonts.reg.widthOfTextAtSize(sep, size);
+    const lines: Seg[][][] = [];
+    let line: Seg[][] = [];
+    let lineW = 0;
+    const flush = () => {
+      if (line.length) lines.push(line);
+      line = [];
+      lineW = 0;
+    };
+    for (const item of items) {
+      const w = segsWidth(item, size);
+      if (w > maxW) {
+        flush();
+        for (const piece of wrapSegs(item, size, maxW)) lines.push([piece]);
+        continue;
+      }
+      if (line.length && lineW + sepW + w > maxW) flush();
+      lineW += (line.length ? sepW : 0) + w;
+      line.push(item);
+    }
+    flush();
+    let h = 0;
+    for (const ln of lines) {
+      let cx = x0;
+      ln.forEach((item, i) => {
+        if (i > 0) {
+          plan.push({ kind: "text", x: cx, y: firstBaseline(origin + h, size, lh), font: fonts.reg, size, color: RULE, text: sep });
+          cx += sepW;
+        }
+        pushSegLine(item, cx, origin + h, size, lh);
+        cx += segsWidth(item, size);
+      });
+      h += lineH(size, lh);
+    }
+    return h;
+  };
+
+  const labelled = (f: LabelledFact): Seg[] =>
+    f.label
+      ? [
+          { text: `${f.label}: `, font: fonts.bold, color: INK },
+          { text: f.text, font: fonts.reg, color: BODY },
+        ]
+      : [{ text: f.text, font: fonts.reg, color: BODY }];
+
   // ------------------------------------------------------------------
-  // Header — left text block (name / title / contact / other) + photo
+  // Header — left text block (name / title / contact / facts) + photo
   // ------------------------------------------------------------------
   const name = cv.personal.fullName.trim();
   const title = cv.personal.professionalTitle.trim();
@@ -402,56 +456,22 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
   if (title) {
     yTop += tier.headerTitleGap;
     for (const line of wrapLine(fonts.reg, title, tier.title, headerW)) {
-      yTop += pushText(left, yTop, fonts.reg, tier.title, TITLE_TONE, line, tier.titleLh);
+      yTop += pushText(left, yTop, fonts.reg, tier.title, META, line, tier.titleLh);
     }
   }
   const contact = buildContactItems(cv);
   if (contact.length) {
     yTop += tier.headerContactGap;
-    // Pack the icon items into lines (an icon never splits from its text).
-    const itemW = (it: ContactItem) =>
-      tier.iconSize + tier.iconTextGap + fonts.reg.widthOfTextAtSize(it.text, tier.contact);
-    const lines: ContactItem[][] = [];
-    let line: ContactItem[] = [];
-    let lineW = 0;
-    for (const it of contact) {
-      const w = itemW(it);
-      if (line.length && lineW + tier.contactItemGap + w > headerW) {
-        lines.push(line);
-        line = [];
-        lineW = 0;
-      }
-      line.push(it);
-      lineW += (line.length > 1 ? tier.contactItemGap : 0) + w;
-    }
-    if (line.length) lines.push(line);
-    for (const items of lines) {
-      const h = lineH(tier.contact, tier.contactLh);
-      let x = left;
-      const baseline = firstBaseline(yTop, tier.contact, tier.contactLh);
-      for (const it of items) {
-        // The icon item carries the contact line's baseline; drawContactIcon
-        // centers the glyph on the line's shared optical axis from it.
-        plan.push({ kind: "icon", icon: it.kind, x, y: baseline, size: tier.iconSize });
-        x += tier.iconSize + tier.iconTextGap;
-        pushText(x, yTop, fonts.reg, tier.contact, META, it.text, tier.contactLh);
-        x += fonts.reg.widthOfTextAtSize(it.text, tier.contact) + tier.contactItemGap;
-      }
-      yTop += h;
-    }
+    yTop += inlineList(contact.map(labelled), CONTACT_SEP, left, headerW, yTop, tier.contact, tier.contactLh);
   }
-  const other = buildOtherText(cv);
-  if (other) {
-    if (contact.length) yTop += tier.otherGap;
-    for (const line of wrapLine(fonts.reg, other, tier.contact, headerW)) {
-      yTop += pushText(left, yTop, fonts.reg, tier.contact, META, line, tier.contactLh);
-    }
+  const other = buildOtherItems(cv);
+  if (other.length) {
+    yTop += contact.length ? tier.otherGap : tier.headerContactGap;
+    yTop += inlineList(other.map(labelled), CONTACT_SEP, left, headerW, yTop, tier.contact, tier.contactLh);
   }
-  // USE THE SPACE BESIDE THE PHOTO: when the photo is taller than the
-  // header text block, the text is centered against the photo band
-  // (the modern template's `align-items: center` grid behavior) — no
-  // dead space accumulates under the text beside the photo. The plan
-  // holds ONLY header items at this point, so every one gets the shift.
+  // When the photo is taller than the header text block, the text is
+  // centered against the photo band (no dead space beside the photo). The
+  // plan holds ONLY header items at this point, so every one gets the shift.
   const photoH = photo?.h ?? 0;
   const headerShift = photo ? Math.max(0, (photoH - yTop) / 2) : 0;
   if (headerShift > 0) {
@@ -461,11 +481,10 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     plan.push({ kind: "photo", x: right - photo.w, y: 0, w: photo.w, h: photo.h, img: photo.img });
   }
   y = Math.max(yTop + 2 * headerShift, photoH);
-  // Header divider rule — the header→body hierarchy line (the template's
-  // header carries the same 1.5px divider).
+  // Header divider rule — full content width.
   y += tier.headerRuleGap;
-  plan.push({ kind: "rule", y, thickness: 0.75, color: ACCENT, x0: left, x1: right });
-  y += 0.75;
+  plan.push({ kind: "rule", y, thickness: 1, color: ACCENT, x0: left, x1: right });
+  y += 1;
 
   // ------------------------------------------------------------------
   // Sections — in the document's customization order & visibility
@@ -489,134 +508,67 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     interests: interests.length > 0,
   };
 
-  /** One entry. `origin` = the current content offset (plan items are
-   *  absolute); returns the entry's height (the caller advances `y`). */
-  const entry = (
-    bold: string,
-    italic: string | undefined,
-    dates: string | undefined,
-    meta: string | undefined,
-    bullets: string[],
-    origin: number,
-    /** Second part style: the reference sets the EMPLOYER in regular type and
-     *  the EDUCATION institution in italics. */
-    leadStyle: "regular" | "italic" = "regular",
-  ): number => {
+  /** Bullet list, single column, full content width. */
+  const bulletList = (bullets: string[], origin: number): number => {
     let h = 0;
-    // Reference layout: `Rolle — Unternehmen`, the company set in regular
-    // type (the old `, Unternehmen` + oblique pairing read like a typo and
-    // was the single most visible quality problem in the generated CVs).
-    const segs: Chunk[] = [{ text: bold, font: fonts.bold }];
-    if (italic) segs.push({ text: ` — ${italic}`, font: leadStyle === "italic" ? fonts.obi : fonts.reg });
-    const datesW = dates ? fonts.reg.widthOfTextAtSize(dates, tier.contact) : 0;
-    const metaW = meta ? fonts.reg.widthOfTextAtSize(meta, tier.contact) : 0;
-    const reserve = Math.max(datesW, metaW);
-    const leadLines = wrapSegments(segs, tier.entry, contentW - (reserve ? reserve + 12 : 0));
-    for (const line of leadLines) {
-      let x = left;
-      for (const chunk of line) {
-        pushText(
-          x,
-          origin + h,
-          chunk.font,
-          tier.entry,
-          chunk.text.trimStart().startsWith("—") ? META : BODY,
-          chunk.text,
-          tier.entryLh,
-        );
-        x += chunk.font.widthOfTextAtSize(chunk.text, tier.entry);
-      }
-      h += lineH(tier.entry, tier.entryLh);
-    }
-    // Dates + location stacked top-right (modern template entry header).
-    const leadBaseline = firstBaseline(0, tier.entry, tier.entryLh);
-    if (dates) {
-      plan.push({
-        kind: "text",
-        x: right - datesW,
-        y: origin + leadBaseline,
-        font: fonts.reg,
-        size: tier.contact,
-        color: META,
-        text: dates,
-      });
-    }
-    if (meta) {
-      plan.push({
-        kind: "text",
-        x: right - metaW,
-        y: origin + leadBaseline + lineH(tier.contact, tier.metaLh),
-        font: fonts.reg,
-        size: tier.contact,
-        color: META,
-        text: meta,
-      });
-    }
-    // True ink extent of the right stack, matching the draw above: the dates
-    // baseline sits on the FIRST lead line's baseline, the meta baseline ONE
-    // step below it (regardless of dates' presence), and the last line's
-    // descent extends below its baseline. `n × lineH` under-reserved the
-    // meta-only case (meta ink would overprint the next element) and
-    // over-reserved the others — the layout is safe only when the
-    // reservation equals the drawn extent.
-    const lastBaseline = meta ? leadBaseline + lineH(tier.contact, tier.metaLh) : leadBaseline;
-    const rightH = dates || meta ? lastBaseline + tier.contact * 0.28 : 0;
-    h = Math.max(h, rightH);
-    for (const b of bullets.filter((b) => b.trim())) {
-      const lines = wrapLine(fonts.reg, b, tier.base, contentW - 10.5);
+    for (const b of bullets.map((x) => x.trim()).filter(Boolean)) {
+      const lines = wrapLine(fonts.reg, b, tier.base, contentW - tier.bulletIndent);
       for (let i = 0; i < lines.length; i += 1) {
         const lt = origin + h + tier.bulletTop + i * lineH(tier.base, tier.baseLh);
-        plan.push({ kind: "text", x: left + 1, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: "•" });
-        plan.push({ kind: "text", x: left + 10.5, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: lines[i] });
+        if (i === 0) {
+          plan.push({ kind: "text", x: left + 1.5, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: "•" });
+        }
+        plan.push({ kind: "text", x: left + tier.bulletIndent, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: lines[i] });
       }
       h += tier.bulletTop + lines.length * lineH(tier.base, tier.baseLh);
     }
     return h;
   };
 
-  const columnBullets = (items: string[], gap: number, origin: number): number => {
-    const cols = Math.min(2, items.length);
-    const colW = (contentW - (cols - 1) * gap) / cols;
-    const perCol: string[][] = Array.from({ length: cols }, () => []);
-    items.forEach((it, i) => perCol[i % cols].push(it)); // CSS grid: row-first
-    let maxH = 0;
-    perCol.forEach((colItems, ci) => {
-      const x0 = left + ci * (colW + gap);
-      let ch = 0;
-      for (const it of colItems) {
-        const lines = wrapLine(fonts.reg, it, tier.base, colW - 10.5);
-        for (let i = 0; i < lines.length; i += 1) {
-          const lt = origin + ch + tier.bulletTop + i * lineH(tier.base, tier.baseLh);
-          plan.push({ kind: "text", x: x0 + 1, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: "•" });
-          plan.push({ kind: "text", x: x0 + 10.5, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: lines[i] });
-        }
-        ch += tier.bulletTop + lines.length * lineH(tier.base, tier.baseLh);
+  /**
+   * One entry:
+   *   line 1  — bold title (wrapped) · date range right-aligned on the
+   *             first line's baseline
+   *   line 2  — "Organisation, Ort" (regular, muted)
+   *   bullets — single column
+   * `origin` = the current content offset; returns the entry's height.
+   */
+  const entry = (
+    titleText: string,
+    org: string | undefined,
+    place: string | undefined,
+    dates: string | undefined,
+    bullets: string[],
+    origin: number,
+  ): number => {
+    let h = 0;
+    const datesW = dates ? fonts.reg.widthOfTextAtSize(dates, tier.sub) : 0;
+    const titleLines = wrapLine(fonts.bold, titleText, tier.entry, contentW - (datesW ? datesW + 14 : 0));
+    for (const line of titleLines) {
+      h += pushText(left, origin + h, fonts.bold, tier.entry, INK, line, tier.entryLh);
+    }
+    if (dates) {
+      plan.push({
+        kind: "text",
+        x: right - datesW,
+        y: origin + firstBaseline(0, tier.entry, tier.entryLh),
+        font: fonts.reg,
+        size: tier.sub,
+        color: META,
+        text: dates,
+      });
+    }
+    const subLine = [org, place].filter((v): v is string => Boolean(v && v.trim())).join(", ");
+    if (subLine) {
+      for (const line of wrapLine(fonts.reg, subLine, tier.sub, contentW)) {
+        h += pushText(left, origin + h, fonts.reg, tier.sub, META, line, tier.subLh);
       }
-      maxH = Math.max(maxH, ch);
-    });
-    return maxH;
+    }
+    h += bulletList(bullets, origin + h);
+    return h;
   };
 
-  const languageGrid = (items: typeof langs, origin: number): number => {
-    const cols = Math.min(3, items.length);
-    const colW = (contentW - (cols - 1) * tier.langGap) / cols;
-    const perCol: Array<(typeof langs)[number][]> = Array.from({ length: cols }, () => []);
-    items.forEach((l, i) => perCol[i % cols].push(l));
-    let maxH = 0;
-    perCol.forEach((colItems, ci) => {
-      const x0 = left + ci * (colW + tier.langGap);
-      let ch = 0;
-      for (const l of colItems) {
-        ch += pushText(x0, origin + ch, fonts.bold, tier.base, BODY, l.language.trim(), tier.baseLh);
-        if (l.level.trim()) ch += pushText(x0, origin + ch, fonts.reg, tier.contact, META, l.level.trim(), 1.3);
-      }
-      maxH = Math.max(maxH, ch);
-    });
-    return maxH;
-  };
-
-  /** Description/tech line under an entry (full content width, like the
-   *  modern template's entry paragraphs). */
+  /** Paragraph under an entry (full content width). */
   const desc = (text: string, size: number, font: PDFFont, color: Color, lh: number, gap: number, origin: number): number => {
     let h = gap;
     for (const line of wrapLine(font, text, size, contentW)) {
@@ -637,7 +589,7 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
       font: fonts.bold,
       size: tier.heading,
       color: ACCENT,
-      text: SECTION_LABELS[key],
+      text: SECTION_LABELS[key].toUpperCase(),
     });
     const ruleY = headingTop + lineH(tier.heading, tier.headingLh) + tier.headingPadB;
     plan.push({ kind: "rule", y: ruleY, thickness: tier.ruleTh, color: RULE, x0: left, x1: right });
@@ -657,9 +609,14 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
             ...x.responsibilities,
             ...(s.entries.showAchievements ? x.achievements : []),
           ];
-          y += entry(job || company || "Erfahrung", job && company ? company : undefined,
+          y += entry(
+            job || company || "Erfahrung",
+            job && company ? company : undefined,
+            s.entries.showLocation ? x.location.trim() || undefined : undefined,
             s.entries.showDates ? dateRange(x.start, x.end, x.isCurrent) || undefined : undefined,
-            s.entries.showLocation ? x.location.trim() || undefined : undefined, bullets, y);
+            bullets,
+            y,
+          );
           if (i < exp.length - 1) y += tier.spaceBetween;
         });
         break;
@@ -671,31 +628,53 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
           let h = entry(
             degree || institution || "Bildung",
             degree && institution ? institution : undefined,
-            s.entries.showDates ? dateRange(e.start, e.end) || undefined : undefined,
             s.entries.showLocation ? e.location.trim() || undefined : undefined,
+            s.entries.showDates ? dateRange(e.start, e.end) || undefined : undefined,
             [],
             y,
-            "italic",
           );
-          if (e.description.trim()) h += desc(e.description.trim(), tier.base, fonts.reg, META, tier.baseLh, tier.descGap, y + h);
+          if (e.description.trim()) h += desc(e.description.trim(), tier.base, fonts.reg, BODY, tier.baseLh, tier.descGap, y + h);
           y += h;
           if (i < edu.length - 1) y += tier.spaceBetween;
         });
         break;
       }
       case "skills":
-        y += columnBullets(skills, tier.skillsGap, y);
+        y += inlineList(
+          skills.map((sk) => [{ text: sk, font: fonts.reg, color: BODY }]),
+          INLINE_SEP,
+          left,
+          contentW,
+          y,
+          tier.base,
+          tier.baseLh,
+        );
         break;
       case "languages":
-        y += languageGrid(langs, y);
+        y += inlineList(
+          langs.map((l) => {
+            const lang = l.language.trim();
+            const level = l.level.trim();
+            return level
+              ? [
+                  { text: `${lang}: `, font: fonts.bold, color: INK },
+                  { text: level, font: fonts.reg, color: BODY },
+                ]
+              : [{ text: lang, font: fonts.bold, color: INK }];
+          }),
+          INLINE_SEP,
+          left,
+          contentW,
+          y,
+          tier.base,
+          tier.baseLh,
+        );
         break;
       case "certificates": {
         // The full verified fact set per certificate (name + issuer + date)
-        // stays in the document — nothing is dropped for the two-column
-        // presentation.
-        y += columnBullets(
+        // stays in the document — one bullet per certificate.
+        y += bulletList(
           certs.map((c) => [c.name.trim(), c.issuer.trim(), c.date.trim()].filter(Boolean).join(" — ") || "—"),
-          tier.skillsGap,
           y,
         );
         break;
@@ -706,13 +685,13 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
           let h = entry(
             nameP || "Projekt",
             p.role.trim() || undefined,
-            s.entries.showDates ? p.date.trim() || undefined : undefined,
             undefined,
+            s.entries.showDates ? p.date.trim() || undefined : undefined,
             [],
             y,
           );
-          if (p.description.trim()) h += desc(p.description.trim(), tier.base, fonts.reg, META, tier.baseLh, tier.descGap, y + h);
-          if (p.technologies.trim()) h += desc(p.technologies.trim(), tier.contact, fonts.obi, META, 1.3, tier.techGap, y + h);
+          if (p.description.trim()) h += desc(p.description.trim(), tier.base, fonts.reg, BODY, tier.baseLh, tier.descGap, y + h);
+          if (p.technologies.trim()) h += desc(p.technologies.trim(), tier.sub, fonts.obi, META, tier.subLh, tier.techGap, y + h);
           y += h;
           if (i < projects.length - 1) y += tier.spaceBetween;
         });
@@ -729,130 +708,18 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     // headings across page breaks). Item count of one first content row:
     const firstRowItems =
       key === "experience" || key === "education" || key === "projects"
-        ? 4 // lead chunks (≤2) + dates + location
-        : key === "languages"
-          ? Math.min(3, langs.length) * 2 // language + level per column
-          : key === "skills" || key === "certificates"
-            ? 4 // bullet dot + text per column (2 columns)
+        ? 3 // title + dates + organisation line
+        : key === "certificates"
+          ? 2 // bullet dot + text
+          : key === "skills" || key === "languages"
+            ? 3 // first inline items
             : 1; // summary / interests line
     const head = plan[startIdx];
-    if (head.kind === "text") head.keepThrough = Math.min(plan.length, startIdx + 2 + firstRowItems);
+    if (head.kind === "text") head.keepThrough = Math.min(plan.length - 1, startIdx + 1 + firstRowItems);
   }
 
   const available = A4_HEIGHT - tier.mt - tier.mb;
   return { tier, plan, totalH: y, fits: y <= available };
-}
-
-/* ------------------------------------------------------------------ */
-/* Icon drawing (carried over from the previous renderer, re-coloured) */
-/* ------------------------------------------------------------------ */
-
-/** Material "call" handset, 24px design box → scaled to the icon size. */
-function scalePath(d: string, k: number): string {
-  return d.replace(/-?\d*\.?\d+/g, (n) => {
-    const v = Number(n) * k;
-    return Number.isInteger(v) ? String(v) : v.toFixed(2);
-  });
-}
-/** 0.36 → the handset renders at ~7 × 7 icon units (the other icons are
- *  6.2–8.4 wide), drawn with `scale: k` so it tracks the tier like the rest. */
-const ICON_PHONE_PATH = scalePath(
-  "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z",
-  0.36,
-);
-/** Vertical extent of ICON_PHONE_PATH in icon units (handset top/bottom). */
-const ICON_PHONE_TOP = 2.1 * 0.36; // ≈ 0.76
-const ICON_PHONE_BOTTOM = 21.4 * 0.36; // ≈ 7.7
-const ICON_PHONE_CENTER = (ICON_PHONE_TOP + ICON_PHONE_BOTTOM) / 2;
-
-/**
- * The optical center of a contact line: where EVERY icon is centered.
- * The modern template centers its icons with flex `align-items: center`
- * on a 1.5 em line box — for a 0.72-em ascent font that line-box center
- * sits at baseline + 0.22 · contactSize (independent of the line height).
- */
-export function contactIconAxis(baseline: number, contactSize: number): number {
-  return baseline + contactSize * 0.22;
-}
-
-/**
- * Draw a contact icon at (x, baseline), scaled to `size`, with its
- * optical center EXACTLY on the shared contact-line axis
- * (contactIconAxis) — the previous renderer anchored each icon to a
- * different point (and the handset did not scale with the tier at all),
- * which is what made the icon row look misaligned.
- */
-function drawContactIcon(page: PDFPage, kind: IconKind, x: number, baseline: number, size: number, inFont: PDFFont, contactSize: number): void {
-  const k = size / 8.25;
-  const axis = contactIconAxis(baseline, contactSize);
-  const white = rgb(1, 1, 1);
-  switch (kind) {
-    case "pin":
-      // Circle sits slightly above the axis; the tip extends below, so
-      // the whole glyph (circle + tip) is centered on the axis.
-      // (drawCircle's `size` is the RADIUS, not the diameter.)
-      page.drawCircle({ x: x + 3.5 * k, y: axis + 0.7 * k, size: 3.1 * k, color: BODY });
-      page.drawSvgPath("M1.2 0 L5.8 0 L3.5 3.2 Z", { x, y: axis - 2.4 * k, scale: k, color: BODY });
-      page.drawCircle({ x: x + 3.5 * k, y: axis + 0.7 * k, size: 1.3 * k, color: white });
-      break;
-    case "mail":
-      page.drawRectangle({ x, y: axis - 2.9 * k, width: 8.4 * k, height: 5.8 * k, color: BODY });
-      page.drawLine({ start: { x: x + 0.7 * k, y: axis + 2.2 * k }, end: { x: x + 4.2 * k, y: axis - 0.5 * k }, thickness: 0.9 * k, color: white });
-      page.drawLine({ start: { x: x + 4.2 * k, y: axis - 0.5 * k }, end: { x: x + 7.7 * k, y: axis + 2.2 * k }, thickness: 0.9 * k, color: white });
-      break;
-    case "phone":
-      // The anchor is the icon's TOP edge: the (scaled, y-flipped) path
-      // spans anchor − (0.76…7.7)·k, so centering on the axis puts the
-      // anchor at axis + center·k.
-      page.drawSvgPath(ICON_PHONE_PATH, { x, y: axis + ICON_PHONE_CENTER * k, scale: k, color: BODY });
-      break;
-    case "linkedin":
-      page.drawRectangle({ x, y: axis - 3.7 * k, width: 7.4 * k, height: 7.4 * k, color: BODY });
-      const w = inFont.widthOfTextAtSize("in", 5.4 * k);
-      page.drawText("in", { x: x + ((7.4 * k - w) / 2), y: axis - 1.9 * k, size: 5.4 * k, font: inFont, color: white });
-      break;
-    case "globe": {
-      const c = 3.7 * k;
-      const cx = x + c;
-      const cy = axis;
-      page.drawCircle({ x: cx, y: cy, size: c, color: BODY });
-      page.drawCircle({ x: cx, y: cy, size: c * 0.62, color: white });
-      page.drawCircle({ x: cx, y: cy, size: c * 0.3, color: BODY });
-      break;
-    }
-  }
-}
-
-/**
- * Professional rounded corners for a drawn photo rectangle: four white
- * corner notches (the CV page is white) + a 0.75pt steel-blue frame
- * (the modern template renders the photo with the same 1px divider
- * border). Each notch arc is a quarter circle of radius `rr` centered at
- * the INSET corner — the arc midpoint therefore sits at
- * rr · (1 − 1/√2) ≈ 0.293 · rr from each edge (the tests verify the
- * emitted bezier midpoints, so an inverted sweep flag can never ship).
- */
-function drawRoundedPhoto(page: PDFPage, x: number, bottomY: number, w: number, h: number, radius: number): void {
-  const rr = Math.min(radius, w / 2, h / 2);
-  const topY = bottomY + h;
-  // drawSvgPath anchors the SVG path's TOP-LEFT at (x, y) and draws it
-  // with y growing DOWNWARD on the page — each notch is anchored at its
-  // photo corner, so its arc data lives in the photo half of the plane.
-  // (Every sweep flag was verified numerically: an arc's bezier midpoint
-  // must sit rr·(1−1/√2) ≈ 0.293·rr from BOTH edges of the corner
-  // square, i.e. the arc is centered at the INSET corner.)
-  page.drawSvgPath(`M0 0 L${rr} 0 A${rr} ${rr} 0 0 0 0 ${rr} Z`, { x, y: topY, color: rgb(1, 1, 1) });
-  page.drawSvgPath(`M0 0 L${-rr} 0 A${rr} ${rr} 0 0 1 0 ${rr} Z`, { x: x + w, y: topY, color: rgb(1, 1, 1) });
-  page.drawSvgPath(`M0 0 L${rr} 0 A${rr} ${rr} 0 0 1 0 ${-rr} Z`, { x, y: bottomY, color: rgb(1, 1, 1) });
-  page.drawSvgPath(`M0 0 L${-rr} 0 A${rr} ${rr} 0 0 0 0 ${-rr} Z`, { x: x + w, y: bottomY, color: rgb(1, 1, 1) });
-  // The frame's path data spans the WHOLE photo rect in top-left-anchored
-  // coordinates — so it is anchored at the photo's TOP, not its bottom.
-  const frame =
-    `M${rr} 0 L${w - rr} 0 A${rr} ${rr} 0 0 1 ${w} ${rr} ` +
-    `L${w} ${h - rr} A${rr} ${rr} 0 0 1 ${w - rr} ${h} ` +
-    `L${rr} ${h} A${rr} ${rr} 0 0 1 0 ${h - rr} ` +
-    `L0 ${rr} A${rr} ${rr} 0 0 1 ${rr} 0 Z`;
-  page.drawSvgPath(frame, { x, y: topY, borderColor: ACCENT, borderWidth: 0.75 });
 }
 
 /* ------------------------------------------------------------------ */
@@ -987,7 +854,7 @@ export async function generateCvPdf(cv: CvDocument, options: GenerateCvPdfOption
   const yOf = (itemY: number): number => contentTop - (itemY - pageStartY);
 
   const descentOf = (item: PlanItem): number =>
-    item.kind === "text" ? item.size * 0.28 : item.kind === "photo" ? item.h : item.kind === "rule" ? item.thickness : item.size;
+    item.kind === "text" ? item.size * 0.28 : item.kind === "photo" ? item.h : item.thickness;
 
   // Keep-together chunks (heading + rule + first content line) are checked
   // as a unit at their head; items inside a checked chunk only draw.
@@ -1008,15 +875,12 @@ export async function generateCvPdf(cv: CvDocument, options: GenerateCvPdfOption
       case "text":
         page.drawText(item.text, { x: item.x, y: Y, size: item.size, font: item.font, color: item.color });
         break;
-      case "icon":
-        drawContactIcon(page, item.icon, item.x, Y, item.size, fonts.bold, t.contact);
-        break;
       case "rule":
         page.drawLine({ start: { x: item.x0, y: Y }, end: { x: item.x1, y: Y }, thickness: item.thickness, color: item.color });
         break;
       case "photo":
         page.drawImage(item.img, { x: item.x, y: Y - item.h, width: item.w, height: item.h });
-        drawRoundedPhoto(page, item.x, Y - item.h, item.w, item.h, t.photoRadius);
+        page.drawRectangle({ x: item.x, y: Y - item.h, width: item.w, height: item.h, borderColor: RULE, borderWidth: 0.6 });
         break;
     }
   }
