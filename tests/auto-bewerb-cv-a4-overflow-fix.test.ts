@@ -202,19 +202,19 @@ let fonts: Record<string, PDFFont>;
 beforeAll(async () => {
   const doc = await PDFDocument.create();
   fonts = {
-    "Times-Roman": await doc.embedFont(StandardFonts.TimesRoman),
-    "Times-Bold": await doc.embedFont(StandardFonts.TimesRomanBold),
-    "Times-Italic": await doc.embedFont(StandardFonts.TimesRomanItalic),
-    "Times-BoldItalic": await doc.embedFont(StandardFonts.TimesRomanBoldItalic),
+    "Helvetica": await doc.embedFont(StandardFonts.Helvetica),
+    "Helvetica-Bold": await doc.embedFont(StandardFonts.HelveticaBold),
+    "Helvetica-Oblique": await doc.embedFont(StandardFonts.HelveticaOblique),
+    "Helvetica-BoldOblique": await doc.embedFont(StandardFonts.HelveticaBoldOblique),
   };
 });
 
-/** Classic layout: Times family only (BoldItalic before Bold/Italic — prefix order). */
+/** Classic layout: Helvetica family only (BoldItalic before Bold/Italic — prefix order). */
 function fontFor(name: string): PDFFont {
-  if (name.startsWith("Times-BoldItalic")) return fonts["Times-BoldItalic"];
-  if (name.startsWith("Times-Bold")) return fonts["Times-Bold"];
-  if (name.startsWith("Times-Italic")) return fonts["Times-Italic"];
-  return fonts["Times-Roman"];
+  if (name.startsWith("Helvetica-BoldOblique")) return fonts["Helvetica-BoldOblique"];
+  if (name.startsWith("Helvetica-Bold")) return fonts["Helvetica-Bold"];
+  if (name.startsWith("Helvetica-Oblique")) return fonts["Helvetica-Oblique"];
+  return fonts["Helvetica"];
 }
 
 function pageStream(pdf: PDFDocumentCls, pageIndex: number): string {
@@ -242,7 +242,7 @@ function pageRuns(pdf: PDFDocumentCls, pageIndex: number): Run[] {
   const runs: Run[] = [];
   for (const block of pageStream(pdf, pageIndex).matchAll(/BT([\s\S]*?)ET/g)) {
     const body = block[1];
-    const font = body.match(/\/(Helvetica[^ ]*|Times[^ ]*) ([\d.]+) Tf/);
+    const font = body.match(/\/(Helvetica[^ ]*) ([\d.]+) Tf/);
     const pos = body.match(/1 0 0 1 ([\d.]+) ([\d.]+) Tm/);
     const hex = body.match(/<([0-9A-Fa-f]+)> Tj/);
     if (!font || !pos || !hex) continue;
@@ -265,7 +265,7 @@ const allRuns = (pdf: PDFDocumentCls): Run[][] =>
 const fullText = (pdf: PDFDocumentCls): string =>
   allRuns(pdf).map((runs) => runs.map((r) => r.text).join(" ")).join(" ");
 
-/** Ink box of a text run (Times ascent 0.72 em / descent 0.28 em —
+/** Ink box of a text run (Helvetica ascent 0.72 em / descent 0.28 em —
  *  the renderer's own convention). */
 const ink = (r: Run) => ({ top: r.y + 0.72 * r.size, bottom: r.y - 0.28 * r.size, left: r.x, right: r.x + r.width });
 
@@ -389,8 +389,8 @@ describe("CV renderer — short / medium / long regression", () => {
     const runs = pageRuns(pdf, 0);
     // Classic layout: bold "Org," + italic title on the left, the location
     // right-aligned on the SAME first baseline (no dates → location only).
-    const locs = runs.filter((r) => r.text === "Düsseldorf" && r.font.startsWith("Times-Roman") && r.y < 700);
-    const leads = runs.filter((r) => r.font.startsWith("Times-Bold") && /^(Heizungsbau Süd GmbH|Kältebau Nord GmbH),$/.test(r.text));
+    const locs = runs.filter((r) => r.text === "Düsseldorf" && r.font.startsWith("Helvetica") && r.y < 700);
+    const leads = runs.filter((r) => r.font.startsWith("Helvetica-Bold") && /^(Heizungsbau Süd GmbH|Kältebau Nord GmbH),$/.test(r.text));
     expect(leads.length).toBe(2);
     for (const lead of leads) {
       const loc = locs.find((l) => Math.abs(l.y - lead.y) < 0.01);

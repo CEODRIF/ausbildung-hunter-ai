@@ -4,7 +4,7 @@
  * `generateCvPdf` renders the saved CvDocument to a real PDF in the
  * "classic reference" layout (src/lib/auto-bewerb/cv-pdf.ts):
  *
- *   - Times typography only (regular / bold / italic), black on white
+ *   - Helvetica typography only (regular / bold / oblique), black on white
  *   - CENTERED header: bold name, italic title, one centered contact line with
  *     small VECTOR icons (pin, mail, phone, globe, linkedin — in that order,
  *     placed on the shared contactIconAxis) and a centered META facts line
@@ -194,7 +194,7 @@ function pageTextRuns(pdf: PDFDocument, pageIndex: number): TextRun[] {
   const runs: TextRun[] = [];
   for (const block of stream.matchAll(/BT([\s\S]*?)ET/g)) {
     const body = block[1];
-    const font = body.match(/\/(Helvetica[^ ]*|Times[^ ]*) ([\d.]+) Tf/);
+    const font = body.match(/\/(Helvetica[^ ]*) ([\d.]+) Tf/);
     const pos = body.match(/1 0 0 1 ([\d.]+) ([\d.]+) Tm/);
     const hex = body.match(/<([0-9A-Fa-f]+)> Tj/);
     if (!pos || !hex) continue;
@@ -342,29 +342,29 @@ function longCv(): CvDocument {
   return cv;
 }
 
-let timesRoman: PDFFont;
-let timesBold: PDFFont;
-let timesItalic: PDFFont;
-let timesBoldItalic: PDFFont;
+let helvReg: PDFFont;
+let helvBold: PDFFont;
+let helvOblique: PDFFont;
+let helvBoldOblique: PDFFont;
 
 beforeAll(async () => {
   const doc = await PDFDocument.create();
-  timesRoman = await doc.embedFont(StandardFonts.TimesRoman);
-  timesBold = await doc.embedFont(StandardFonts.TimesRomanBold);
-  timesItalic = await doc.embedFont(StandardFonts.TimesRomanItalic);
-  timesBoldItalic = await doc.embedFont(StandardFonts.TimesRomanBoldItalic);
+  helvReg = await doc.embedFont(StandardFonts.Helvetica);
+  helvBold = await doc.embedFont(StandardFonts.HelveticaBold);
+  helvOblique = await doc.embedFont(StandardFonts.HelveticaOblique);
+  helvBoldOblique = await doc.embedFont(StandardFonts.HelveticaBoldOblique);
 });
 
 /** Rendered width of a run (exact font metrics, per embedded font family;
- *  BoldItalic is checked before Bold/Italic — they share the "Times-Bold" prefix). */
+ *  BoldItalic is checked before Bold/Italic — they share the "Helvetica-Bold" prefix). */
 function runWidth(run: TextRun): number {
-  const font = run.font.startsWith("Times-BoldItalic")
-    ? timesBoldItalic
-    : run.font.startsWith("Times-Bold")
-      ? timesBold
-      : run.font.startsWith("Times-Italic")
-        ? timesItalic
-        : timesRoman;
+  const font = run.font.startsWith("Helvetica-BoldOblique")
+    ? helvBoldOblique
+    : run.font.startsWith("Helvetica-Bold")
+      ? helvBold
+      : run.font.startsWith("Helvetica-Oblique")
+        ? helvOblique
+        : helvReg;
   return font.widthOfTextAtSize(run.text, run.size);
 }
 
@@ -388,8 +388,8 @@ const C_BODY: [number, number, number] = [17 / 255, 17 / 255, 17 / 255]; // #111
 const C_META: [number, number, number] = [64 / 255, 64 / 255, 64 / 255]; // #404040 facts line, technologies, page numbers
 const C_RULE: [number, number, number] = [150 / 255, 150 / 255, 150 / 255]; // #969696 photo frame
 
-const isBold = (r: TextRun): boolean => r.font.startsWith("Times-Bold");
-const isItalic = (r: TextRun): boolean => r.font.startsWith("Times-Italic") || r.font.startsWith("Times-BoldItalic");
+const isBold = (r: TextRun): boolean => r.font.startsWith("Helvetica-Bold");
+const isItalic = (r: TextRun): boolean => r.font.startsWith("Helvetica-Oblique") || r.font.startsWith("Helvetica-BoldOblique");
 
 /** A stroked straight line (drawLine): color, width, endpoints. */
 interface StrokeLine {
@@ -673,13 +673,13 @@ describe("AUTO BEWERB — one-page A4 CV renderer (classic layout)", () => {
 /* ------------------------------------------------------------------ */
 
 describe("AUTO BEWERB — classic layout geometry", () => {
-  it("uses the Times family for ALL text (no Helvetica); italic for title / entry details / technologies, bold for name / headings / leads / language names", async () => {
+  it("uses the Helvetica family for ALL text (no Times); italic for title / entry details / technologies, bold for name / headings / leads / language names", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     expect(runs.length).toBeGreaterThan(30);
-    expect(runs.filter((r) => !r.font.startsWith("Times")).length).toBe(0);
-    expect(runs.some((r) => r.font.startsWith("Helvetica"))).toBe(false);
-    expect(runs.some((r) => r.font.startsWith("Times-BoldItalic"))).toBe(false);
+    expect(runs.filter((r) => !r.font.startsWith("Helvetica")).length).toBe(0);
+    expect(runs.some((r) => r.font.startsWith("Times"))).toBe(false);
+    expect(runs.some((r) => r.font.startsWith("Helvetica-BoldOblique"))).toBe(false);
     const name = runs.find((r) => r.text === "Mustapha Drif")!;
     expect(isBold(name) && !isItalic(name)).toBe(true);
     const title = runs.find((r) => r.text === "Fachinformatiker für Systemintegration — Bewerbung bei Henkel")!;
@@ -1604,9 +1604,9 @@ describe("AUTO BEWERB — classic renderer contract (module + source)", () => {
     expect(cvPdfModule.contactIconAxis(0, 9.5)).toBeCloseTo(9.5 * 0.22, 6);
   });
 
-  it("is the classic Times renderer: Times fonts only (no Helvetica), vector contact icons", () => {
-    for (const f of ["TimesRoman", "TimesRomanBold", "TimesRomanItalic", "TimesRomanBoldItalic"]) expect(source).toContain(`StandardFonts.${f}`);
-    expect(source).not.toContain("StandardFonts.Helvetica");
+  it("is the classic Helvetica renderer: Helvetica family only (no Times), vector contact icons", () => {
+    for (const f of ["Helvetica", "HelveticaBold", "HelveticaOblique", "HelveticaBoldOblique"]) expect(source).toContain(`StandardFonts.${f}`);
+    expect(source).not.toContain("StandardFonts.Times");
     // the five contact icons are vector glyphs
     for (const api of ["drawSvgPath", "drawCircle", "drawRectangle"]) expect(source).toContain(api);
   });
