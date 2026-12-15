@@ -307,7 +307,7 @@ export function Modal({ open, onClose, title, children, size = "md", footer }: M
       <div
         className={
           wide
-            ? "relative z-10 flex max-h-[94vh] w-[96vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-2xl sm:max-h-[90vh] sm:w-[82vw] sm:p-4"
+            ? "relative z-10 flex max-h-[94vh] supports-[height:100dvh]:max-h-[94dvh] w-[96vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-3 shadow-2xl sm:max-h-[90vh] sm:w-[82vw] sm:p-4"
             : form
               ? "relative z-10 flex max-h-[90vh] supports-[height:100dvh]:max-h-[90dvh] w-[94vw] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-2xl sm:w-[90vw] sm:max-w-3xl sm:p-5"
               : sheet
@@ -361,7 +361,7 @@ export function Modal({ open, onClose, title, children, size = "md", footer }: M
         >
           <h2 className={wide || form ? "min-w-0 truncate text-base font-bold text-ink sm:text-lg" : "text-lg font-bold text-ink"}>{title}</h2>
           <button
-            className="shrink-0 rounded-lg p-1.5 text-faint hover:bg-surface-2 hover:text-ink"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-faint hover:bg-surface-2 hover:text-ink"
             onClick={onClose}
             aria-label={t("common.close")}
           >

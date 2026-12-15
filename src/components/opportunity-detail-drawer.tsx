@@ -148,7 +148,10 @@ export function OpportunityDetailDrawer({
         className="absolute inset-y-0 end-0 flex w-full flex-col overflow-hidden bg-surface shadow-[var(--shadow-float)] sm:w-1/2"
       >
         {/* Header */}
-        <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+        <div
+          className="flex items-start gap-3 border-b border-line px-4 py-4 sm:px-5"
+          style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
+        >
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-bold tracking-tight text-ink">
               {opp.title}
@@ -170,7 +173,7 @@ export function OpportunityDetailDrawer({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-bold uppercase text-accent">
               {t(
@@ -351,7 +354,10 @@ export function OpportunityDetailDrawer({
         {/* Footer — the ONLY place the official site is opened, and it is an
             explicit click (never automatic), so "open an offer" itself keeps
             the user on the search page. */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
+        <div
+          className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
           <a
             href={applyHref}
             target="_blank"

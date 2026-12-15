@@ -216,13 +216,22 @@ export function StepShell({
 
   const doneCount = states.filter((s) => s.done).length;
   const progress = Math.round((doneCount / states.length) * 100);
+  const activeStepRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    activeStepRef.current?.scrollIntoView?.({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }, [step]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
       {/* Step rail — premium stepper card: overall progress + 7 steps
-          (grid on sm+, scrollable rail on phones). */}
-      <nav aria-label={t("autoBewerb.navLabel")} className="mb-6">
-        <div className="surface-elevated rounded-3xl p-4 sm:p-5">
+          (grid on sm+, scrollable snap rail on phones). */}
+      <nav aria-label={t("autoBewerb.navLabel")} className="mb-5 sm:mb-6">
+        <div className="surface-elevated rounded-3xl p-3.5 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-faint">
               {t("autoBewerb.progressStep", {
@@ -240,14 +249,15 @@ export function StepShell({
               style={{ width: `${progress}%`, backgroundImage: "var(--gradient-neon)" }}
             />
           </div>
-          <ol className="mt-4 grid max-sm:grid-flow-col max-sm:auto-cols-[88px] max-sm:overflow-x-auto sm:grid-cols-4 lg:grid-cols-7">
+          <ol className="scroll-touch mt-3.5 grid max-sm:grid-flow-col max-sm:auto-cols-[84px] max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto sm:mt-4 sm:grid-cols-4 lg:grid-cols-7">
             {STEP_KEYS.map((key, i) => {
               const n = i + 1;
               const active = step === n;
               const done = states[i].done;
               return (
-                <li key={key} className="min-w-0">
+                <li key={key} className="min-w-0 max-sm:snap-center">
                   <button
+                    ref={active ? activeStepRef : undefined}
                     type="button"
                     onClick={() => goToStep(n)}
                     aria-current={active ? "step" : undefined}
@@ -286,9 +296,9 @@ export function StepShell({
         </div>
       </nav>
 
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 sm:gap-4">
         <div className="min-w-0">
-          <h1 className="display-title text-2xl text-ink sm:text-3xl">{title}</h1>
+          <h1 className="display-title text-xl text-ink sm:text-3xl">{title}</h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">{subtitle}</p>
         </div>
         {primary}
@@ -296,7 +306,7 @@ export function StepShell({
 
       <div>{children}</div>
 
-      <footer className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <footer className="mt-7 flex flex-wrap items-center justify-between gap-3 sm:mt-8">
         <Button
           variant="secondary"
           size="md"
@@ -339,9 +349,14 @@ export function ToastHost() {
 
   if (!toast) return null;
   return (
-    <div className="fixed inset-x-0 top-4 z-[60] flex justify-center px-4" role="status" aria-live="polite">
+    <div
+      className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4"
+      style={{ top: "max(1rem, env(safe-area-inset-top))" }}
+      role="status"
+      aria-live="polite"
+    >
       <div
-        className={`max-w-lg rounded-2xl border px-4 py-3 text-sm font-semibold shadow-lg ${
+        className={`pointer-events-auto max-w-lg rounded-2xl border px-4 py-3 text-sm font-semibold shadow-lg ${
           toast.kind === "success"
             ? "border-success/30 bg-success-soft text-success"
             : toast.kind === "error"
@@ -435,7 +450,7 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-float)] sm:p-6 ${className}`}
+      className={`rounded-3xl border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-float)] sm:p-6 ${className}`}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">

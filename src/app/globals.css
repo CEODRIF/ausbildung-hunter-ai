@@ -200,10 +200,13 @@ html.theme-anim *::after {
 html {
   min-width: 320px;
   background: var(--background);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   background: var(--background);
   color: var(--foreground);
@@ -230,8 +233,18 @@ a {
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
+}
+
+button,
+a,
+[role="button"],
+summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button:focus-visible,
@@ -1114,5 +1127,27 @@ textarea:focus-visible,
        text-* utilities on inputs, so set the size here (mobile only —
        desktop keeps the inherited 14/12 px exactly as before). */
     font-size: 16px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Global mobile ergonomics (iOS Safari + Android Chrome, < 768px)
+   --------------------------------------------------------------------------- */
+.scroll-touch {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.scroll-touch::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  /* Prevent iOS Safari from auto-zooming the viewport whenever any form
+     field with font-size < 16px gains focus across every page. Desktop
+     (>= 768px) keeps its exact typography untouched. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }

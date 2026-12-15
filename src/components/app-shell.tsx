@@ -221,10 +221,12 @@ const LUCIDE: Record<IconName, LucideIcon> = {
   tiktok: Music2,
 };
 
-/** Mobile floating bottom bar: the most-used destinations + More. */
+/** Mobile floating bottom bar: the 4 most-used destinations + More. */
 const MOBILE_NAV: NavItem[] = [
   { labelKey: "nav.dashboard", href: "/dashboard", icon: "grid" },
   { labelKey: "nav.opportunities", href: "/opportunities", icon: "target" },
+  { labelKey: "nav.autoBewerb", href: "/auto-bewerb", icon: "send" },
+  { labelKey: "nav.savedOpportunities", href: "/opportunities/saved", icon: "bookmark" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -485,6 +487,16 @@ export function AppShell({
     setMobileOpen(false);
   }, [pathname]);
 
+  // Prevent background page scroll while the mobile drawer is open on iOS/Android.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileOpen]);
+
   const heading = PAGE_HEADINGS.find((entry) => entry.match(pathname))?.heading;
 
   return (
@@ -545,7 +557,10 @@ export function AppShell({
         {/* ------------------------------------------------ top bar -------- */}
         {/* One white pill: brand (phones) or page title (desktop) on the
             start edge, account controls on the end edge. */}
-        <header className="sticky top-0 z-20 px-3 pt-3 sm:px-6 sm:pt-4">
+        <header
+          className="sticky top-0 z-20 px-3 pt-3 sm:px-6 sm:pt-4"
+          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+        >
           <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-2 rounded-full border border-line bg-surface/95 ps-2.5 pe-2 shadow-[var(--shadow-card)] backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-3">
               <span className="lg:hidden">
@@ -642,10 +657,13 @@ export function AppShell({
             : "ltr:max-lg:-translate-x-full rtl:max-lg:translate-x-full"
         } max-lg:shadow-2xl`}
       >
-        <div className="flex items-center justify-between px-4 py-4">
+        <div
+          className="flex items-center justify-between px-4 py-4"
+          style={{ paddingTop: "max(1rem, env(safe-area-inset-top))" }}
+        >
           <BrandLogo variant="full" size={30} />
           <button
-            className="rounded-lg p-1.5 text-faint hover:bg-surface-2 hover:text-ink lg:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-faint hover:bg-surface-2 hover:text-ink lg:hidden"
             onClick={closeMobile}
             aria-label={t("common.close")}
           >
@@ -660,7 +678,10 @@ export function AppShell({
         {/* Language + theme at the bottom of a FULL-HEIGHT drawer: the
             menus must open UPWARD (dropUp), otherwise they render below
             the viewport bottom and the tap looks dead on iPhone. */}
-        <div className="shrink-0 border-t border-line p-3">
+        <div
+          className="shrink-0 border-t border-line p-3"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
           <div className="flex items-center gap-1">
             <span className="flex-1">
               <LanguageSwitcher dropUp />
@@ -692,7 +713,7 @@ export function AppShell({
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`flex w-14 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 transition-colors ${
+              className={`flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors ${
                 active ? "bg-accent-soft text-accent" : "text-muted"
               }`}
             >
@@ -706,10 +727,10 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="flex w-14 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-muted transition-colors"
+          className="flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-muted transition-colors"
         >
           <MoreHorizontal size={20} strokeWidth={1.8} />
-          <span className="text-[10px] font-semibold">{t("premium.nav.more")}</span>
+          <span className="max-w-full truncate text-[10px] font-semibold">{t("premium.nav.more")}</span>
         </button>
       </nav>
     </div>
