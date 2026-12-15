@@ -67,10 +67,11 @@ const OUTER_RIGHT = A4_WIDTH - 9 * MM + 1.5;
 
 /** Comfortable tier typography (sizes in pt, line-heights as factors). */
 const T1 = {
-  name: 25, nameLh: 1.15, title: 12.5, titleLh: 1.3, contact: 9.5, contactLh: 1.55,
-  heading: 11, headingLh: 1.2, headingPadB: 3, base: 10.5, baseLh: 1.42,
-  headerTitleGap: 2, headerContactGap: 9, otherGap: 1, headerBottomGap: 4,
-  sectionGap: 15, sectionPadT: 6, ruleTh: 0.8, bulletTop: 1.2, bulletIndent: 19, bulletDash: 9,
+  name: 25, nameLh: 1.15, title: 12.5, titleLh: 1.3, contact: 9.5, contactLh: 1.5,
+  heading: 11, headingLh: 1.2, headingPadB: 3, base: 10.2, baseLh: 1.4,
+  headerTitleGap: 2, headerContactGap: 8.5, otherGap: 1.5, headerBottomGap: 4,
+  sectionGap: 14, sectionPadT: 6.5, ruleTh: 1.1, bulletTop: 1.4, bulletIndent: 13, bulletDash: 3,
+  gridColGap: 24, gridRowGap: 2.2, gridBulletX: 3, gridTextIndent: 13,
   iconSize: 8.25, iconTextGap: 4.5, contactItemGap: 14,
   photoW: 92, photoH: 115, photoGap: 18,
 };
@@ -673,7 +674,7 @@ describe("AUTO BEWERB — one-page A4 CV renderer (classic layout)", () => {
 /* ------------------------------------------------------------------ */
 
 describe("AUTO BEWERB — classic layout geometry", () => {
-  it("uses the Helvetica family for ALL text (no Times); italic for title / entry details / technologies, bold for name / headings / leads / language names", async () => {
+  it("uses the Helvetica family for ALL text (no Times); italic for title / entry orgs / technologies, bold for name / headings / entry titles / language names", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     expect(runs.length).toBeGreaterThan(30);
@@ -684,11 +685,11 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     expect(isBold(name) && !isItalic(name)).toBe(true);
     const title = runs.find((r) => r.text === "Fachinformatiker für Systemintegration — Bewerbung bei Henkel")!;
     expect(isItalic(title) && !isBold(title)).toBe(true);
-    // entry: bold "Org," + italic " title"
-    const lead = runs.find((r) => r.text === "Kältebau Nord GmbH,")!;
-    const detail = runs.find((r) => r.text === " Praktikant Kältetechnik")!;
-    expect(isBold(lead) && !isItalic(lead)).toBe(true);
-    expect(isItalic(detail) && !isBold(detail)).toBe(true);
+    // 2-line entry: bold job title on line 1, italic company on line 2
+    const job = runs.find((r) => r.text === "Praktikant Kältetechnik")!;
+    const company = runs.find((r) => r.text === "Kältebau Nord GmbH")!;
+    expect(isBold(job) && !isItalic(job)).toBe(true);
+    expect(isItalic(company) && !isBold(company)).toBe(true);
     // headings bold; languages: bold name + regular level
     expect(isBold(runs.find((r) => r.text === "BERUFSERFAHRUNG")!)).toBe(true);
     expect(isBold(runs.find((r) => r.text === "Deutsch")!)).toBe(true);
@@ -699,19 +700,19 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     expect(italic).toEqual(
       [
         "Fachinformatiker für Systemintegration — Bewerbung bei Henkel",
-        " Praktikant Kältetechnik",
-        " Auszubildender Fachinformatiker",
-        " Abitur — Gymnasium",
-        " Schulvorbereitung",
-        " Eigenbau",
-        " Entwicklung",
+        "Kältebau Nord GmbH",
+        "Tech Süd AG",
+        "Berthold-Brecht-Schule",
+        "Realschule",
+        "Eigenbau",
+        "Entwicklung",
         "Linux, VLAN, DNS",
         "Markdown",
       ].sort(),
     );
   });
 
-  it("paints the classic palette: INK name/title/headings/leads/language names, BODY text, META facts line + technologies, black rules", async () => {
+  it("paints the classic palette: INK name/title/headings/entry-titles/language names, BODY text, META facts line + technologies, black rules", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     const find = (t: string): TextRun => {
@@ -724,28 +725,28 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     const heading = find("BERUFSERFAHRUNG");
     expect(closeColor(colorOf(heading), C_INK)).toBe(true);
     expect(isBold(heading)).toBe(true);
-    // contact: value BODY regular (no labels any more)
+    // contact: value BODY regular
     const contact = find("mustapha.drif@example.de");
     expect(closeColor(colorOf(contact), C_BODY)).toBe(true);
     expect(isBold(contact) || isItalic(contact)).toBe(false);
     // facts line META
     const facts = runs.find((r) => r.text.startsWith("Geburtsdatum: "))!;
     expect(closeColor(colorOf(facts), C_META)).toBe(true);
-    // entries: lead + detail INK, dates|location + bullets BODY
-    expect(closeColor(colorOf(find("Kältebau Nord GmbH,")), C_INK)).toBe(true);
-    expect(closeColor(colorOf(find(" Praktikant Kältetechnik")), C_INK)).toBe(true);
-    expect(closeColor(colorOf(find("06/2025 – 08/2025 | Hamburg")), C_BODY)).toBe(true);
+    // 2-line entries: bold title INK, italic company + dates + location + "•" bullets BODY
+    expect(closeColor(colorOf(find("Praktikant Kältetechnik")), C_INK)).toBe(true);
+    expect(closeColor(colorOf(find("Kältebau Nord GmbH")), C_BODY)).toBe(true);
+    expect(closeColor(colorOf(find("06/2025 – 08/2025")), C_BODY)).toBe(true);
+    expect(closeColor(colorOf(find("Hamburg")), C_BODY)).toBe(true);
     expect(closeColor(colorOf(find("Montage von Heizungsanlagen")), C_BODY)).toBe(true);
-    expect(closeColor(colorOf(find("-")), C_BODY)).toBe(true);
-    // inline lists: items + separator BODY, language names INK
+    expect(closeColor(colorOf(find("•")), C_BODY)).toBe(true);
+    // 2-column bullet grids: items BODY, language names INK
     expect(closeColor(colorOf(find("Java")), C_BODY)).toBe(true);
-    expect(closeColor(colorOf(runs.find((r) => r.text === "  |  ")!), C_BODY)).toBe(true);
     expect(closeColor(colorOf(find("Deutsch")), C_INK)).toBe(true);
     expect(closeColor(colorOf(find(" (verhandlungssicher)")), C_BODY)).toBe(true);
     // project technologies META italic
     expect(closeColor(colorOf(find("Linux, VLAN, DNS")), C_META)).toBe(true);
     // every section rule is pure black
-    const rules = strokeLines(pageStream(pdf, 0)).filter((l) => !closeColor(l.color, [1, 1, 1])); // (not the mail icon's white strokes)
+    const rules = strokeLines(pageStream(pdf, 0)).filter((l) => !closeColor(l.color, [1, 1, 1]));
     expect(rules.length).toBeGreaterThanOrEqual(6);
     for (const r of rules) expect(closeColor(r.color, C_INK)).toBe(true);
   });
@@ -910,26 +911,24 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     }
   });
 
-  it("frames the photo with a plain stroked 0.6pt RULE rectangle (no rounded-corner notches, drawn after the image)", async () => {
+  it("clips the photo to rounded corners and strokes a matching 0.75pt RULE rounded border after the image", async () => {
     for (const [w, h] of [[300, 400], [300, 300]] as const) {
       const cv = baseCv();
       cv.personal.photo = photoPngDataUrl(w, h);
       const pdf = await PDFDocument.load(await generateCvPdf(cv));
       const stream = pageStream(pdf, 0);
       const p = imagePlacement(stream)!;
-      const rects = strokeRects(stream);
-      expect(rects.length, "exactly one stroked rectangle (the frame)").toBe(1);
-      const frame = rects[0];
-      expect(frame.filled, "the frame is stroked, never filled over the photo").toBe(false);
-      expect(closeColor(frame.color, C_RULE)).toBe(true);
-      expect(frame.width).toBeCloseTo(0.6, 3);
-      // exactly the placed photo rect
-      expect(frame.x).toBeCloseTo(p.x, 3);
-      expect(frame.y).toBeCloseTo(p.y, 3);
-      expect(frame.w).toBeCloseTo(p.w, 3);
-      expect(frame.h).toBeCloseTo(p.h, 3);
-      // the frame is drawn AFTER the image (sits on top of its edge)
-      expect(stream.indexOf("/Image-")).toBeLessThan(stream.search(/0\.6 w\s*\[\] 0 d\s*1 0 0 1/));
+      expect(p).toBeTruthy();
+      // Bezier rounded-rect clipping path runs BEFORE the image
+      const clipIdx = stream.search(/\bW\s*\n\s*n\b/);
+      const imgIdx = stream.indexOf("/Image-");
+      expect(clipIdx).toBeGreaterThan(-1);
+      expect(clipIdx).toBeLessThan(imgIdx);
+      // Cubic Bezier curves (" c\n") form the rounded corners
+      expect((stream.match(/ c\n/g) ?? []).length).toBeGreaterThanOrEqual(8);
+      // Stroked rounded border (0.75pt RULE) is drawn AFTER the image
+      const borderIdx = stream.search(/0\.75 w[\s\S]*?\nS\n/);
+      expect(borderIdx).toBeGreaterThan(imgIdx);
     }
   });
 
@@ -950,55 +949,52 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     for (const y of anchors) expect(y).toBeGreaterThan(profilTop);
   });
 
-  it("right-aligns 'dates | location' at the right content edge on the lead's first baseline; dash bullets follow", async () => {
+  it("uses 2-line entry headers (bold title + right dates; italic company + right location) followed by round bullets", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(jobCv()));
     const runs = pageTextRuns(pdf, 0);
-    const lead = runs.find((r) => r.text === "Tech GmbH,")!;
-    const detail = runs.find((r) => r.text === " Systemadministrator")!;
-    const meta = runs.find((r) => r.text === "2022/03 – heute | Hamburg")!;
-    expect(lead && detail && meta).toBeTruthy();
-    expect(isBold(lead)).toBe(true);
-    expect(isItalic(detail)).toBe(true);
-    expect(lead.size).toBeCloseTo(T1.base, 2);
-    expect(lead.x).toBeCloseTo(MARGIN_X, 2);
-    expect(detail.x).toBeCloseTo(lead.x + runWidth(lead), 2); // italic title directly after "Org,"
-    expect(detail.y).toBeCloseTo(lead.y, 3);
-    // meta: same baseline, flush right, body size, regular
-    expect(meta.y).toBeCloseTo(lead.y, 3);
-    expect(meta.x + runWidth(meta)).toBeCloseTo(RIGHT, 2);
-    expect(meta.size).toBeCloseTo(T1.base, 2);
-    expect(isBold(meta) || isItalic(meta)).toBe(false);
-    // …left text and right meta never collide
-    expect(detail.x + runWidth(detail)).toBeLessThan(meta.x - 10);
-    // nothing else on the lead line (no stacked sub-line any more)
-    expect(runs.filter((r) => near(r.y, lead.y, 0.5)).length).toBe(3);
-    // bullets: "-" at the dash column, text at the indent, first baseline one line box + bulletTop below the lead
+    const job = runs.find((r) => r.text === "Systemadministrator")!;
+    const dates = runs.find((r) => r.text === "2022/03 – heute")!;
+    const company = runs.find((r) => r.text === "Tech GmbH")!;
+    const location = runs.find((r) => r.text === "Hamburg")!;
+    expect(job && dates && company && location).toBeTruthy();
+    expect(isBold(job)).toBe(true);
+    expect(isItalic(company)).toBe(true);
+    expect(job.x).toBeCloseTo(MARGIN_X, 2);
+    expect(company.x).toBeCloseTo(MARGIN_X, 2);
+    // Line 1: bold job title + flush-right dates
+    expect(dates.y).toBeCloseTo(job.y, 3);
+    expect(dates.x + runWidth(dates)).toBeCloseTo(RIGHT, 2);
+    expect(isBold(dates) || isItalic(dates)).toBe(false);
+    // Line 2: italic company + flush-right location
+    const lineBox = T1.base * T1.baseLh;
+    expect(job.y - company.y).toBeCloseTo(lineBox, 3);
+    expect(location.y).toBeCloseTo(company.y, 3);
+    expect(location.x + runWidth(location)).toBeCloseTo(RIGHT, 2);
+    // Bullets: "•" at bulletDash, text at bulletIndent
     const b1 = runs.find((r) => r.text === "Wartung der IT-Infrastruktur")!;
     const b2 = runs.find((r) => r.text === "Betreuung der Endanwender")!;
-    const lineBox = T1.base * T1.baseLh;
-    expect(lead.y - b1.y).toBeCloseTo(lineBox + T1.bulletTop, 3);
+    expect(company.y - b1.y).toBeCloseTo(lineBox + T1.bulletTop, 3);
     expect(b1.y - b2.y).toBeCloseTo(lineBox + T1.bulletTop, 3);
     expect(b1.x).toBeCloseTo(MARGIN_X + T1.bulletIndent, 2);
     for (const b of [b1, b2]) {
-      const dash = runs.find((r) => r.text === "-" && near(r.y, b.y, 0.01))!;
-      expect(dash, "dash on the bullet's baseline").toBeTruthy();
-      expect(dash.x).toBeCloseTo(MARGIN_X + T1.bulletDash, 2);
+      const dot = runs.find((r) => r.text === "•" && near(r.y, b.y, 0.01))!;
+      expect(dot, "round bullet on the bullet's baseline").toBeTruthy();
+      expect(dot.x).toBeCloseTo(MARGIN_X + T1.bulletDash, 2);
     }
-    expect(runs.some((r) => r.text === "•")).toBe(false);
   });
 
-  it("joins only the provided parts of 'dates | location' and hides them via customization", async () => {
+  it("honors dates/location visibility flags cleanly on 2-line entries", async () => {
     const cv = jobCv();
     cv.experience[0].location = "";
     let runs = pageTextRuns(await PDFDocument.load(await generateCvPdf(cv)), 0);
-    expect(runs.some((r) => r.text === "2022/03 – heute")).toBe(true); // no dangling " | "
-    expect(runs.some((r) => /^2022\/03 – heute \|/.test(r.text) || r.text.endsWith(" |"))).toBe(false);
+    expect(runs.some((r) => r.text === "2022/03 – heute")).toBe(true);
+    expect(runs.some((r) => r.text === "Hamburg")).toBe(false);
 
     const noDates = jobCv();
     noDates.experience[0].start = "";
     noDates.experience[0].isCurrent = false;
     runs = pageTextRuns(await PDFDocument.load(await generateCvPdf(noDates)), 0);
-    expect(runs.some((r) => r.text === "Hamburg")).toBe(true); // location only, no leading " | "
+    expect(runs.some((r) => r.text === "Hamburg")).toBe(true);
 
     const hidden = jobCv();
     const s = defaultCvCustomization();
@@ -1008,102 +1004,96 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     runs = pageTextRuns(await PDFDocument.load(await generateCvPdf(hidden)), 0);
     expect(runs.some((r) => r.text.includes("2022/03"))).toBe(false);
     expect(runs.some((r) => r.text.includes("Hamburg"))).toBe(false);
-    expect(runs.some((r) => r.text === "Tech GmbH,")).toBe(true);
+    expect(runs.some((r) => r.text === "Systemadministrator")).toBe(true);
+    expect(runs.some((r) => r.text === "Tech GmbH")).toBe(true);
   });
 
-  it("renders skills as ONE inline flow in reading order with '  |  ' separators", async () => {
-    const cv = baseCv(); // 5 short skills → one line
+  it("renders skills as a clean 2-column '•' bulleted grid", async () => {
+    const cv = baseCv(); // 5 skills → 3 rows in 2 columns
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const heading = runs.find((r) => r.text === "KENNTNISSE")!;
-    const java = runs.find((r) => r.text === "Java")!;
-    expect(java.x).toBeCloseTo(MARGIN_X, 2); // no bullet indent, no grid column
-    expect(java.y).toBeLessThan(heading.y);
-    const line = readingLines(runs).find((l) => near(l.y, java.y, 0.01))!;
-    expect(line.text).toBe(cv.skills.join("  |  "));
-    // contiguous runs: skill, sep, skill, sep … each starting where the previous ends
-    expect(line.runs.map((r) => r.text)).toEqual(cv.skills.flatMap((sk, i) => (i ? ["  |  ", sk] : [sk])));
-    for (let i = 1; i < line.runs.length; i += 1) {
-      const prev = line.runs[i - 1];
-      expect(line.runs[i].x).toBeCloseTo(prev.x + runWidth(prev), 2);
-    }
-    for (const r of line.runs) {
-      expect(r.size).toBeCloseTo(T1.base, 2);
+    const s0 = runs.find((r) => r.text === cv.skills[0])!;
+    const s1 = runs.find((r) => r.text === cv.skills[1])!;
+    const s2 = runs.find((r) => r.text === cv.skills[2])!;
+    expect(s0.y).toBeLessThan(heading.y);
+    // Pair 0 and 1 share the same row baseline, with item 1 in column 2
+    expect(s1.y).toBeCloseTo(s0.y, 2);
+    expect(s0.x).toBeCloseTo(MARGIN_X + T1.gridTextIndent, 2);
+    expect(s1.x).toBeGreaterThan(MARGIN_X + (RIGHT - MARGIN_X) / 2);
+    // Item 2 starts row 2 in column 1
+    expect(s2.y).toBeLessThan(s0.y);
+    expect(s2.x).toBeCloseTo(s0.x, 2);
+    for (const sk of cv.skills) {
+      const r = runs.find((x) => x.text === sk)!;
+      expect(r, `skill "${sk}" missing`).toBeTruthy();
       expect(closeColor(r.color, C_BODY)).toBe(true);
       expect(isBold(r) || isItalic(r)).toBe(false);
     }
   });
 
-  it("wraps a long skills list into further full-width lines without splitting items or dangling separators", async () => {
+  it("wraps a long 2-column skills list cleanly without column overlap or clipping", async () => {
     const cv = baseCv();
     cv.skills = Array.from({ length: 24 }, (_, i) => `Kompetenzbereich ${i + 1}`);
     const pdf = await PDFDocument.load(await generateCvPdf(cv));
     const runs = pageTextRuns(pdf, 0);
     const left = runs.find((r) => r.text === "KENNTNISSE")!.x;
     const contentRight = A4_WIDTH - left;
-    const skillLines = readingLines(runs).filter((l) => l.runs.some((r) => /^Kompetenzbereich \d+$/.test(r.text)));
-    expect(skillLines.length).toBeGreaterThanOrEqual(2);
-    for (const ln of skillLines) {
-      expect(ln.runs[0].x).toBeCloseTo(left, 2); // each line starts at the left margin
-      expect(ln.runs[0].text).not.toBe("  |  ");
-      expect(ln.runs[ln.runs.length - 1].text).not.toBe("  |  ");
-      const last = ln.runs[ln.runs.length - 1];
-      expect(last.x + runWidth(last)).toBeLessThanOrEqual(contentRight + 0.01);
+    const skillRuns = runs.filter((r) => /^Kompetenzbereich \d+$/.test(r.text));
+    expect(skillRuns.length).toBe(24);
+    for (const r of skillRuns) {
+      expect(r.x).toBeGreaterThanOrEqual(left);
+      expect(r.x + runWidth(r)).toBeLessThanOrEqual(contentRight + 0.01);
     }
-    // reading order = document order, every item whole
-    expect(skillLines.map((l) => l.text).join("  |  ")).toBe(cv.skills.join("  |  "));
+    // Reading order matches document order (row-major across the 2 columns)
+    expect(skillRuns.map((r) => r.text)).toEqual(cv.skills);
   });
 
-  it("renders languages inline as bold 'Sprache' + regular '(Level)' ('Deutsch (verhandlungssicher)')", async () => {
+  it("renders languages in a 2-column bulleted grid as bold 'Sprache' + regular '(Level)'", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     const de = runs.find((r) => r.text === "Deutsch")!;
     const deLevel = runs.find((r) => r.text === " (verhandlungssicher)")!;
+    const en = runs.find((r) => r.text === "Englisch")!;
+    const ar = runs.find((r) => r.text === "Arabisch")!;
     expect(isBold(de)).toBe(true);
     expect(closeColor(de.color, C_INK)).toBe(true);
     expect(isBold(deLevel) || isItalic(deLevel)).toBe(false);
     expect(closeColor(deLevel.color, C_BODY)).toBe(true);
     expect(deLevel.y).toBeCloseTo(de.y, 3);
     expect(deLevel.x).toBeCloseTo(de.x + runWidth(de), 2);
-    expect(de.x).toBeCloseTo(runs.find((r) => r.text === "SPRACHEN")!.x, 2);
-    const line = readingLines(runs).find((l) => near(l.y, de.y, 0.01))!;
-    expect(line.text).toBe("Deutsch (verhandlungssicher)  |  Englisch (sehr gut)  |  Arabisch (Muttersprache)");
+    // Deutsch (col 1) and Englisch (col 2) share row 1; Arabisch is on row 2 col 1
+    expect(en.y).toBeCloseTo(de.y, 2);
+    expect(en.x).toBeGreaterThan(deLevel.x + runWidth(deLevel));
+    expect(ar.y).toBeLessThan(de.y);
+    expect(ar.x).toBeCloseTo(de.x, 2);
     // a language without a level renders as the bold name alone
     const cv = baseCv();
     cv.languages = [{ id: "l1", language: "Türkisch", level: "" }, { id: "l2", language: "Deutsch", level: "C1" }];
     const runs2 = pageTextRuns(await PDFDocument.load(await generateCvPdf(cv)), 0);
     const tr = runs2.find((r) => r.text === "Türkisch")!;
     expect(isBold(tr)).toBe(true);
-    expect(readingText(runs2)).toContain("Türkisch  |  Deutsch (C1)");
+    expect(readingText(runs2)).toContain("Türkisch");
+    expect(readingText(runs2)).toContain("Deutsch (C1)");
   });
 
-  it("renders certificates as a wrapped '  |  ' list with the FULL fact set ('Name, Aussteller (Datum)')", async () => {
+  it("renders certificates in a 2-column bulleted grid with the FULL fact set ('Name, Aussteller (Datum)')", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
-    const certs = ["IT-Support-Zertifikat, Tech Süd AG (2025)", "Kältetechnik-Grundkurs, Kältebau Nord (2025)", "Erste Hilfe, DRK (2024)"];
-    const left = runs.find((r) => r.text === "ZERTIFIKATE")!.x;
-    const certRuns = certs.map((c) => {
-      const r = runs.find((x) => x.text === c);
-      expect(r, `certificate "${c}" missing`).toBeTruthy();
-      expect(isBold(r!) || isItalic(r!)).toBe(false);
-      expect(closeColor(r!.color, C_BODY)).toBe(true);
-      return r!;
-    });
-    // reading order, each item whole (never split across lines), no bullets
-    for (let i = 1; i < certRuns.length; i += 1) {
-      const a = certRuns[i - 1];
-      const b = certRuns[i];
-      expect(b.y < a.y || (near(b.y, a.y, 0.01) && b.x > a.x)).toBe(true);
+    const text = fullText(pdf);
+    for (const fact of [
+      "IT-Support-Zertifikat",
+      "Tech Süd AG (2025)",
+      "Kältetechnik-Grundkurs",
+      "Kältebau Nord (2025)",
+      "Erste Hilfe, DRK (2024)",
+    ]) {
+      expect(text, `certificate fact "${fact}" missing`).toContain(fact);
     }
-    const lines = readingLines(runs).filter((l) => l.runs.some((r) => certs.includes(r.text)));
-    expect(lines.length).toBeGreaterThanOrEqual(1);
-    for (const ln of lines) {
-      expect(ln.runs[0].x).toBeCloseTo(left, 2); // every line starts at the left margin
-      expect(ln.runs[0].text).not.toBe("  |  ");
-      expect(ln.runs[ln.runs.length - 1].text).not.toBe("  |  ");
-    }
-    expect(lines.map((l) => l.text).join("  |  ")).toBe(certs.join("  |  "));
-    expect(runs.some((r) => r.text === "•")).toBe(false);
+    const certHeading = runs.find((r) => r.text === "ZERTIFIKATE")!;
+    const drk = runs.find((r) => r.text.includes("Erste Hilfe"))!;
+    expect(drk.y).toBeLessThan(certHeading.y);
+    expect(closeColor(drk.color, C_BODY)).toBe(true);
   });
 
   it("renders UPPERCASE bold INK headings, each with a full-width black rule directly below", async () => {
@@ -1113,7 +1103,6 @@ describe("AUTO BEWERB — classic layout geometry", () => {
     const rules = strokeLines(stream).filter((l) => closeColor(l.color, C_INK));
     const headings = ["PROFIL", "KENNTNISSE", "SPRACHEN"];
     expect(rules.length).toBe(headings.length);
-    // heading baseline → rule: line box (11 × 1.2) + padB 3 − baseline offset
     const drop = T1.heading * T1.headingLh + T1.headingPadB - baselineOffset(T1.heading, T1.headingLh);
     for (const h of headings) {
       const r = runs.find((x) => x.text === h)!;
@@ -1129,27 +1118,18 @@ describe("AUTO BEWERB — classic layout geometry", () => {
       expect(rule!.x0).toBeCloseTo(MARGIN_X, 2);
       expect(rule!.x1).toBeCloseTo(RIGHT, 2);
     }
-    // mixed-case section titles are gone
     for (const old of ["Profil", "Kenntnisse", "Sprachen"]) expect(runs.some((r) => r.text === old)).toBe(false);
   });
 
-  it("reading order: text sorted top-to-bottom yields every section in document order, no column interleaving", async () => {
+  it("reading order: text sorted top-to-bottom yields every section in document order with no horizontal overlaps", async () => {
     const pdf = await PDFDocument.load(await generateCvPdf(richCv()));
     const runs = pageTextRuns(pdf, 0);
     const lines = readingLines(runs);
-    // within each visual line, runs never overlap (one column; the dates are the only right-side item)
     for (const ln of lines) {
       for (let i = 1; i < ln.runs.length; i += 1) {
         const prev = ln.runs[i - 1];
         expect(prev.x + runWidth(prev), `overlap on line "${ln.text}"`).toBeLessThanOrEqual(ln.runs[i].x + 0.01);
       }
-    }
-    // below the centered header every line starts at the left margin or inside the dash-bullet indent — no second column
-    const profil = runs.find((r) => r.text === "PROFIL")!;
-    const left = profil.x; // left margin of the chosen tier
-    for (const ln of lines.filter((l) => l.y <= profil.y)) {
-      expect(ln.runs[0].x - left, `line "${ln.text}" starts in a column`).toBeLessThan(T1.bulletIndent + 0.01);
-      expect(ln.runs[0].x).toBeGreaterThanOrEqual(left - 0.01);
     }
     expectInOrder(lines.map((l) => l.text).join("\n"), [
       "Mustapha Drif",
@@ -1159,35 +1139,39 @@ describe("AUTO BEWERB — classic layout geometry", () => {
       "PROFIL",
       "Motivierter Fachinformatiker",
       "BERUFSERFAHRUNG",
-      "Kältebau Nord GmbH, Praktikant Kältetechnik 06/2025 – 08/2025 | Hamburg",
-      "- Montage von Heizungsanlagen",
-      "- Wartung der IT-Infrastruktur",
-      "- Erfassung von Schaltplänen",
-      "- Eigenständige Abnahme einer Anlage",
-      "Tech Süd AG, Auszubildender Fachinformatiker 09/2023 – heute | Düsseldorf",
-      "- Systemintegration kleiner Netzwerke",
-      "- Support der Endanwender",
+      "Praktikant Kältetechnik 06/2025 – 08/2025",
+      "Kältebau Nord GmbH Hamburg",
+      "• Montage von Heizungsanlagen",
+      "• Wartung der IT-Infrastruktur",
+      "• Erfassung von Schaltplänen",
+      "• Eigenständige Abnahme einer Anlage",
+      "Auszubildender Fachinformatiker 09/2023 – heute",
+      "Tech Süd AG Düsseldorf",
+      "• Systemintegration kleiner Netzwerke",
+      "• Support der Endanwender",
       "AUSBILDUNG & STUDIUM",
-      "Berthold-Brecht-Schule, Abitur — Gymnasium 2022 – 2025 | Düsseldorf",
+      "Abitur — Gymnasium 2022 – 2025",
+      "Berthold-Brecht-Schule Düsseldorf",
       "Fächer: Mathematik, Informatik, Physik.",
-      "Realschule, Schulvorbereitung 2022 | Düsseldorf",
+      "Schulvorbereitung 2022",
+      "Realschule Düsseldorf",
       "KENNTNISSE",
-      "Java  |  Netzwerktechnik  |  Systemintegration",
+      "Java",
       "SPRACHEN",
-      "Deutsch (verhandlungssicher)  |  Englisch (sehr gut)  |  Arabisch (Muttersprache)",
+      "Deutsch (verhandlungssicher)",
       "ZERTIFIKATE",
-      "IT-Support-Zertifikat, Tech Süd AG (2025)",
-      "Kältetechnik-Grundkurs, Kältebau Nord (2025)",
-      "Erste Hilfe, DRK (2024)",
+      "IT-Support-Zertifikat",
       "PROJEKTE",
-      "Heimnetzwerk, Eigenbau 2024",
+      "Heimnetzwerk 2024",
+      "Eigenbau",
       "Aufbau und Konfiguration eines Heimnetzwerks.",
       "Linux, VLAN, DNS",
-      "Schul-Wiki, Entwicklung 2023",
+      "Schul-Wiki 2023",
+      "Entwicklung",
       "Dokumentation der Schul-IT.",
       "Markdown",
       "INTERESSEN",
-      "IT-Projekte, Fußball, Musik",
+      "IT-Projekte",
     ]);
   });
 });
@@ -1263,8 +1247,9 @@ describe("AUTO BEWERB — candidate-information preservation", () => {
     const text = fullText(pdf);
     for (let i = 1; i <= 14; i += 1) {
       expect(text).toContain(`Systemadministrator (${i})`);
-      expect(text).toContain(`Firma ${i} GmbH,`);
-      expect(text).toContain("2020 – 2024 | Berlin");
+      expect(text).toContain(`Firma ${i} GmbH`);
+      expect(text).toContain("2020 – 2024");
+      expect(text).toContain("Berlin");
     }
     // every bullet line of the last entry is present
     for (let j = 1; j <= 5; j += 1) expect(text).toContain(`Verantwortungsbereich ${j}: Wartung, Betrieb und Ausweitung`);

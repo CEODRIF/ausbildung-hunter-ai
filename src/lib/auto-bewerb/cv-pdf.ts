@@ -11,14 +11,16 @@
  *   - CENTERED header: large bold name, italic professional title, then one
  *     centered contact line with small icons (location, e-mail, phone,
  *     website, LinkedIn) and a centered facts line (Geburtsdatum |
- *     Staatsangehörigkeit | Verfügbarkeit). The candidate's photograph sits
- *     on the right side of the header (aspect preserved, thin frame); the
+ *     Staatsangehörigkeit | Führerschein | Verfügbarkeit). The candidate's
+ *     photograph sits on the right side of the header (aspect preserved,
+ *     rounded corners via PDF clipping path + subtle rounded frame); the
  *     centered text is centered in the space BESIDE the photo
- *   - section headings: UPPERCASE bold with a full-width black rule
- *   - ONE column, top-to-bottom reading order (no side columns, no tables)
- *   - entries: bold organisation + italic position on the left,
- *     "dates | location" right-aligned on the SAME line, then "-" bullets
- *   - skills, languages and certificates as wrapped "|"-separated lists
+ *   - section headings: UPPERCASE bold with a crisp full-width black rule
+ *   - entries: 2-line classic executive header — bold position/degree on line 1
+ *     with dates right-aligned, italic company/institution on line 2 with
+ *     location right-aligned, followed by clean "•" round bullets
+ *   - skills, certificates, languages and interests as crisp 2-column "•"
+ *     bullet grids (row-major reading order)
  *
  * ONE-PAGE POLICY: the document is first fully MEASURED (exact word-wrap +
  * every block's height) and the largest of three density tiers
@@ -52,7 +54,26 @@
  * is NEVER interpreted here directly — it is the server's job to resolve
  * it (renderer stays deterministic + owner-agnostic).
  */
-import { PDFDocument, PDFImage, PDFPage, PDFFont, StandardFonts, rgb, type Color } from "pdf-lib";
+import {
+  PDFDocument,
+  PDFImage,
+  PDFPage,
+  PDFFont,
+  StandardFonts,
+  appendBezierCurve,
+  clip,
+  closePath,
+  endPath,
+  lineTo,
+  moveTo,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setLineWidth,
+  setStrokingColor,
+  stroke,
+  type Color,
+} from "pdf-lib";
 import {
   certificateVisible,
   educationVisible,
@@ -86,9 +107,7 @@ const SECTION_LABELS: Record<CvSectionKey, string> = {
   interests: "Interessen",
 };
 
-/** Separator between inline list items (skills, languages, certificates). */
-const LIST_SEP = "  |  ";
-/** Separator between the date range and the location (right of an entry). */
+/** Separator between facts in the header's personal meta line. */
 const META_SEP = " | ";
 
 /* ------------------------------------------------------------------ */
@@ -125,46 +144,54 @@ interface Tier {
   bulletTop: number;
   bulletIndent: number;
   bulletDash: number;
+  gridColGap: number;
+  gridRowGap: number;
+  gridBulletX: number;
+  gridTextIndent: number;
   iconSize: number;
   iconTextGap: number;
   contactItemGap: number;
   photoW: number;
   photoH: number;
   photoGap: number;
+  photoRadius: number;
   descGap: number;
 }
 
 const COMFORTABLE: Tier = {
   ml: 15 * MM, mt: 14 * MM, mb: 12 * MM,
-  name: 25, title: 12.5, contact: 9.5, heading: 11, base: 10.5,
-  nameLh: 1.15, titleLh: 1.3, contactLh: 1.55, baseLh: 1.42, headingLh: 1.2,
-  headerTitleGap: 2, headerContactGap: 9, otherGap: 1, headerBottomGap: 4,
-  sectionGap: 15, headingPadB: 3, sectionPadT: 6, ruleTh: 0.8,
-  spaceBetween: 8.5, bulletTop: 1.2, bulletIndent: 19, bulletDash: 9,
+  name: 25, title: 12.5, contact: 9.5, heading: 11, base: 10.2,
+  nameLh: 1.15, titleLh: 1.3, contactLh: 1.5, baseLh: 1.4, headingLh: 1.2,
+  headerTitleGap: 2, headerContactGap: 8.5, otherGap: 1.5, headerBottomGap: 4,
+  sectionGap: 14, headingPadB: 3, sectionPadT: 6.5, ruleTh: 1.1,
+  spaceBetween: 8.5, bulletTop: 1.4, bulletIndent: 13, bulletDash: 3,
+  gridColGap: 24, gridRowGap: 2.2, gridBulletX: 3, gridTextIndent: 13,
   iconSize: 8.25, iconTextGap: 4.5, contactItemGap: 14,
-  photoW: 92, photoH: 115, photoGap: 18, descGap: 1.5,
+  photoW: 92, photoH: 115, photoGap: 18, photoRadius: 9, descGap: 1.5,
 };
 
 const COMPACT: Tier = {
   ml: 12.5 * MM, mt: 12 * MM, mb: 10 * MM,
-  name: 22, title: 12, contact: 9, heading: 10.5, base: 10,
-  nameLh: 1.12, titleLh: 1.25, contactLh: 1.5, baseLh: 1.38, headingLh: 1.15,
-  headerTitleGap: 1.5, headerContactGap: 7, otherGap: 1, headerBottomGap: 3,
-  sectionGap: 12, headingPadB: 2.6, sectionPadT: 5, ruleTh: 0.75,
-  spaceBetween: 7, bulletTop: 1, bulletIndent: 18, bulletDash: 8.5,
+  name: 22, title: 11.5, contact: 9, heading: 10.5, base: 9.6,
+  nameLh: 1.12, titleLh: 1.25, contactLh: 1.45, baseLh: 1.34, headingLh: 1.15,
+  headerTitleGap: 1.5, headerContactGap: 6.5, otherGap: 1, headerBottomGap: 3,
+  sectionGap: 11, headingPadB: 2.6, sectionPadT: 5.5, ruleTh: 1.0,
+  spaceBetween: 6.5, bulletTop: 1, bulletIndent: 12, bulletDash: 2.5,
+  gridColGap: 20, gridRowGap: 1.5, gridBulletX: 2.5, gridTextIndent: 12,
   iconSize: 7.75, iconTextGap: 4, contactItemGap: 12,
-  photoW: 88, photoH: 110, photoGap: 16, descGap: 1.25,
+  photoW: 88, photoH: 110, photoGap: 16, photoRadius: 8.5, descGap: 1.25,
 };
 
 const DENSE: Tier = {
-  ml: 9 * MM, mt: 10 * MM, mb: 9 * MM,
-  name: 19, title: 11, contact: 8.5, heading: 10, base: 9.5,
-  nameLh: 1.1, titleLh: 1.2, contactLh: 1.4, baseLh: 1.3, headingLh: 1.12,
-  headerTitleGap: 1, headerContactGap: 5.5, otherGap: 0.75, headerBottomGap: 2,
-  sectionGap: 9.5, headingPadB: 2.2, sectionPadT: 4, ruleTh: 0.7,
-  spaceBetween: 5.5, bulletTop: 0.8, bulletIndent: 16, bulletDash: 7.5,
+  ml: 9 * MM, mt: 9.5 * MM, mb: 9 * MM,
+  name: 19, title: 10.5, contact: 8.5, heading: 9.8, base: 9.0,
+  nameLh: 1.1, titleLh: 1.18, contactLh: 1.38, baseLh: 1.26, headingLh: 1.12,
+  headerTitleGap: 1, headerContactGap: 5, otherGap: 0.75, headerBottomGap: 2,
+  sectionGap: 8.5, headingPadB: 2.2, sectionPadT: 4, ruleTh: 0.9,
+  spaceBetween: 5, bulletTop: 0.7, bulletIndent: 11, bulletDash: 2,
+  gridColGap: 16, gridRowGap: 0.8, gridBulletX: 2, gridTextIndent: 11,
   iconSize: 7, iconTextGap: 3.5, contactItemGap: 10,
-  photoW: 80, photoH: 100, photoGap: 14, descGap: 1,
+  photoW: 80, photoH: 100, photoGap: 14, photoRadius: 8, descGap: 1,
 };
 
 const TIERS: readonly Tier[] = [COMFORTABLE, COMPACT, DENSE];
@@ -186,7 +213,7 @@ type PlanItem =
   | { kind: "text"; x: number; y: number; font: PDFFont; size: number; color: Color; text: string; keepThrough?: number }
   | { kind: "icon"; icon: IconKind; x: number; y: number; size: number }
   | { kind: "rule"; y: number; thickness: number; color: Color; x0: number; x1: number }
-  | { kind: "photo"; x: number; y: number; w: number; h: number; img: PDFImage };
+  | { kind: "photo"; x: number; y: number; w: number; h: number; r: number; img: PDFImage };
 
 interface Layout {
   tier: Tier;
@@ -304,9 +331,6 @@ function wrapSegs(segs: Seg[], size: number, maxWidth: number): Seg[][] {
   return lines;
 }
 
-const segsWidth = (segs: Seg[], size: number): number =>
-  segs.reduce((w, s) => w + s.font.widthOfTextAtSize(s.text, size), 0);
-
 /* ------------------------------------------------------------------ */
 /* Header facts                                                        */
 /* ------------------------------------------------------------------ */
@@ -396,45 +420,58 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
   };
 
   /**
-   * Inline list: items (each a short run of styled segments) packed into
-   * lines separated by `sep`; an item never splits across lines unless it is
-   * wider than the whole line on its own (then it word-wraps). Returns the
-   * block height.
+   * Two-column bulleted grid (matching the classic executive reference):
+   * items are placed in pairs row-by-row with crisp "•" bullets, wrapping
+   * cleanly inside each column width so items never collide or clip.
+   * Returns the total block height.
    */
-  const inlineList = (items: Seg[][], sep: string, x0: number, maxW: number, origin: number, size: number, lh: number): number => {
-    const sepW = fonts.reg.widthOfTextAtSize(sep, size);
-    const lines: Seg[][][] = [];
-    let line: Seg[][] = [];
-    let lineW = 0;
-    const flush = () => {
-      if (line.length) lines.push(line);
-      line = [];
-      lineW = 0;
-    };
-    for (const item of items) {
-      const w = segsWidth(item, size);
-      if (w > maxW) {
-        flush();
-        for (const piece of wrapSegs(item, size, maxW)) lines.push([piece]);
-        continue;
-      }
-      if (line.length && lineW + sepW + w > maxW) flush();
-      lineW += (line.length ? sepW : 0) + w;
-      line.push(item);
-    }
-    flush();
+  const bulletGrid = (items: Seg[][], x0: number, totalW: number, origin: number, size: number, lh: number): number => {
+    const colGap = tier.gridColGap;
+    const colW = (totalW - colGap) / 2;
+    const textMaxW = colW - tier.gridTextIndent;
+    const lhPt = lineH(size, lh);
     let h = 0;
-    for (const ln of lines) {
-      let cx = x0;
-      ln.forEach((item, i) => {
-        if (i > 0) {
-          plan.push({ kind: "text", x: cx, y: firstBaseline(origin + h, size, lh), font: fonts.reg, size, color: BODY, text: sep });
-          cx += sepW;
+
+    for (let i = 0; i < items.length; i += 2) {
+      const leftLines = wrapSegs(items[i], size, textMaxW);
+      const rightLines = i + 1 < items.length ? wrapSegs(items[i + 1], size, textMaxW) : [];
+      const rowLines = Math.max(leftLines.length, rightLines.length, 1);
+      const rowTop = origin + h;
+
+      for (let ln = 0; ln < rowLines; ln += 1) {
+        const lineTop = rowTop + ln * lhPt;
+        if (ln < leftLines.length) {
+          if (ln === 0) {
+            plan.push({
+              kind: "text",
+              x: x0 + tier.gridBulletX,
+              y: firstBaseline(lineTop, size, lh),
+              font: fonts.reg,
+              size,
+              color: BODY,
+              text: "•",
+            });
+          }
+          pushSegLine(leftLines[ln], x0 + tier.gridTextIndent, lineTop, size, lh);
         }
-        pushSegLine(item, cx, origin + h, size, lh);
-        cx += segsWidth(item, size);
-      });
-      h += lineH(size, lh);
+        if (ln < rightLines.length) {
+          const rx = x0 + colW + colGap;
+          if (ln === 0) {
+            plan.push({
+              kind: "text",
+              x: rx + tier.gridBulletX,
+              y: firstBaseline(lineTop, size, lh),
+              font: fonts.reg,
+              size,
+              color: BODY,
+              text: "•",
+            });
+          }
+          pushSegLine(rightLines[ln], rx + tier.gridTextIndent, lineTop, size, lh);
+        }
+      }
+
+      h += rowLines * lhPt + (i + 2 < items.length ? tier.gridRowGap : 0);
     }
     return h;
   };
@@ -511,7 +548,8 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     for (const item of plan) item.y += headerShift;
   }
   if (photo) {
-    plan.push({ kind: "photo", x: right - photo.w, y: 0, w: photo.w, h: photo.h, img: photo.img });
+    const r = Math.min(tier.photoRadius, photo.w * 0.14, photo.h * 0.14);
+    plan.push({ kind: "photo", x: right - photo.w, y: 0, w: photo.w, h: photo.h, r, img: photo.img });
   }
   y = Math.max(yTop + 2 * headerShift, photoH);
   y += tier.headerBottomGap;
@@ -538,7 +576,7 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
     interests: interests.length > 0,
   };
 
-  /** "-" bullet list, single column, full content width. */
+  /** "•" round bullet list, single column, full content width. */
   const bulletList = (bullets: string[], origin: number): number => {
     let h = 0;
     for (const b of bullets.map((x) => x.trim()).filter(Boolean)) {
@@ -546,7 +584,7 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
       for (let i = 0; i < lines.length; i += 1) {
         const lt = origin + h + tier.bulletTop + i * lineH(tier.base, tier.baseLh);
         if (i === 0) {
-          plan.push({ kind: "text", x: left + tier.bulletDash, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: "-" });
+          plan.push({ kind: "text", x: left + tier.bulletDash, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: "•" });
         }
         plan.push({ kind: "text", x: left + tier.bulletIndent, y: firstBaseline(lt, tier.base, tier.baseLh), font: fonts.reg, size: tier.base, color: BODY, text: lines[i] });
       }
@@ -556,44 +594,76 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
   };
 
   /**
-   * One entry (reference layout):
-   *   line 1  — bold lead (organisation / name) + italic detail (position /
-   *             degree / role) on the left; "dates | location" right-aligned
-   *             on the first line's baseline
-   *   bullets — "-" list, single column
+   * One entry (classic executive 2-line header layout):
+   *   line 1  — bold primary title (job title / degree / project name) on the
+   *             left; dates right-aligned on the first line's baseline
+   *   line 2  — italic subtitle (company / institution / role) on the left;
+   *             location right-aligned on the second line's baseline
+   *   bullets — "•" round-bullet list, single column
    * `origin` = the current content offset; returns the entry's height.
    */
   const entry = (
-    lead: string,
-    detail: string | undefined,
-    rightText: string | undefined,
+    primary: string,
+    secondary: string | undefined,
+    datesText: string | undefined,
+    locationText: string | undefined,
     bullets: string[],
     origin: number,
   ): number => {
     let h = 0;
-    const rightW = rightText ? fonts.reg.widthOfTextAtSize(rightText, tier.base) : 0;
-    const segs: Seg[] = detail
-      ? [
-          { text: `${lead},`, font: fonts.bold, color: INK },
-          { text: ` ${detail}`, font: fonts.ital, color: INK },
-        ]
-      : [{ text: lead, font: fonts.bold, color: INK }];
-    const leadLines = wrapSegs(segs, tier.base, contentW - (rightW ? rightW + 14 : 0));
-    for (const ln of leadLines) {
-      pushSegLine(ln, left, origin + h, tier.base, tier.baseLh);
+    const dates = s.entries.showDates ? (datesText ?? "").trim() : "";
+    const loc = s.entries.showLocation ? (locationText ?? "").trim() : "";
+    const sub = (secondary ?? "").trim();
+
+    // If there is no subtitle and no dates, place location on line 1 right-side
+    // so there is never an empty left column on line 2.
+    const line1Right = dates || (!sub ? loc : "");
+    const line2Right = dates || sub ? loc : "";
+    const hasLine2 = Boolean(sub || line2Right);
+
+    const r1W = line1Right ? fonts.reg.widthOfTextAtSize(line1Right, tier.base) : 0;
+    const primaryLines = wrapLine(fonts.bold, primary, tier.base, contentW - (r1W ? r1W + 14 : 0));
+    for (const ln of primaryLines) {
+      pushText(left, origin + h, fonts.bold, tier.base, INK, ln, tier.baseLh);
       h += lineH(tier.base, tier.baseLh);
     }
-    if (rightText) {
+    if (line1Right) {
       plan.push({
         kind: "text",
-        x: right - rightW,
+        x: right - r1W,
         y: origin + firstBaseline(0, tier.base, tier.baseLh),
         font: fonts.reg,
         size: tier.base,
         color: BODY,
-        text: rightText,
+        text: line1Right,
       });
     }
+
+    if (hasLine2) {
+      const line2Origin = origin + h;
+      const r2W = line2Right ? fonts.reg.widthOfTextAtSize(line2Right, tier.base) : 0;
+      if (sub) {
+        const subLines = wrapLine(fonts.ital, sub, tier.base, contentW - (r2W ? r2W + 14 : 0));
+        for (const ln of subLines) {
+          pushText(left, origin + h, fonts.ital, tier.base, BODY, ln, tier.baseLh);
+          h += lineH(tier.base, tier.baseLh);
+        }
+      } else {
+        h += lineH(tier.base, tier.baseLh);
+      }
+      if (line2Right) {
+        plan.push({
+          kind: "text",
+          x: right - r2W,
+          y: line2Origin + firstBaseline(0, tier.base, tier.baseLh),
+          font: fonts.reg,
+          size: tier.base,
+          color: BODY,
+          text: line2Right,
+        });
+      }
+    }
+
     h += bulletList(bullets, origin + h);
     return h;
   };
@@ -605,12 +675,6 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
       h += pushText(left, origin + h, font, size, color, line, lh);
     }
     return h;
-  };
-
-  /** `dates | location` honoring the document's entry flags. */
-  const rightOf = (dates: string, location: string): string | undefined => {
-    const parts = [s.entries.showDates ? dates : "", s.entries.showLocation ? location : ""].filter((p) => p.trim());
-    return parts.length ? parts.join(META_SEP) : undefined;
   };
 
   for (const key of s.layout.sectionOrder) {
@@ -646,9 +710,10 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
             ...(s.entries.showAchievements ? x.achievements : []),
           ];
           y += entry(
-            company || job || "Erfahrung",
-            company && job ? job : undefined,
-            rightOf(dateRange(x.start, x.end, x.isCurrent), x.location.trim()),
+            job || company || "Erfahrung",
+            job && company ? company : undefined,
+            dateRange(x.start, x.end, x.isCurrent),
+            x.location.trim(),
             bullets,
             y,
           );
@@ -661,9 +726,10 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
           const degree = e.degree.trim();
           const institution = e.institution.trim();
           let h = entry(
-            institution || degree || "Bildung",
-            institution && degree ? degree : undefined,
-            rightOf(dateRange(e.start, e.end), e.location.trim()),
+            degree || institution || "Bildung",
+            degree && institution ? institution : undefined,
+            dateRange(e.start, e.end),
+            e.location.trim(),
             [],
             y,
           );
@@ -674,10 +740,10 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
         break;
       }
       case "skills":
-        y += inlineList(skills.map(plain), LIST_SEP, left, contentW, y, tier.base, tier.baseLh);
+        y += bulletGrid(skills.map(plain), left, contentW, y, tier.base, tier.baseLh);
         break;
       case "languages":
-        y += inlineList(
+        y += bulletGrid(
           langs.map((l) => {
             const lang = l.language.trim();
             const level = l.level.trim();
@@ -688,7 +754,6 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
                 ]
               : [{ text: lang, font: fonts.bold, color: INK }];
           }),
-          LIST_SEP,
           left,
           contentW,
           y,
@@ -699,14 +764,13 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
       case "certificates": {
         // The full verified fact set per certificate (name + issuer + date)
         // stays in the document.
-        y += inlineList(
+        y += bulletGrid(
           certs.map((c) => {
             const nm = c.name.trim();
             const issuer = c.issuer.trim();
             const date = c.date.trim();
             return plain(`${nm || "—"}${issuer ? `, ${issuer}` : ""}${date ? ` (${date})` : ""}`);
           }),
-          LIST_SEP,
           left,
           contentW,
           y,
@@ -721,7 +785,8 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
           let h = entry(
             nameP || "Projekt",
             p.role.trim() || undefined,
-            s.entries.showDates ? p.date.trim() || undefined : undefined,
+            p.date.trim() || undefined,
+            undefined,
             [],
             y,
           );
@@ -733,20 +798,19 @@ function buildLayout(cv: CvDocument, fonts: Fonts, photo: PhotoBox | null, tier:
         break;
       }
       case "interests": {
-        const lines = wrapLine(fonts.reg, interests.join(", "), tier.base, contentW);
-        for (const line of lines) y += pushText(left, y, fonts.reg, tier.base, BODY, line, tier.baseLh);
+        y += bulletGrid(interests.map(plain), left, contentW, y, tier.base, tier.baseLh);
         break;
       }
     }
 
-    // Keep heading + rule + the first content line(s) together (no orphan
-    // headings across page breaks). Item count of one first content row:
+    // Keep heading + rule + the first content row together (no orphan
+    // headings across page breaks).
     const firstRowItems =
       key === "experience" || key === "education" || key === "projects"
-        ? 3 // lead chunks (≤2) + right-aligned dates/location
-        : key === "skills" || key === "languages" || key === "certificates"
-          ? 3 // first inline items
-          : 1; // summary / interests line
+        ? 4 // line 1 (title + dates) + line 2 (org + location)
+        : key === "skills" || key === "languages" || key === "certificates" || key === "interests"
+          ? 4 // first 2-column bullet row
+          : 1; // summary line
     const head = plan[startIdx];
     if (head.kind === "text") head.keepThrough = Math.min(plan.length - 1, startIdx + 1 + firstRowItems);
   }
@@ -996,8 +1060,7 @@ export async function generateCvPdf(cv: CvDocument, options: GenerateCvPdfOption
         drawContactIcon(page, item.icon, item.x, Y, item.size, fonts.bold, t.contact);
         break;
       case "photo":
-        page.drawImage(item.img, { x: item.x, y: Y - item.h, width: item.w, height: item.h });
-        page.drawRectangle({ x: item.x, y: Y - item.h, width: item.w, height: item.h, borderColor: RULE, borderWidth: 0.6 });
+        drawRoundedPhoto(page, item.img, item.x, Y - item.h, item.w, item.h, item.r);
         break;
     }
   }
@@ -1014,6 +1077,51 @@ export async function generateCvPdf(cv: CvDocument, options: GenerateCvPdfOption
   }
 
   return doc.save();
+}
+
+/**
+ * Cubic-Bezier rounded rectangle PDF path operators (clockwise from
+ * bottom-left corner). Used both to clip the candidate photo to smooth
+ * rounded corners and to stroke its matching rounded border.
+ */
+function roundedRectOps(x: number, y: number, w: number, h: number, radius: number) {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  const k = 0.5522847498 * r;
+  return [
+    moveTo(x + r, y),
+    lineTo(x + w - r, y),
+    appendBezierCurve(x + w - r + k, y, x + w, y + r - k, x + w, y + r),
+    lineTo(x + w, y + h - r),
+    appendBezierCurve(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h),
+    lineTo(x + r, y + h),
+    appendBezierCurve(x + r - k, y + h, x, y + h - r + k, x, y + h - r),
+    lineTo(x, y + r),
+    appendBezierCurve(x, y + r - k, x + r - k, y, x + r, y),
+    closePath(),
+  ];
+}
+
+function drawRoundedPhoto(
+  page: PDFPage,
+  img: PDFImage,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const pathOps = roundedRectOps(x, y, w, h, r);
+  page.pushOperators(pushGraphicsState(), ...pathOps, clip(), endPath());
+  page.drawImage(img, { x, y, width: w, height: h });
+  page.pushOperators(popGraphicsState());
+  page.pushOperators(
+    pushGraphicsState(),
+    setStrokingColor(RULE),
+    setLineWidth(0.75),
+    ...pathOps,
+    stroke(),
+    popGraphicsState(),
+  );
 }
 
 /** `Lebenslauf_Mustermann.pdf` — ASCII-safe (MIME header), deterministic. */
