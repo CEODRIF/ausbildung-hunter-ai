@@ -1,12 +1,10 @@
-import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { ALL_ITEMS } from "@/lib/faq";
 import { getRequestLang, getServerT } from "@/lib/i18n/server";
 
 /**
  * Landing FAQ — four REAL answers pulled from the single FAQ source of truth
- * (`src/lib/faq`), localized in all four languages. Nothing is invented for
- * the marketing page: the same text backs /dashboard/faq.
+ * (`src/lib/faq`), localized in all four languages.
  *
  * Built on native <details>/<summary>: keyboard accessible, works before
  * hydration, needs no JavaScript at all.
@@ -38,12 +36,6 @@ export async function LandingFaq() {
             <p className="mt-3 max-w-sm text-sm leading-6 text-muted">
               {t("v2.faq.subtitle")}
             </p>
-            <Link
-              href="/dashboard/faq"
-              className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-accent transition-colors hover:text-accent-deep"
-            >
-              {t("v2.faq.more")}
-            </Link>
           </div>
 
           <div className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
