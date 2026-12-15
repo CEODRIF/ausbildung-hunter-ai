@@ -34,6 +34,8 @@ export interface CvPersonal {
   nationality: string;
   dateOfBirth: string;
   availability: string;
+  /** Optional driving license (e.g. "Klasse B"), shown in the personal meta line. */
+  drivingLicense?: string;
   /** Optional, user-chosen (never guessed) — only steers the wording of the PROFIL. */
   gender?: "male" | "female";
   /**
@@ -450,6 +452,7 @@ export function sanitizeCvDocument(raw: unknown): CvDocument | null {
       nationality: str(personal.nationality),
       dateOfBirth: str(personal.dateOfBirth),
       availability: str(personal.availability),
+      ...(str(personal.drivingLicense) ? { drivingLicense: str(personal.drivingLicense) } : {}),
       ...(personal.gender === "male" || personal.gender === "female" ? { gender: personal.gender } : {}),
       photo: normalizeCvPhotoValue(personal.photo),
     },
@@ -494,27 +497,31 @@ export function importCandidateProfileToCv(profile: CandidateProfile): CvDocumen
   cv.personal.email = c.contact?.email ?? "";
   cv.personal.phone = c.contact?.phone ?? "";
   cv.personal.linkedin = c.contact?.linkedin ?? "";
+  cv.personal.nationality = c.nationality ?? "";
+  cv.personal.dateOfBirth = c.date_of_birth ?? "";
+  if (c.driving_license?.trim()) cv.personal.drivingLicense = c.driving_license.trim();
   cv.personal.professionalTitle = profile.target_roles?.[0]?.role ?? "";
   if (c.gender === "male" || c.gender === "female") cv.personal.gender = c.gender;
+  if (profile.summary?.trim()) cv.summary = profile.summary.trim();
 
   cv.education = (profile.education ?? []).map((e) => ({
     id: newEntryId(),
     degree: [e.degree, e.field_of_study].filter((v): v is string => !!v).join(", "),
     institution: e.school ?? e.university ?? "",
-    location: "",
-    start: "",
+    location: e.location ?? "",
+    start: e.start_date ?? "",
     end:
       e.graduation_year === null || e.graduation_year === undefined
         ? ""
         : String(e.graduation_year),
-    description: "",
+    description: e.description ?? "",
   }));
 
   cv.experience = (profile.experience ?? []).map((x) => ({
     id: newEntryId(),
     jobTitle: x.job_title,
     company: x.company ?? "",
-    location: "",
+    location: x.location ?? "",
     start: x.start_date ?? "",
     end: x.end_date ?? "",
     // A job that has a start but no end is the profile's way of saying

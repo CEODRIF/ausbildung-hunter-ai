@@ -432,8 +432,67 @@ export async function updateAutoBewerbProfileExtract(
   return { ok: true, value: data as unknown as AutoBewerbProfileRow };
 }
 
-/** Delete the whole CV profile (user request): removes the stored file and
- *  the row. Already-generated company documents keep their reviewed content
+/** Create or update a manually filled candidate profile (Step 1 manual entry).
+ *  Does not require an uploaded CV file — persists directly into
+ *  auto_bewerb_profiles so every downstream step (Step 4 CV generation,
+ *  Step 5 cover letter, Step 6 email) reads the exact user-verified facts. */
+export async function upsertManualAutoBewerbProfile(
+  userId: string,
+  extractedInput: CandidateProfile,
+): Promise<AutoBewerbOpResult<AutoBewerbProfileRow>> {
+  const parsed = candidateProfileSchema.safeParse(extractedInput);
+  if (!parsed.success) return fail("invalid_document", "Das Profil ist ungültig.");
+  const extracted: CandidateProfile = { ...parsed.data, goal: "ausbildung" };
+  const admin = createAdminClient();
+  const { data: existing } = await admin
+    .from("auto_bewerb_profiles")
+    .select("id")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const now = new Date().toISOString();
+  const hash = createHash("sha256").update(JSON.stringify(extracted)).digest("hex");
+
+  if (existing) {
+    const { data, error } = await admin
+      .from("auto_bewerb_profiles")
+      .update({
+        extracted,
+        cv_hash: hash,
+        analyzed_at: now,
+      })
+      .eq("id", existing.id)
+      .eq("user_id", userId)
+      .select("*")
+      .maybeSingle();
+    if (error || !data) return fail("storage_error", "Profil konnte nicht gespeichert werden.");
+    return { ok: true, value: data as unknown as AutoBewerbProfileRow };
+  }
+
+  const { data, error } = await admin
+    .from("auto_bewerb_profiles")
+    .insert({
+      user_id: userId,
+      cv_file_name: "manual-profile",
+      cv_mime_type: "application/x-manual-profile",
+      cv_size_bytes: 0,
+      cv_storage_path: "",
+      cv_hash: hash,
+      extracted,
+      analyzed_at: now,
+    })
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error(`[auto-bewerb] manual profile insert failed: ${error?.message ?? "unknown"}`);
+    return fail("storage_error", "Profil konnte nicht gespeichert werden.");
+  }
+  void logAutoBewerbActivity(userId, "auto_bewerb_profile_created", "Bewerbungszentrale: Profil manuell ausgefüllt");
+  return { ok: true, value: data as unknown as AutoBewerbProfileRow };
+}
+
+/** Delete the whole CV profile (user request): removes the stored file (if any)
+ *  and the row. Already-generated company documents keep their reviewed content
  *  (they are versioned copies, not live links). */
 export async function deleteAutoBewerbProfile(userId: string): Promise<AutoBewerbOpResult> {
   const admin = createAdminClient();
@@ -443,10 +502,13 @@ export async function deleteAutoBewerbProfile(userId: string): Promise<AutoBewer
     .eq("user_id", userId)
     .maybeSingle();
   if (!data) return fail("not_found", "Profil nicht gefunden.");
-  await admin
-    .storage.from(ATTACHMENT_BUCKET)
-    .remove([(data as { cv_storage_path: string }).cv_storage_path])
-    .catch(() => undefined);
+  const storagePath = (data as { cv_storage_path: string }).cv_storage_path;
+  if (storagePath) {
+    await admin
+      .storage.from(ATTACHMENT_BUCKET)
+      .remove([storagePath])
+      .catch(() => undefined);
+  }
   const { error } = await admin.from("auto_bewerb_profiles").delete().eq("user_id", userId);
   if (error) return fail("storage_error", "Löschen fehlgeschlagen.");
   void logAutoBewerbActivity(userId, "auto_bewerb_profile_deleted", "Bewerbungszentrale: Lebenslauf gelöscht");
