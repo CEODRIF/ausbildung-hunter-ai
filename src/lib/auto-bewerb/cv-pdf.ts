@@ -5,7 +5,7 @@
  * This module renders that SAME document to a clean, classic, ATS-readable
  * German Lebenslauf PDF — the "Klassisch" reference layout:
  *
- *   - serif typography (Times) in plain black on white — maximum contrast,
+ *   - clean typography (Helvetica — a base-14 font every PDF viewer maps with correct metrics; Times was substituted by a wider font in browser viewers and garbled the letter spacing) in plain black on white — maximum contrast,
  *     real extractable text (WinAnsiEncoding: reliable ä ö ü ß everywhere,
  *     no binary font files to ship)
  *   - CENTERED header: large bold name, italic professional title, then one
@@ -203,7 +203,7 @@ interface PhotoBox {
   h: number;
 }
 
-/** Times ascent ≈ 0.72 em — the baseline offset inside a line box. */
+/** Helvetica ascent ≈ 0.72 em — the baseline offset inside a line box. */
 const firstBaseline = (lineTop: number, size: number, lh: number): number =>
   lineTop + ((size * lh - size) / 2 + size * 0.72);
 
@@ -881,10 +881,10 @@ export async function generateCvPdf(cv: CvDocument, options: GenerateCvPdfOption
   if (cv.personal.fullName) doc.setAuthor(cv.personal.fullName);
 
   const fonts: Fonts = {
-    reg: await doc.embedFont(StandardFonts.TimesRoman),
-    bold: await doc.embedFont(StandardFonts.TimesRomanBold),
-    ital: await doc.embedFont(StandardFonts.TimesRomanItalic),
-    boldItal: await doc.embedFont(StandardFonts.TimesRomanBoldItalic),
+    reg: await doc.embedFont(StandardFonts.Helvetica),
+    bold: await doc.embedFont(StandardFonts.HelveticaBold),
+    ital: await doc.embedFont(StandardFonts.HelveticaOblique),
+    boldItal: await doc.embedFont(StandardFonts.HelveticaBoldOblique),
   };
 
   // Defensive re-sanitization (documents arrive from the DB; a valid
