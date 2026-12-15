@@ -113,4 +113,44 @@ describe("scanEmailOffers — the bounded 'only Add-to-application offers' scan"
     expect(res.scanned).toBe(0);
     expect(res.exhausted).toBe(true);
   });
+
+  it("scopes email-scan queries and cache keys per specialty (keyword / role)", async () => {
+    const { buildEmailScanCacheKey } = await import("@/lib/opportunities/search");
+    const k1 = buildEmailScanCacheKey(
+      baseParams({ goal: "ausbildung", keyword: "Mechatroniker für Kältetechnik" }),
+    );
+    const k2 = buildEmailScanCacheKey(
+      baseParams({ goal: "ausbildung", keyword: "Fachinformatiker" }),
+    );
+    expect(k1).not.toBe(k2);
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes("/jobdetails/")) {
+          const b64 = url.split("/jobdetails/")[1] ?? "";
+          const ref = Buffer.from(b64, "base64").toString("utf8");
+          return jsonResponse(detailsPayload(ref, true));
+        }
+        return jsonResponse({
+          ergebnisliste: [
+            mkSearchItem(refFor(0), "2026-10-01", {
+              stellenangebotsart: "AUSBILDUNG",
+            }),
+          ],
+          maxErgebnisse: 1,
+        });
+      }),
+    );
+
+    const res = await scanEmailOffers(
+      baseParams({ goal: "ausbildung", keyword: "Mechatroniker für Kältetechnik" }),
+      null,
+    );
+    expect(res.results).toHaveLength(1);
+    expect(requestedUrls[0]).toContain("was=Mechatroniker");
+  });
 });

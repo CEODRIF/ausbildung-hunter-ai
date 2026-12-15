@@ -240,4 +240,36 @@ describe("the Add-to-application toggle (bounded e-mail scan)", () => {
     });
     expect(cardIds(container)).toEqual([]);
   });
+
+  it("when OFF, the toggle badge shows ONLY the real count of offers with an email (never the full page size)", async () => {
+    const { container } = renderSearch("goal=ausbildung");
+    await waitFor(() => {
+      expect(cardIds(container)).toEqual([
+        "arbeitsagentur:K1",
+        "arbeitsagentur:K2",
+        "arbeitsagentur:K3",
+      ]);
+    });
+    const button = findToggle(container)!;
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    // Only K2 has an application email — badge must say 1, NOT 3:
+    expect(button.textContent).toContain("1");
+    expect(button.textContent).not.toContain("3");
+  });
+
+  it("carries the specialty keyword to /api/opportunities/email-scan and hides pagination in email-only mode", async () => {
+    const { container } = renderSearch(
+      "goal=ausbildung&q=Mechatroniker&email=available",
+    );
+    await waitFor(() => {
+      expect(cardIds(container)).toEqual(["arbeitsagentur:K2"]);
+    });
+    const scanUrl = String(
+      fetchMock.mock.calls.find((c) => String(c[0]).includes("email-scan"))![0],
+    );
+    const query = new URL(scanUrl, "http://localhost").searchParams;
+    expect(query.get("q")).toBe("Mechatroniker");
+    // Pagination is hidden in email-only mode:
+    expect(container.querySelector('[aria-label="Weiter"]')).toBeNull();
+  });
 });

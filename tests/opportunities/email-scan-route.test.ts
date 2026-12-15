@@ -27,7 +27,9 @@ const { BaFetchFailure, scanEmailOffers } = await import(
   "@/lib/opportunities/search"
 );
 const { RATE_LIMITS } = await import("@/lib/rate-limit");
-const { GET } = await import("@/app/api/opportunities/email-scan/route");
+const { GET, maxDuration } = await import(
+  "@/app/api/opportunities/email-scan/route"
+);
 
 const USER_ID = "88888888-8888-4888-8888-888888888888";
 
@@ -148,5 +150,9 @@ describe("GET /api/opportunities/email-scan", () => {
       expect.any(String),
     );
     expect(completeFeatureOp).not.toHaveBeenCalled();
+  });
+
+  it("exports maxDuration >= 60 so multi-page specialty scans do not time out on Vercel", () => {
+    expect(maxDuration).toBeGreaterThanOrEqual(60);
   });
 });

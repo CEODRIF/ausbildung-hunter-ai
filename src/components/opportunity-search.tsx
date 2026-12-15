@@ -720,6 +720,8 @@ export function OpportunitySearch({
   // condition as a client-side safety net (never render a card without the
   // button while this view is on).
   const emailOnly = state.contact_email === "available";
+  const applicableCount =
+    results !== null ? results.filter(cardHasApplicationEmail).length : null;
   const visibleResults =
     emailOnly && results !== null
       ? results.filter(cardHasApplicationEmail)
@@ -1071,15 +1073,15 @@ export function OpportunitySearch({
                 <Icon name="mail" size={15} />
                 {t("search.applicableOnly")}
               </span>
-              <span
-                className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                  emailOnly ? "bg-white/25 text-white" : "bg-surface text-faint"
-                }`}
-              >
-                {visibleResults !== null && visibleResults.length > 0
-                  ? visibleResults.length
-                  : ""}
-              </span>
+              {applicableCount !== null && (emailOnly || applicableCount > 0) && (
+                <span
+                  className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                    emailOnly ? "bg-white/25 text-white" : "bg-surface text-faint"
+                  }`}
+                >
+                  {applicableCount.toLocaleString(locale)}
+                </span>
+              )}
             </button>
             {/* The count is the REAL number of e-mail offers found in the
                 bounded scan — and the reason it is bounded (e-mails exist
@@ -1408,7 +1410,7 @@ export function OpportunitySearch({
           {error && (
             <div className="mb-4 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
               <p>{error}</p>
-              {sourceStatus?.retryable && (
+              {(sourceStatus?.retryable || emailOnly) && (
                 <button
                   type="button"
                   disabled={loading}
@@ -1655,7 +1657,8 @@ export function OpportunitySearch({
                   })}
                 />
               )}
-            {visibleResults?.map((opportunity) => {
+            {!(loading && emailOnly) &&
+              visibleResults?.map((opportunity) => {
               const company = opportunity.company_name || t("search.companyNotListed");
               const isSaved = savedIds.has(opportunity.id);
               const meta = [
@@ -1870,8 +1873,8 @@ export function OpportunitySearch({
             })}
           </div>
 
-          {/* Pagination */}
-          {results !== null && results.length > 0 && (
+          {/* Pagination (hidden in email-only scan mode, which returns all collected offers at once) */}
+          {!emailOnly && results !== null && results.length > 0 && (
             <div className="mt-6 flex items-center justify-center gap-2">
               <button
                 type="button"

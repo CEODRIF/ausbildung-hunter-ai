@@ -90,6 +90,15 @@ const cachePayloadSchema = z.object({
 });
 type CachePayload = z.infer<typeof cachePayloadSchema>;
 
+const emailScanCacheSchema = z.object({
+  results: z.array(opportunitySchema),
+  scanned: z.number().int().min(0),
+  total: z.number().int().min(0),
+  exhausted: z.boolean(),
+  generated_at: z.string(),
+});
+type EmailScanCachePayload = z.infer<typeof emailScanCacheSchema>;
+
 function providerQueryHash(params: OpportunitySearchParams, withPage: boolean) {
   const providerQuery: Record<string, unknown> = {
     provider: "arbeitsagentur",
@@ -131,6 +140,14 @@ export function buildCacheKey(params: OpportunitySearchParams): string {
   return scan
     ? `v${OPPORTUNITY_SCHEMA_VERSION}:scan:${providerQueryHash(params, false)}`
     : `v${OPPORTUNITY_SCHEMA_VERSION}:page:${providerQueryHash(params, true)}`;
+}
+
+/** User-independent cache key for a specialty's "Add to application only" scan. */
+export function buildEmailScanCacheKey(params: OpportunitySearchParams): string {
+  return `v${OPPORTUNITY_SCHEMA_VERSION}:email-scan:${providerQueryHash(
+    { ...params, pageSize: EMAIL_SCAN_PAGE_SIZE },
+    false,
+  )}`;
 }
 
 async function readCachedPayload(key: string): Promise<CachePayload | null> {
@@ -263,52 +280,173 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
 /** Bounded contact enrichment for the CURRENT page only. */
 const CONTACT_ENRICH_MAX_ITEMS = 20;
 const CONTACT_ENRICH_CONCURRENCY = 6;
+const EMAIL_SCAN_ENRICH_CONCURRENCY = 10;
+
+async function readCachedDetailsBatch(
+  ids: readonly string[],
+): Promise<Map<string, Opportunity>> {
+  const found = new Map<string, Opportunity>();
+  if (ids.length === 0) return found;
+  const keyToId = new Map<string, string>();
+  for (const id of ids) keyToId.set(detailsCacheKey(id), id);
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("opportunity_cache")
+      .select("cache_key, results")
+      .in("cache_key", [...keyToId.keys()])
+      .eq("schema_version", OPPORTUNITY_SCHEMA_VERSION)
+      .gte("expires_at", new Date().toISOString());
+    if (error || !Array.isArray(data)) return found;
+    for (const row of data as Array<{ cache_key?: unknown; results?: unknown }>) {
+      if (typeof row.cache_key !== "string" || !row.results) continue;
+      const id = keyToId.get(row.cache_key);
+      if (!id) continue;
+      const parsed = opportunitySchema.safeParse(row.results);
+      if (parsed.success) found.set(id, parsed.data);
+    }
+  } catch {
+    // Cache failure must never break contact enrichment.
+  }
+  return found;
+}
+
+async function writeCachedDetailsBatch(
+  entries: ReadonlyArray<{ id: string; opportunity: Opportunity }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  try {
+    const admin = createAdminClient();
+    const expiresAt = new Date(Date.now() + DETAILS_CACHE_TTL_MS).toISOString();
+    const rows = entries.map(({ id, opportunity }) => ({
+      cache_key: detailsCacheKey(id),
+      provider: "arbeitsagentur",
+      normalized_query: detailsCacheKey(id),
+      results: opportunity,
+      expires_at: expiresAt,
+      schema_version: OPPORTUNITY_SCHEMA_VERSION,
+    }));
+    const { error } = await admin.from("opportunity_cache").upsert(rows);
+    if (error)
+      console.error(
+        "[opportunities] details batch cache write failed:",
+        error.message,
+      );
+  } catch (error) {
+    console.error(
+      "[opportunities] details batch cache write failed:",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+async function resolveOpportunityDeduped(key: string): Promise<Opportunity> {
+  const inFlight = inFlightDetails.get(key);
+  if (inFlight) return inFlight;
+  const pending = (async () => {
+    try {
+      return await resolveOpportunity(key);
+    } finally {
+      inFlightDetails.delete(key);
+    }
+  })();
+  inFlightDetails.set(key, pending);
+  return pending;
+}
+
+/**
+ * Attach the source-documented contact block (e-mail, phone, person) to a
+ * batch of items using ONE batch cache read, bounded concurrent detail
+ * fetches for cache misses, and ONE batch cache write.
+ *
+ * Returns how many items were actually checked (cached or resolved before an
+ * optional wall-clock deadline) alongside the enriched list so callers never
+ * miscount unchecked items after a deadline cutoff.
+ */
+async function enrichContactBatch(
+  results: Opportunity[],
+  opts: { concurrency: number; deadline?: number },
+): Promise<{ items: Opportunity[]; checkedCount: number; stoppedByDeadline: boolean }> {
+  if (results.length === 0) {
+    return { items: results, checkedCount: 0, stoppedByDeadline: false };
+  }
+  const cached = await readCachedDetailsBatch(results.map((r) => r.id));
+  const contacts = new Map<string, NonNullable<Opportunity["contact"]>>();
+  const missing: Opportunity[] = [];
+  let checkedCount = 0;
+
+  for (const item of results) {
+    const hit = cached.get(item.id);
+    if (hit) {
+      checkedCount += 1;
+      if (hit.contact) contacts.set(item.id, hit.contact);
+    } else {
+      missing.push(item);
+    }
+  }
+
+  const freshWrites: Array<{ id: string; opportunity: Opportunity }> = [];
+  let next = 0;
+  let stoppedByDeadline = false;
+
+  async function worker(): Promise<void> {
+    while (next < missing.length) {
+      if (opts.deadline !== undefined && Date.now() >= opts.deadline) {
+        stoppedByDeadline = true;
+        return;
+      }
+      const item = missing[next];
+      next += 1;
+      try {
+        const details = await resolveOpportunityDeduped(item.id);
+        checkedCount += 1;
+        freshWrites.push({ id: item.id, opportunity: details });
+        if (details.contact) contacts.set(item.id, details.contact);
+      } catch {
+        // Graceful degradation — an unresolvable detail simply has no email.
+        checkedCount += 1;
+      }
+    }
+  }
+
+  if (missing.length > 0) {
+    await Promise.all(
+      Array.from(
+        { length: Math.min(opts.concurrency, missing.length) },
+        () => worker(),
+      ),
+    );
+    if (freshWrites.length > 0) {
+      await writeCachedDetailsBatch(freshWrites);
+    }
+  }
+
+  if (contacts.size === 0) {
+    return { items: results, checkedCount, stoppedByDeadline };
+  }
+  const enriched = results.map((item) => {
+    const contact = contacts.get(item.id);
+    return contact ? { ...item, contact } : item;
+  });
+  return { items: enriched, checkedCount, stoppedByDeadline };
+}
 
 /**
  * Attach the source-documented contact block (e-mail, phone, person) to the
  * page's items so the UI can distinguish offers that are applicable BY E-MAIL
  * (the search listing itself carries no contact data — it lives on the
  * source's details record).
- *
- * Cost model (deliberate, bounded): at most the current page's items
- * (≤ 20), resolved through the short-lived details cache (15 min — a repeat
- * page view is free) with concurrency 6. Every failure is GRACEFUL: an item
- * that cannot be resolved keeps its search shape (contact: null — no e-mail
- * chip, no "add to application" button). The search page can never break or
- * slow down unboundedly because of this pass. Only the `contact` field is
- * attached — the search item's own fields (and its per-user match) are kept
- * untouched.
  */
 async function enrichContactForPage(
   results: Opportunity[],
 ): Promise<Opportunity[]> {
   const targets = results.slice(0, CONTACT_ENRICH_MAX_ITEMS);
   if (targets.length === 0) return results;
-  const contacts = new Map<string, NonNullable<Opportunity["contact"]>>();
-  let next = 0;
-  async function worker(): Promise<void> {
-    while (next < targets.length) {
-      const item = targets[next];
-      next += 1;
-      try {
-        const details = await resolveOpportunityCached(item.id);
-        if (details.contact) contacts.set(item.id, details.contact);
-      } catch {
-        // Graceful degradation — see the doc above.
-      }
-    }
-  }
-  await Promise.all(
-    Array.from(
-      { length: Math.min(CONTACT_ENRICH_CONCURRENCY, targets.length) },
-      () => worker(),
-    ),
-  );
-  if (contacts.size === 0) return results;
-  return results.map((item) => {
-    const contact = contacts.get(item.id);
-    return contact ? { ...item, contact } : item;
+  const { items } = await enrichContactBatch(targets, {
+    concurrency: CONTACT_ENRICH_CONCURRENCY,
   });
+  if (results.length <= CONTACT_ENRICH_MAX_ITEMS) return items;
+  return [...items, ...results.slice(CONTACT_ENRICH_MAX_ITEMS)];
 }
 
 /**
@@ -407,74 +545,241 @@ export async function searchOpportunities(
   };
 }
 
+async function readCachedEmailScan(
+  key: string,
+): Promise<EmailScanCachePayload | null> {
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("opportunity_cache")
+      .select("results")
+      .eq("cache_key", key)
+      .eq("schema_version", OPPORTUNITY_SCHEMA_VERSION)
+      .gte("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (error || !data || !data.results) return null;
+    const parsed = emailScanCacheSchema.safeParse(data.results);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedEmailScan(
+  key: string,
+  payload: EmailScanCachePayload,
+  ttlMs: number = CACHE_TTL_MS,
+): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+    const { error } = await admin.from("opportunity_cache").upsert({
+      cache_key: key,
+      provider: "arbeitsagentur",
+      normalized_query: key,
+      results: payload,
+      expires_at: expiresAt,
+      schema_version: OPPORTUNITY_SCHEMA_VERSION,
+    });
+    if (error)
+      console.error("[opportunities] email-scan cache write failed:", error.message);
+  } catch {
+    // Cache writes are best-effort.
+  }
+}
+
 /**
  * Bounded "which offers can I apply to BY E-MAIL" scan.
  *
  * The source's search listing carries NO contact data (the e-mail lives on the
  * details record), so "show me only the e-mail offers" cannot be a search
- * filter — it is a walk over the first pages of the user's CURRENT search
- * (same query, filters and sort), collecting the offers whose details document
- * a real application e-mail: exactly the offers that carry the "Add to
- * application" button.
+ * filter — it walks the user's CURRENT specialty search (same query, filters
+ * and sort), collecting ONLY the offers whose details document a real
+ * application e-mail: exactly the offers that carry the "Add to application"
+ * button.
  *
- * Cost model (deliberate, bounded):
- * - at most EMAIL_SCAN_MAX_PAGES pages = EMAIL_SCAN_LIMIT offers — beyond
- *   that the result set is too large for an exhaustive answer, and the UI says
- *   so honestly instead of faking a global total;
- * - every page comes from the shared search cache (a repeat scan is a cache
- *   hit) and every details lookup from the 15-minute details cache, with the
- *   same bounded concurrency + graceful per-item failure as
- *   enrichContactForPage;
- * - a wall-clock deadline returns the honest partial result rather than
- *   hanging the request.
- * One user action = one call = one search-quota operation (charged by the
- * route, released on failure — same rules as a plain search).
+ * Performance & reliability:
+ * - user-independent scan results are cached for 5 min (switching back to a
+ *   specialty or toggling the filter is an instant cache hit);
+ * - batch details cache reads/writes cut Supabase round-trips by ~20×;
+ * - soft 24 s deadline (well inside the route's 60 s maxDuration) always
+ *   returns real found offers instead of timing out with a 504;
+ * - transient failures on later pages keep all offers already collected.
  */
 export const EMAIL_SCAN_PAGE_SIZE = 20;
 export const EMAIL_SCAN_MAX_PAGES = EMAIL_SCAN_LIMIT / EMAIL_SCAN_PAGE_SIZE;
-const EMAIL_SCAN_DEADLINE_MS = 45_000;
+const EMAIL_SCAN_DEADLINE_MS = 24_000;
+const EMAIL_SCAN_PAGE_WAVE = 2;
 
 export async function scanEmailOffers(
   params: OpportunitySearchParams,
   auth: { userId: string } | null,
 ): Promise<EmailScanResponse> {
+  const scanParams: OpportunitySearchParams = {
+    ...params,
+    page: 1,
+    pageSize: EMAIL_SCAN_PAGE_SIZE,
+    contact_email: "any",
+  };
+  const cacheKey = buildEmailScanCacheKey(scanParams);
+  const [cachedScan, candidate] = await Promise.all([
+    readCachedEmailScan(cacheKey),
+    params.match && auth ? getCandidateProfile(auth.userId) : Promise.resolve(null),
+  ]);
+  const matchAvailable = candidate !== null;
+
+  const finalize = (raw: {
+    results: Opportunity[];
+    scanned: number;
+    total: number;
+    exhausted: boolean;
+  }): EmailScanResponse => {
+    if (!candidate) {
+      return {
+        results: raw.results,
+        scanned: raw.scanned,
+        total: raw.total,
+        exhausted: raw.exhausted,
+        match_available: false,
+      };
+    }
+    const matched = raw.results.map((item) => applyMatch(candidate, item));
+    if (params.sort === "match") matched.sort(compareByMatch);
+    return {
+      results: matched,
+      scanned: raw.scanned,
+      total: raw.total,
+      exhausted: raw.exhausted,
+      match_available: matchAvailable,
+    };
+  };
+
+  if (cachedScan) {
+    return finalize(cachedScan);
+  }
+
   const found: Opportunity[] = [];
   const seen = new Set<string>();
   let scanned = 0;
   let total = 0;
   let exhausted = false;
-  let matchAvailable = false;
+  let incomplete = false;
   const deadline = Date.now() + EMAIL_SCAN_DEADLINE_MS;
-  for (let page = 1; page <= EMAIL_SCAN_MAX_PAGES; page++) {
-    // Honest partial result instead of an unbounded request.
-    if (Date.now() >= deadline) break;
-    const res = await searchOpportunities(
-      {
-        ...params,
-        page,
-        pageSize: EMAIL_SCAN_PAGE_SIZE,
-        // The scan itself supplies the e-mail filtering — never a matcher.
-        contact_email: "any",
-      },
-      auth,
-      { enrichContact: true },
-    );
-    total = res.total;
-    scanned += res.results.length;
-    matchAvailable = matchAvailable || res.match_available;
-    for (const item of res.results) {
-      // Dedupe by id: pages must not interleave, but a duplicate must never
-      // reach the user twice (nor inflate the count).
+
+  const collectBatch = async (batch: Opportunity[]): Promise<boolean> => {
+    const fresh: Opportunity[] = [];
+    for (const item of batch) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
-      if (hasRealContactEmail(item)) found.push(item);
+      fresh.push(item);
     }
-    if (res.results.length < EMAIL_SCAN_PAGE_SIZE || scanned >= total) {
+    if (fresh.length === 0) return false;
+    const { items, checkedCount, stoppedByDeadline } = await enrichContactBatch(
+      fresh,
+      { concurrency: EMAIL_SCAN_ENRICH_CONCURRENCY, deadline },
+    );
+    scanned += checkedCount;
+    for (const item of items) {
+      if (hasRealContactEmail(item)) {
+        found.push(item.match ? { ...item, match: null } : item);
+      }
+    }
+    if (stoppedByDeadline) incomplete = true;
+    return stoppedByDeadline;
+  };
+
+  const firstPayload = await fetchWindow(scanParams);
+  total = firstPayload.total;
+
+  if (firstPayload.mode === "scan") {
+    // Scan mode already fetched & filtered the entire specialty window once.
+    const candidates = firstPayload.window.slice(0, EMAIL_SCAN_LIMIT);
+    const chunkSize = EMAIL_SCAN_PAGE_SIZE * EMAIL_SCAN_PAGE_WAVE;
+    for (let i = 0; i < candidates.length; i += chunkSize) {
+      if (Date.now() >= deadline) {
+        incomplete = true;
+        break;
+      }
+      const stopped = await collectBatch(candidates.slice(i, i + chunkSize));
+      if (stopped) break;
+    }
+    exhausted = !incomplete && scanned >= candidates.length && firstPayload.window.length <= EMAIL_SCAN_LIMIT;
+  } else {
+    // Upstream mode: collect page 1 first, then remaining pages in waves of 2.
+    const stoppedFirst = await collectBatch(firstPayload.window);
+    if (
+      !stoppedFirst &&
+      (firstPayload.window.length < EMAIL_SCAN_PAGE_SIZE || scanned >= total)
+    ) {
       exhausted = true;
-      break;
+    } else if (!stoppedFirst) {
+      const targetPages = Math.min(
+        EMAIL_SCAN_MAX_PAGES,
+        Math.max(1, Math.ceil(total / EMAIL_SCAN_PAGE_SIZE)),
+      );
+      for (let startPage = 2; startPage <= targetPages; startPage += EMAIL_SCAN_PAGE_WAVE) {
+        if (Date.now() >= deadline) {
+          incomplete = true;
+          break;
+        }
+        const wavePages: number[] = [];
+        for (
+          let p = startPage;
+          p < startPage + EMAIL_SCAN_PAGE_WAVE && p <= targetPages;
+          p++
+        ) {
+          wavePages.push(p);
+        }
+        const settled = await Promise.allSettled(
+          wavePages.map((page) => fetchWindow({ ...scanParams, page })),
+        );
+        let waveStopped = false;
+        let hitShortPage = false;
+        const waveItems: Opportunity[] = [];
+        for (const entry of settled) {
+          if (entry.status === "rejected") {
+            const err = entry.reason;
+            if (err instanceof BaFetchFailure && err.retryable && scanned > 0) {
+              incomplete = true;
+              waveStopped = true;
+              break;
+            }
+            throw err;
+          }
+          total = entry.value.total;
+          waveItems.push(...entry.value.window);
+          if (entry.value.window.length < EMAIL_SCAN_PAGE_SIZE) {
+            hitShortPage = true;
+          }
+        }
+        if (waveItems.length > 0) {
+          const stoppedByTime = await collectBatch(waveItems);
+          if (stoppedByTime) {
+            waveStopped = true;
+          }
+        }
+        if (waveStopped) break;
+        if (hitShortPage || scanned >= total) {
+          exhausted = true;
+          break;
+        }
+      }
     }
   }
-  return { results: found, scanned, total, exhausted, match_available: matchAvailable };
+
+  const cacheable: EmailScanCachePayload = {
+    results: found,
+    scanned,
+    total,
+    exhausted,
+    generated_at: new Date().toISOString(),
+  };
+  await writeCachedEmailScan(
+    cacheKey,
+    cacheable,
+    incomplete ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
+  );
+  return finalize(cacheable);
 }
 
 /** In-flight detail promises (per process): concurrent lookups for the same
