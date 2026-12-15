@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ErrorState, Skeleton } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
@@ -100,24 +100,46 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setToast(null);
   }, []);
 
-  const refresh = useCallback(
-    async (silent = false) => {
+  // PERFORMANCE: monotonically increasing request id — when several refreshes
+  // overlap (fast clicks + the 15s background sync), only the NEWEST response
+  // is applied, so a slow older read can never overwrite fresher state.
+  const refreshSeq = useRef(0);
+
+  const runRefresh = useCallback(
+    async (silent: boolean, catchUp: boolean) => {
+      const seq = ++refreshSeq.current;
       setSyncing(true);
       try {
-        const res = await refreshWorkspaceAction();
+        const res = await refreshWorkspaceAction({ catchUp });
+        if (seq !== refreshSeq.current) return; // a newer refresh superseded this one
         if (res.ok) {
           setWs(res.value);
         } else if (!silent) {
           notify("error", t("autoBewerb.refreshError"));
         }
       } catch {
-        if (!silent) notify("error", t("autoBewerb.refreshError"));
+        if (seq === refreshSeq.current && !silent) notify("error", t("autoBewerb.refreshError"));
       } finally {
-        setSyncing(false);
+        if (seq === refreshSeq.current) setSyncing(false);
       }
     },
     [notify, t],
   );
+
+  // Re-read after a user action: skips the server's due-send catch-up so the
+  // button responds immediately (the background sync below still runs it).
+  const refresh = useCallback((silent = false) => runRefresh(silent, false), [runRefresh]);
+
+  /** Optimistic local patch (instant UI feedback, e.g. a deleted card
+   *  disappears at once). The server stays the source of truth: every patch
+   *  is followed by a refresh that reconciles with the database. */
+  const patchWs = useCallback((updater: (prev: AutoBewerbWorkspace) => AutoBewerbWorkspace) => {
+    // Invalidate reads that started BEFORE this patch so a stale response
+    // cannot resurrect e.g. a just-deleted card.
+    refreshSeq.current += 1;
+    setSyncing(false);
+    setWs((prev) => updater(prev));
+  }, []);
 
   // Page-load catch-up: due scheduled sends are processed server-side by the
   // refresh action itself, so the first read shows an HONEST current status.
@@ -148,10 +170,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
   useEffect(() => {
     if (!wsReady) return;
     const id = setInterval(() => {
-      void refresh(true);
+      void runRefresh(true, true);
     }, 15_000);
     return () => clearInterval(id);
-  }, [wsReady, refresh]);
+  }, [wsReady, runRefresh]);
 
   const goToStep = useCallback((n: number) => {
     setStep(Math.min(7, Math.max(1, n)));
@@ -190,8 +212,9 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       selectCompany,
       drafts,
       setDraft,
+      patchWs,
     }),
-    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft],
+    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs],
   );
 
   // SETUP PENDING: the database is not ready. Be honest about WHY —

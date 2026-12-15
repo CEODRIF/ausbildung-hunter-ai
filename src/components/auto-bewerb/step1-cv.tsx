@@ -93,7 +93,7 @@ const a2s = (a: string[]): string => a.join(", ");
  * NEVER touched — corrections only change the extracted data).
  */
 export function Step1Cv() {
-  const { ws, refresh, notify, goToStep } = useAutoBewerb();
+  const { ws, refresh, notify, goToStep, patchWs } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const fileInput = useRef<HTMLInputElement>(null);
@@ -170,16 +170,20 @@ export function Step1Cv() {
   };
 
   const onDelete = async () => {
+    // INSTANT feedback: close the dialog and clear the profile card at once;
+    // a server failure re-reads the workspace so the truth is restored.
+    setConfirmDelete(false);
+    setDraft(null);
+    patchWs?.((prev) => ({ ...prev, profile: null }));
     setDeleting(true);
     const res = await deleteProfileAction();
     setDeleting(false);
-    setConfirmDelete(false);
     if (res.ok) {
-      setDraft(null);
-      await refresh();
       notify("success", t("autoBewerb.saved"));
+      void refresh(true);
     } else {
       notify("error", t("autoBewerb.saveError"));
+      void refresh(true);
     }
   };
 
@@ -219,19 +223,22 @@ export function Step1Cv() {
   };
 
   const onPhotoRemove = async () => {
+    setConfirmPhotoRemove(false);
+    patchWs?.((prev) => ({ ...prev, photo: null }));
     setRemovingPhoto(true);
     try {
       const res = await fetch("/api/auto-bewerb/profile-photo", { method: "DELETE" });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         notify("error", data.error ?? t("autoBewerb.photoErrorRemove"));
+        void refresh(true);
         return;
       }
-      setConfirmPhotoRemove(false);
-      await refresh();
       notify("success", t("autoBewerb.saved"));
+      void refresh(true);
     } catch {
       notify("error", t("autoBewerb.photoErrorRemove"));
+      void refresh(true);
     } finally {
       setRemovingPhoto(false);
     }

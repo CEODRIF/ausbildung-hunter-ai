@@ -66,6 +66,10 @@ export interface AutoBewerbContextValue {
     companyId: string,
     value: CvDocument | AutoBewerbLetter | null,
   ) => void;
+  /** Optimistic local patch for instant feedback (e.g. a deleted card
+   *  disappears at once). Always followed by refresh() which reconciles
+   *  with the server — the database stays the single source of truth. */
+  patchWs?: (updater: (prev: AutoBewerbWorkspace) => AutoBewerbWorkspace) => void;
 }
 
 export const AutoBewerbContext = createContext<AutoBewerbContextValue | null>(null);

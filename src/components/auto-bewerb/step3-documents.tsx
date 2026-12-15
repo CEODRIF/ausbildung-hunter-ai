@@ -32,7 +32,7 @@ function fmtSize(bytes: number): string {
  * the stored row — surfaced as "already in your library", never a duplicate).
  */
 export function Step3Documents() {
-  const { ws, refresh, notify } = useAutoBewerb();
+  const { ws, refresh, notify, patchWs } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const fileInput = useRef<HTMLInputElement>(null);
@@ -54,23 +54,30 @@ export function Step3Documents() {
     return data;
   };
 
-  /** Multiple files are uploaded SEQUENTIALLY (one storage object + row each,
-   *  sha256-deduped server-side); a single failure does not abort the rest. */
+  /** Multiple files are uploaded with bounded concurrency (up to 3 in parallel;
+   *  each is one storage object + row, sha256-deduped server-side); a single
+   *  failure does not abort the rest. */
   const upload = async (files: FileList | null | undefined) => {
     if (!files || files.length === 0) return;
     setUploading(true);
     setUploadError(null);
     let firstError: string | null = null;
     let anyOk = false;
-    for (const file of Array.from(files)) {
-      try {
-        const data = await uploadOne(file, category);
-        anyOk = true;
-        if (data.reused && !firstError) firstError = t("autoBewerb.docReusedNote");
-      } catch (error) {
-        if (!firstError) firstError = error instanceof Error ? error.message : t("autoBewerb.uploadError");
+    const queue = Array.from(files);
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const file = queue.shift();
+        if (!file) break;
+        try {
+          const data = await uploadOne(file, category);
+          anyOk = true;
+          if (data.reused && !firstError) firstError = t("autoBewerb.docReusedNote");
+        } catch (error) {
+          if (!firstError) firstError = error instanceof Error ? error.message : t("autoBewerb.uploadError");
+        }
       }
-    }
+    });
+    await Promise.all(workers);
     if (anyOk) await refresh();
     setUploading(false);
     if (fileInput.current) fileInput.current.value = "";
@@ -94,26 +101,30 @@ export function Step3Documents() {
     setRenaming(null);
     if ("error" in res && res.error) notify("error", res.error);
     else {
-      await refresh();
       notify("success", t("autoBewerb.saved"));
+      void refresh(true);
     }
   };
 
   const doDelete = async () => {
     if (!deleting) return;
+    const id = deleting.id;
+    // INSTANT feedback: close the dialog and hide the file at once; a server
+    // failure re-reads the workspace so the file reappears honestly.
+    setDeleting(null);
+    patchWs?.((prev) => ({ ...prev, attachments: prev.attachments.filter((a) => a.id !== id) }));
     setBusy(true);
-    const data = await fetch("/api/auto-bewerb/upload-document", {
+    const data = (await fetch("/api/auto-bewerb/upload-document", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attachmentId: deleting.id }),
-    }).then((r) => r.json().catch(() => ({}))) as { error?: string };
+      body: JSON.stringify({ attachmentId: id }),
+    })
+      .then((r) => r.json().catch(() => ({})))
+      .catch(() => ({ error: t("autoBewerb.saveError") }))) as { error?: string };
     setBusy(false);
-    setDeleting(null);
     if (data.error) notify("error", data.error);
-    else {
-      await refresh();
-      notify("success", t("autoBewerb.saved"));
-    }
+    else notify("success", t("autoBewerb.saved"));
+    void refresh(true);
   };
 
   return (
