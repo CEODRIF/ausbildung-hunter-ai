@@ -13,6 +13,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 
 const { createAdminClient } = await import("@/lib/supabase/admin");
 const {
+  EmailAccountAlreadyLinkedError,
   exchangeGoogleCode,
   fetchGoogleIdentity,
   saveEmailAccount,
@@ -97,24 +98,56 @@ describe("fetchGoogleIdentity", () => {
   });
 });
 
+function mockEmailAccountsAdmin(opts: {
+  conflictById?: { id: string } | null;
+  conflictByEmail?: { id: string } | null;
+  existingOwn?: { refresh_token_encrypted: string | null } | null;
+  upsertResult?: { data: unknown; error: unknown };
+  onUpsert?: (row: Record<string, unknown>) => void;
+}) {
+  let selectCall = 0;
+  const makeSelectChain = () => {
+    const idx = selectCall++;
+    const chain: Record<string, unknown> = {
+      eq: () => chain,
+      neq: () => chain,
+      ilike: () => chain,
+      limit: () => chain,
+      maybeSingle: async () => {
+        if (idx === 0) return { data: opts.conflictById ?? null, error: null };
+        if (idx === 1) return { data: opts.conflictByEmail ?? null, error: null };
+        return { data: opts.existingOwn ?? null, error: null };
+      },
+    };
+    return chain;
+  };
+  vi.mocked(createAdminClient).mockReturnValue({
+    from: () => ({
+      select: () => makeSelectChain(),
+      upsert: (row: Record<string, unknown>) => {
+        opts.onUpsert?.(row);
+        return {
+          select: () => ({
+            single: async () =>
+              opts.upsertResult ?? { data: { id: "acc-1" }, error: null },
+          }),
+        };
+      },
+    }),
+  } as never);
+}
+
 describe("saveEmailAccount", () => {
   it("includes the PostgREST error code when the upsert fails", async () => {
-    vi.mocked(createAdminClient).mockReturnValue({
-      from: () => ({
-        upsert: () => ({
-          select: () => ({
-            single: async () => ({
-              data: null,
-              error: {
-                message:
-                  'relation "public.email_accounts" does not exist',
-                code: "42P01",
-              },
-            }),
-          }),
-        }),
-      }),
-    } as never);
+    mockEmailAccountsAdmin({
+      upsertResult: {
+        data: null,
+        error: {
+          message: 'relation "public.email_accounts" does not exist',
+          code: "42P01",
+        },
+      },
+    });
     await expect(
       saveEmailAccount({
         userId: "u-1",
@@ -129,6 +162,89 @@ describe("saveEmailAccount", () => {
     ).rejects.toThrow(
       /Saving email account failed \[42P01\]: relation "public.email_accounts" does not exist/,
     );
+  });
+
+  it("heals a flagged account on re-authorization (clears requires_reconnect + reconnect_reason)", async () => {
+    let written: Record<string, unknown> | null = null;
+    mockEmailAccountsAdmin({
+      onUpsert: (row) => {
+        written = row;
+      },
+    });
+    await saveEmailAccount({
+      userId: "u-1",
+      provider: "gmail",
+      providerAccountId: "google-sub",
+      email: "user@example.com",
+      accessToken: "at",
+      refreshToken: "rt",
+      expiresAt: null,
+      scopes: ["openid"],
+    });
+    expect(written).toMatchObject({
+      is_active: true,
+      requires_reconnect: false,
+      reconnect_reason: null,
+    });
+  });
+
+  it("preserves an existing refresh_token_encrypted when the provider omits refresh_token on reconnect", async () => {
+    let written: Record<string, unknown> | null = null;
+    mockEmailAccountsAdmin({
+      existingOwn: { refresh_token_encrypted: "enc-existing-rt" },
+      onUpsert: (row) => {
+        written = row;
+      },
+    });
+    await saveEmailAccount({
+      userId: "u-1",
+      provider: "gmail",
+      providerAccountId: "google-sub",
+      email: "user@example.com",
+      accessToken: "at",
+      refreshToken: null,
+      expiresAt: null,
+      scopes: ["openid"],
+    });
+    expect(written).toMatchObject({
+      refresh_token_encrypted: "enc-existing-rt",
+    });
+  });
+
+  it("rejects linking a Gmail account already connected to another user", async () => {
+    mockEmailAccountsAdmin({
+      conflictById: { id: "other-acc" },
+    });
+    await expect(
+      saveEmailAccount({
+        userId: "u-2",
+        provider: "gmail",
+        providerAccountId: "google-sub",
+        email: "user@example.com",
+        accessToken: "at",
+        refreshToken: "rt",
+        expiresAt: null,
+        scopes: ["openid"],
+      }),
+    ).rejects.toBeInstanceOf(EmailAccountAlreadyLinkedError);
+  });
+
+  it("rejects linking the same Gmail address already connected to another user", async () => {
+    mockEmailAccountsAdmin({
+      conflictByEmail: { id: "other-acc" },
+    });
+    await expect(
+      saveEmailAccount({
+        userId: "u-2",
+        provider: "gmail",
+        providerAccountId: "google-sub-2",
+        email: "User@Example.com",
+        accessToken: "at",
+        refreshToken: "rt",
+        expiresAt: null,
+        scopes: ["openid"],
+      }),
+    ).rejects.toBeInstanceOf(EmailAccountAlreadyLinkedError);
   });
 
   it("propagates a missing encryption key as-is", async () => {

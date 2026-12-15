@@ -616,4 +616,27 @@ describe("Step 6 (simplified layout)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Weiter/ }));
     expect(lastCtx?.goToStep).toHaveBeenCalledWith(7);
   });
+
+  it("auto-resolves a connected active Gmail when emailSettings.accountId is empty (never shows 'Versand-Konto fehlt')", () => {
+    setWs(
+      makeWs({
+        emailSettings: {
+          body: AUTO_BEWERB_EMAIL_DEFAULT_BODY,
+          recipient: "",
+          subject: AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT,
+          accountId: "",
+          attachCv: true,
+          attachLetter: true,
+        },
+        emailAccounts: [ACCT1],
+      }),
+    );
+    render(
+      <I18nProvider>
+        <Step6Email />
+      </I18nProvider>,
+    );
+    expect(screen.queryByText("Versand-Konto fehlt")).not.toBeInTheDocument();
+    expect(accountButton().textContent).toContain("mail@example.de");
+  });
 });

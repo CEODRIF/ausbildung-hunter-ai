@@ -183,6 +183,13 @@ export function clientIdSuffix(clientId: string | undefined): string {
   return clientId.length <= 8 ? clientId : `…${clientId.slice(-8)}`;
 }
 
+export class EmailAccountAlreadyLinkedError extends Error {
+  constructor() {
+    super("This email account is already linked to another user.");
+    this.name = "EmailAccountAlreadyLinkedError";
+  }
+}
+
 export async function saveEmailAccount(input: {
   userId: string;
   provider: EmailProvider;
@@ -193,7 +200,51 @@ export async function saveEmailAccount(input: {
   expiresAt: string | null;
   scopes: string[];
 }) {
+  // Encrypt upfront so a missing EMAIL_TOKEN_ENCRYPTION_KEY fails fast.
+  const accessTokenEncrypted = encryptEmailToken(input.accessToken);
+  const incomingRefreshEncrypted = input.refreshToken
+    ? encryptEmailToken(input.refreshToken)
+    : null;
+  const normalizedEmail = input.email.trim().toLowerCase();
+
   const admin = createAdminClient();
+
+  // Enforce single-account rule: one Gmail/Outlook address can only be
+  // connected to ONE user account at a time (until disconnected/deleted).
+  const { data: conflictById } = await admin
+    .from("email_accounts")
+    .select("id")
+    .eq("provider", input.provider)
+    .eq("provider_account_id", input.providerAccountId)
+    .neq("user_id", input.userId)
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (conflictById) throw new EmailAccountAlreadyLinkedError();
+
+  const { data: conflictByEmail } = await admin
+    .from("email_accounts")
+    .select("id")
+    .eq("provider", input.provider)
+    .ilike("email", normalizedEmail)
+    .neq("user_id", input.userId)
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (conflictByEmail) throw new EmailAccountAlreadyLinkedError();
+
+  // Never wipe an existing refresh token if the provider omitted it on a
+  // re-authorization — preserving it keeps the connection permanent.
+  let refreshTokenEncrypted = incomingRefreshEncrypted;
+  if (!refreshTokenEncrypted) {
+    const { data: existingOwn } = await admin
+      .from("email_accounts")
+      .select("refresh_token_encrypted")
+      .eq("user_id", input.userId)
+      .eq("provider", input.provider)
+      .eq("provider_account_id", input.providerAccountId)
+      .maybeSingle<{ refresh_token_encrypted: string | null }>();
+    refreshTokenEncrypted = existingOwn?.refresh_token_encrypted ?? null;
+  }
+
   const { data, error } = await admin
     .from("email_accounts")
     .upsert(
@@ -202,13 +253,15 @@ export async function saveEmailAccount(input: {
         provider: input.provider,
         provider_account_id: input.providerAccountId,
         email: input.email,
-        access_token_encrypted: encryptEmailToken(input.accessToken),
-        refresh_token_encrypted: input.refreshToken
-          ? encryptEmailToken(input.refreshToken)
-          : null,
+        access_token_encrypted: accessTokenEncrypted,
+        refresh_token_encrypted: refreshTokenEncrypted,
         token_expires_at: input.expiresAt,
         scopes: input.scopes,
         is_active: true,
+        // A fresh, successful OAuth grant fully heals the account: clear any
+        // previous re-authorization flag so it stays permanently usable.
+        requires_reconnect: false,
+        reconnect_reason: null,
         last_used_at: null,
       },
       { onConflict: "user_id,provider,provider_account_id" },
@@ -217,10 +270,12 @@ export async function saveEmailAccount(input: {
       "id, provider, email, is_active, created_at, updated_at, last_used_at",
     )
     .single<SafeEmailAccount>();
-  if (error)
+  if (error) {
+    if (error.code === "23505") throw new EmailAccountAlreadyLinkedError();
     throw new Error(
       `Saving email account failed${error.code ? ` [${error.code}]` : ""}: ${error.message}`,
     );
+  }
   return data;
 }
 

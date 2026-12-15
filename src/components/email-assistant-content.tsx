@@ -93,6 +93,7 @@ export function EmailAssistantContent({
             title="Gmail"
             description={t("account.gmailDesc")}
             accounts={accounts}
+            blockersByAccountId={blockersByAccountId}
           />
           <ProviderCard
             t={t}
@@ -100,6 +101,7 @@ export function EmailAssistantContent({
             title="Outlook"
             description={t("account.outlookDesc")}
             accounts={accounts}
+            blockersByAccountId={blockersByAccountId}
           />
         </section>
 
@@ -180,12 +182,14 @@ function ProviderCard({
   title,
   description,
   accounts,
+  blockersByAccountId,
 }: {
   t: T;
   provider: EmailProviderId;
   title: string;
   description: string;
   accounts: readonly EmailAccountStatus[];
+  blockersByAccountId: Record<string, DisconnectBlockers>;
 }) {
   const section = providerSection(accounts, provider);
   const href = `/api/email/connect/${provider}`;
@@ -210,6 +214,16 @@ function ProviderCard({
 
   if (section.kind === "connected") {
     const [primary, ...rest] = section.active;
+    const primaryRow = accounts.find(
+      (a) =>
+        a.provider === provider &&
+        a.email === primary.email &&
+        a.is_active &&
+        !a.requires_reconnect,
+    );
+    const blockers = primaryRow ? blockersByAccountId[primaryRow.id] : undefined;
+    const inUse =
+      (blockers?.activeCampaigns ?? 0) > 0 || (blockers?.drafts ?? 0) > 0;
     return (
       <Card className="border-success/25 p-6 transition-shadow hover:shadow-[var(--shadow-float)]">
         {head}
@@ -228,11 +242,33 @@ function ProviderCard({
             </p>
           )}
         </div>
+        {primaryRow && (
+          <form action={disconnectEmailAccount} className="mt-4">
+            <input type="hidden" name="accountId" value={primaryRow.id} />
+            <button
+              type="submit"
+              disabled={inUse}
+              title={inUse ? t("account.resolveFirst") : undefined}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-danger/30 px-4 text-xs font-semibold text-danger transition hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t("account.disconnect")}
+            </button>
+          </form>
+        )}
       </Card>
     );
   }
 
   if (section.kind === "reconnect") {
+    const staleRow = accounts.find(
+      (a) =>
+        a.provider === provider &&
+        a.email === section.account.email &&
+        (a.requires_reconnect || !a.is_active),
+    );
+    const blockers = staleRow ? blockersByAccountId[staleRow.id] : undefined;
+    const inUse =
+      (blockers?.activeCampaigns ?? 0) > 0 || (blockers?.drafts ?? 0) > 0;
     return (
       <Card className="border-warning/25 p-6">
         {head}
@@ -248,14 +284,29 @@ function ProviderCard({
           <Icon name="alert" className="h-3.5 w-3.5 shrink-0" />
           {t("account.needReconnect")}
         </p>
-        <a
-          href={href}
-          className="mt-5 flex h-11 items-center justify-center gap-2 rounded-xl border border-warning/40 bg-warning-soft px-4 text-sm font-semibold text-warning transition hover:opacity-90"
-        >
-          <Icon name="refresh" className="h-4 w-4" />
-          {t("account.reconnect")}
-          <Icon name="arrowRight" className="h-4 w-4 rtl:rotate-180" />
-        </a>
+        <div className="mt-5 flex flex-col gap-2">
+          <a
+            href={href}
+            className="flex h-11 items-center justify-center gap-2 rounded-xl border border-warning/40 bg-warning-soft px-4 text-sm font-semibold text-warning transition hover:opacity-90"
+          >
+            <Icon name="refresh" className="h-4 w-4" />
+            {t("account.reconnect")}
+            <Icon name="arrowRight" className="h-4 w-4 rtl:rotate-180" />
+          </a>
+          {staleRow && (
+            <form action={disconnectEmailAccount}>
+              <input type="hidden" name="accountId" value={staleRow.id} />
+              <button
+                type="submit"
+                disabled={inUse}
+                title={inUse ? t("account.resolveFirst") : undefined}
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-danger/30 px-4 text-xs font-semibold text-danger transition hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t("account.disconnect")}
+              </button>
+            </form>
+          )}
+        </div>
       </Card>
     );
   }

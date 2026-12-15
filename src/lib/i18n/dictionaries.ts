@@ -1225,6 +1225,8 @@ const de = {
       "Der Anbieter konnte die Verbindung nicht autorisieren. Bitte versuchen Sie es erneut.",
     errGmailNotConfigured: "Gmail OAuth wurde noch nicht konfiguriert.",
     errOutlookNotConfigured: "Outlook OAuth wurde noch nicht konfiguriert.",
+    errAccountAlreadyLinked:
+      "Diese E-Mail-Adresse ist bereits mit einem anderen Konto verknüpft. Jede E-Mail-Adresse kann nur mit einem Konto verbunden werden.",
     errUnsupportedProvider: "Dieser Anbieter wird nicht unterstützt.",
     gmailDesc: "Verbinden Sie ein Google-Konto für den zukünftigen Versand von Bewerbungen.",
     outlookDesc: "Verbinden Sie Microsoft Outlook oder Microsoft 365 sicher.",
@@ -4230,6 +4232,8 @@ const en: Dict = {
       "The provider could not authorize the connection. Please try again.",
     errGmailNotConfigured: "Gmail OAuth is not configured yet.",
     errOutlookNotConfigured: "Outlook OAuth is not configured yet.",
+    errAccountAlreadyLinked:
+      "This email address is already linked to another account. Each email address can only be connected to one account.",
     errUnsupportedProvider: "That provider is not supported.",
     gmailDesc: "Connect a Google account for future application sending.",
     outlookDesc: "Connect Microsoft Outlook or Microsoft 365 securely.",
@@ -7225,6 +7229,8 @@ const fr: Dict = {
       "Le fournisseur n'a pas pu autoriser la connexion. Veuillez réessayer.",
     errGmailNotConfigured: "L'OAuth Gmail n'est pas encore configuré.",
     errOutlookNotConfigured: "L'OAuth Outlook n'est pas encore configuré.",
+    errAccountAlreadyLinked:
+      "Cette adresse e-mail est déjà liée à un autre compte. Chaque adresse ne peut être connectée qu'à un seul compte.",
     errUnsupportedProvider: "Ce fournisseur n'est pas pris en charge.",
     gmailDesc: "Connectez un compte Google pour l'envoi futur de candidatures.",
     outlookDesc: "Connectez Microsoft Outlook ou Microsoft 365 en toute sécurité.",
@@ -10201,6 +10207,8 @@ const ar: Dict = {
       "تعذر على المزود ترخيص الصلة. يرجى المحاولة مرة أخرى.",
     errGmailNotConfigured: "لم يتم تكوين OAuth لـ Gmail بعد.",
     errOutlookNotConfigured: "لم يتم تكوين OAuth لـ Outlook بعد.",
+    errAccountAlreadyLinked:
+      "هذا البريد الإلكتروني مربوط بالفعل بحساب آخر. يمكن ربط كل بريد بحساب واحد فقط.",
     errUnsupportedProvider: "المزود غير مدعوم.",
     gmailDesc: "اربط حساب Google لإرسال الطلبات في المستقبل.",
     outlookDesc: "اربط Microsoft Outlook أو Microsoft 365 بأمان.",
