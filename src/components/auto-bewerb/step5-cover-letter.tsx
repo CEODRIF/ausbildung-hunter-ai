@@ -366,7 +366,7 @@ export function Step5CoverLetter() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {st === "failed" ? (
                     <Button variant="secondary" size="sm" onClick={() => void retryOne(c)} disabled={running}>
                       <RefreshCw size={13} /> {t("autoBewerb.letterRetry")}

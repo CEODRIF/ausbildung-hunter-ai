@@ -74,7 +74,7 @@ export function ProfileMenu({
         <div
           role="menu"
           aria-label={t("header.profile")}
-          className="absolute end-0 top-[calc(100%+0.5rem)] z-50 w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-3xl border border-line bg-surface p-2 shadow-[var(--shadow-float)]"
+          className="absolute end-0 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100vh-5.5rem)] w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-2 shadow-[var(--shadow-float)] supports-[height:100dvh]:max-h-[calc(100dvh-5.5rem)]"
         >
           {/* identity */}
           <div className="flex items-center gap-3 rounded-2xl px-1.5 py-1.5">

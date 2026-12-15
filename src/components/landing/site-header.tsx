@@ -74,7 +74,10 @@ export function SiteHeader() {
   const dashboardHref = authed ? "/dashboard" : "/register";
 
   return (
-    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4">
+    <header
+      className="sticky top-0 z-40 px-3 pt-3 sm:px-5 sm:pt-4"
+      style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+    >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 rounded-full bg-surface/95 px-2.5 py-2 shadow-[var(--shadow-float)] ring-1 ring-navy/5 backdrop-blur-md sm:px-4">
         <BrandLogo size={32} className="ps-1" />
 
