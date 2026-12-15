@@ -66,7 +66,7 @@ export async function SiteFooter() {
             </p>
             <ul className="mt-4 space-y-2.5 text-sm text-ink-soft">
               <li>
-                <Link href="/dashboard/faq" className="transition-colors hover:text-accent">
+                <Link href="/#faq" className="transition-colors hover:text-accent">
                   {t("v2.nav.faq")}
                 </Link>
               </li>

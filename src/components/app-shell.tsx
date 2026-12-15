@@ -155,10 +155,6 @@ const NAV_SECTIONS: NavSection[] = [
       { labelKey: "nav.billing", href: "/settings/billing", icon: "idCard" },
     ],
   },
-  {
-    titleKey: "nav.help",
-    items: [{ labelKey: "nav.faq", href: "/dashboard/faq", icon: "help" }],
-  },
 ];
 
 /** Canonical icon set for the shell (lucide, 1.8 stroke to match Icon). */
@@ -263,10 +259,6 @@ const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: Page
       titleKey: "pages.bewerbungAutomation.title",
       subtitleKey: "pages.bewerbungAutomation.subtitle",
     },
-  },
-  {
-    match: (p) => p === "/dashboard/faq",
-    heading: { titleKey: "pages.faq.title", subtitleKey: "pages.faq.subtitle" },
   },
   {
     match: (p) => p === "/dashboard" || p.startsWith("/dashboard/"),
