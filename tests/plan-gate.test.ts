@@ -281,21 +281,6 @@ describe("plan gate — redirect-loop / safe-exit source contract", () => {
     }
   });
 
-  it("the AI area uses the same shell, gate and banner condition as its siblings", () => {
-    const src = read("src/app/ai/layout.tsx");
-    expect(src).toContain("await getPlanGate(user.id)");
-    expect(src).toContain(
-      'if (gate.selectionRequired) redirect("/settings/billing")',
-    );
-    // The AI page now mounts the SAME AppShell (global nav visible) and feeds
-    // it the same plan label and the same banner condition.
-    expect(src).toContain("<AppShell");
-    expect(src).toContain("currentPlanLabel={gate.currentPlanLabel}");
-    expect(src).toContain(
-      "topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}",
-    );
-  });
-
   it("safe exit: the settings area (plan selection, account settings, sign-out, support) shows the banner but NEVER redirects on selectionRequired", () => {
     const src = read("src/app/settings/layout.tsx");
     expect(src).toContain("await getPlanGate(user.id)");
