@@ -7,6 +7,8 @@ export const candidateProfileSchema = z.object({
   candidate: z
     .object({
       full_name: stringOrNull,
+      /** Chosen by the user in the profile review (never guessed). */
+      gender: z.enum(["male", "female"]).nullable().optional(),
       location: stringOrNull,
       country: stringOrNull,
       current_location: stringOrNull,
@@ -21,6 +23,7 @@ export const candidateProfileSchema = z.object({
     })
     .default({
       full_name: null,
+      gender: null,
       location: null,
       country: null,
       current_location: null,

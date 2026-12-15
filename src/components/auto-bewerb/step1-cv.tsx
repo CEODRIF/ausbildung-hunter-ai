@@ -393,6 +393,23 @@ export function Step1Cv() {
               {/* Candidate */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input label={t("autoBewerb.fullName")} value={d.candidate.full_name ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, full_name: e.target.value || null } })} />
+                <label className="block text-sm">
+                  <span className="mb-1.5 block font-medium">{t("autoBewerb.gender")}</span>
+                  <div className="flex gap-2" role="radiogroup" aria-label={t("autoBewerb.gender")}>
+                    {([["male", "autoBewerb.genderMale"], ["female", "autoBewerb.genderFemale"], [null, "autoBewerb.genderUnspecified"]] as const).map(([val, key]) => (
+                      <button
+                        key={String(val)}
+                        type="button"
+                        role="radio"
+                        aria-checked={(d.candidate.gender ?? null) === val}
+                        onClick={() => setDraft({ ...d, candidate: { ...d.candidate, gender: val } })}
+                        className={`rounded-lg border px-3 py-2 text-sm transition ${(d.candidate.gender ?? null) === val ? "border-primary bg-primary/10 font-semibold" : "border-border"}`}
+                      >
+                        {t(key)}
+                      </button>
+                    ))}
+                  </div>
+                </label>
                 <Input label={t("autoBewerb.currentLocation")} value={d.candidate.current_location ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, current_location: e.target.value || null } })} />
                 <Input label={t("autoBewerb.email")} type="email" value={d.candidate.contact.email ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, email: e.target.value || null } } })} />
                 <Input label={t("autoBewerb.phone")} value={d.candidate.contact.phone ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, phone: e.target.value || null } } })} />
@@ -530,6 +547,10 @@ export function Step1Cv() {
             <div className="space-y-4 text-sm">
               <div className="grid gap-3 sm:grid-cols-2">
                 <MetaLine label={t("autoBewerb.fullName")} value={extracted.candidate.full_name} />
+                <MetaLine
+                  label={t("autoBewerb.gender")}
+                  value={extracted.candidate.gender === "male" ? t("autoBewerb.genderMale") : extracted.candidate.gender === "female" ? t("autoBewerb.genderFemale") : null}
+                />
                 <MetaLine label={t("autoBewerb.currentLocation")} value={extracted.candidate.current_location} />
                 <MetaLine label={t("autoBewerb.email")} value={extracted.candidate.contact.email} />
                 <MetaLine label={t("autoBewerb.phone")} value={extracted.candidate.contact.phone} />
