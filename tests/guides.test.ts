@@ -122,7 +122,8 @@ describe("guides i18n (de/en/fr/ar)", () => {
 describe("guides replacement (routing + modules)", () => {
   it("the retained woehnen pages exist and the three removed guide pages are gone", () => {
     expect(has("src/app/wohnen/page.tsx")).toBe(true);
-    expect(has("src/app/wohnen/gehalt/page.tsx")).toBe(true);
+    expect(has("src/app/wohnen/gehalt/page.tsx")).toBe(false);
+    expect(has("src/components/guides/salary-calculator.tsx")).toBe(false);
     for (const gone of [
       "src/app/wohnen/neu-in-deutschland/page.tsx",
       "src/app/wohnen/nach-dem-vertrag/page.tsx",
@@ -139,8 +140,8 @@ describe("guides replacement (routing + modules)", () => {
     ]) {
       expect(has(gone), gone).toBe(false);
     }
-    // the retained calculator component and the section shell stay
-    expect(has("src/components/guides/salary-calculator.tsx")).toBe(true);
+    // the calculator component is gone; the section shell stays
+    expect(has("src/components/guides/salary-calculator.tsx")).toBe(false);
     expect(has("src/app/wohnen/layout.tsx")).toBe(true);
   });
 
@@ -215,7 +216,8 @@ describe("guides replacement (routing + modules)", () => {
 
   it("the app-shell nav contains only the retained guide route", () => {
     const src = read("src/components/app-shell.tsx");
-    expect(src).toContain("/wohnen/gehalt");
+    expect(src).not.toContain("/wohnen/gehalt");
+    expect(src).not.toContain('href: "/bibliothek"');
     for (const gone of [
       "/wohnen/neu-in-deutschland",
       "/wohnen/nach-dem-vertrag",
@@ -234,12 +236,12 @@ describe("guides replacement (routing + modules)", () => {
     ]) {
       expect(src, old).not.toContain(old);
     }
-    expect(src).toContain("guides.nav.section");
+    expect(src).not.toContain("guides.nav.section");
   });
 
   it("the woehnen landing page links only the retained guide", () => {
     const src = read("src/app/wohnen/page.tsx");
-    expect(src).toContain("/wohnen/gehalt");
+    expect(src).not.toContain("/wohnen/gehalt");
     for (const gone of [
       "/wohnen/neu-in-deutschland",
       "/wohnen/nach-dem-vertrag",

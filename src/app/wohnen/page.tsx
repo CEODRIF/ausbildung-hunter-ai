@@ -11,7 +11,6 @@ import { PageGuide } from "@/components/page-guide";
 export default async function RatgeberLandingPage() {
   const t = await getServerT();
   const cards: Array<{ href: string; icon: IconName; titleKey: string; descKey: string }> = [
-    { href: "/wohnen/gehalt", icon: "chart", titleKey: "guides.land.c1Title", descKey: "guides.land.c1Desc" },
   ];
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-10">
