@@ -10,8 +10,9 @@ import { parseJsonObject } from "@/lib/studio/prompts";
 import { formatProfileForPrompt } from "@/lib/templates/cover-letter";
 import { createClient } from "@/lib/supabase/server";
 import { importCandidateProfileToCv, resolveCvTemplateId } from "@/lib/templates/cv";
+import { AIProviderError } from "@/lib/ai-provider";
 import { collectAddableSkillTerms, verifyCvAgainstAd } from "@/lib/auto-bewerb/cv-verification";
-import { mergeTailoredCvDocument } from "@/lib/auto-bewerb/tailored-cv";
+import { buildDeterministicTailoredCv, mergeTailoredCvDocument } from "@/lib/auto-bewerb/tailored-cv";
 import {
   AUTO_BEWERB_CV_SYSTEM_PROMPT,
   buildAutoBewerbCvPrompt,
@@ -24,6 +25,16 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const CV_MAX_TOKENS = 1_200;
+const CV_RETRY_DELAY_MS = 600;
+
+function isRetryableProviderError(error: unknown): boolean {
+  return error instanceof AIProviderError && error.retryable;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * AUTO BEWERB — Step 4: the tailored German CV (Lebenslauf) for ONE company.
@@ -159,10 +170,26 @@ export async function POST(request: Request) {
   if (!work) {
     work = (async () => {
       try {
-        return await provider().generateText([{ role: "user", content: prompt }], 120_000, {
+        const genOpts = {
           temperature: 0,
+          maxTokens: CV_MAX_TOKENS,
           systemPrompt: AUTO_BEWERB_CV_SYSTEM_PROMPT,
-        });
+        };
+        try {
+          return await provider().generateText(
+            [{ role: "user", content: prompt }],
+            30_000,
+            genOpts,
+          );
+        } catch (firstError) {
+          if (!isRetryableProviderError(firstError)) throw firstError;
+          await wait(CV_RETRY_DELAY_MS);
+          return await provider().generateText(
+            [{ role: "user", content: prompt }],
+            20_000,
+            genOpts,
+          );
+        }
       } finally {
         // Drop the entry once the work has settled (identity check: a later
         // identical request may have registered a NEW promise).
@@ -171,6 +198,17 @@ export async function POST(request: Request) {
     })();
     inFlight.set(sfKey, work);
   }
+
+  const adTailoring = {
+    skillTerms: collectAddableSkillTerms(extract),
+    summaryContext: {
+      jobTitle: extract.jobTitle,
+      occupation: extract.occupation,
+      company: extract.company,
+      location: extract.location,
+      startDate: extract.startDate,
+    },
+  };
 
   try {
     const raw = await work;
@@ -182,29 +220,11 @@ export async function POST(request: Request) {
     // candidate's own facts, de-duplicated, complete — and keeps every
     // other field 1:1 (see tailored-cv.ts).
     const original = importCandidateProfileToCv(profile.extracted);
-    // AD-SIDE TAILORING INPUT (all values from the stored, zod-validated
-    // extraction of THIS company's ad — never from the model):
-    //  - skillTerms: the skill-like requirements (technical + soft +
-    //    skill-like qualifications; education/experience/language claims
-    //    filtered out) — every one missing from the CV is auto-added and
-    //    flagged in `cv.tailoring.addedFromAd`,
-    //  - summaryContext: the position identity (job title, occupation,
-    //    company, location, start) — the only ad content the PROFIL may
-    //    name (grounded by the ad, not by the candidate profile).
     const doc = mergeTailoredCvDocument({
       original,
       generated: parseJsonObject(raw),
       profileText,
-      ad: {
-        skillTerms: collectAddableSkillTerms(extract),
-        summaryContext: {
-          jobTitle: extract.jobTitle,
-          occupation: extract.occupation,
-          company: extract.company,
-          location: extract.location,
-          startDate: extract.startDate,
-        },
-      },
+      ad: adTailoring,
     });
     if (!doc) {
       await releaseFeatureOp(user.id, "resume_ai", runId);
@@ -230,6 +250,29 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     await releaseFeatureOp(user.id, "resume_ai", runId);
+    if (isRetryableProviderError(error)) {
+      const original = importCandidateProfileToCv(profile.extracted);
+      const fallbackDoc = buildDeterministicTailoredCv({
+        original,
+        profileText,
+        ad: adTailoring,
+        matchedRequirements: (bundle.company.ad_analysis?.matched ?? []).map(
+          (m) => m.requirement,
+        ),
+      });
+      if (fallbackDoc) {
+        fallbackDoc.templateId = templateId;
+        fallbackDoc.personal.photo = photoRef;
+        const verification = verifyCvAgainstAd({ cv: fallbackDoc, extract });
+        console.warn("[auto-bewerb-cv] transient AI outage — served deterministic tailored CV fallback", {
+          code: (error as AIProviderError).code,
+        });
+        return NextResponse.json(
+          { cv: fallbackDoc, photo: photoRef, verification, source: "template" },
+          { headers: rateLimitHeaders(limited) },
+        );
+      }
+    }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "AI request failed." },
       { status: 400 },

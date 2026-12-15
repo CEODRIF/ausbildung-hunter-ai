@@ -617,3 +617,57 @@ export function mergeTailoredCvDocument(input: {
   // candidate's original data — untouched by design.
   return merged;
 }
+
+/**
+ * Deterministic, zero-AI-cost CV tailoring fallback (used automatically when
+ * the AI provider is temporarily unavailable, rate-limited, or times out).
+ *
+ * Reorders the candidate's verified skills so requirements matching THIS
+ * company's advertisement appear first, builds a fresh company-specific
+ * gendered German PROFIL summary via `buildFallbackSummary`, and applies the
+ * exact same `mergeTailoredCvDocument` pipeline (ad skill coverage +
+ * deduplication + completeness) — zero invented facts, zero AI tokens.
+ */
+export function buildDeterministicTailoredCv(input: {
+  original: CvDocument;
+  profileText: string;
+  ad: AdTailoringInput;
+  matchedRequirements?: ReadonlyArray<string>;
+}): CvDocument | null {
+  const adSignals = [
+    ...input.ad.skillTerms,
+    ...(input.matchedRequirements ?? []),
+  ]
+    .map(normalizeSkillTerm)
+    .filter(Boolean);
+
+  // Move verified original skills that overlap this company's ad signals to
+  // the front while keeping every verified skill intact.
+  const matched: string[] = [];
+  const rest: string[] = [];
+  for (const skill of input.original.skills) {
+    const norm = normalizeSkillTerm(skill);
+    const hits =
+      norm.length >= 3 &&
+      adSignals.some((sig) => sig.includes(norm) || norm.includes(sig));
+    if (hits) matched.push(skill);
+    else rest.push(skill);
+  }
+  const prioritizedSkills = [...matched, ...rest];
+
+  // Clear `summary` on the generated payload so `mergeTailoredCvDocument`
+  // constructs a fresh, company-specific gendered PROFIL via
+  // `buildFallbackSummary` when the original CV has no summary (or keeps a
+  // grounded original summary if present).
+  const seeded: CvDocument = {
+    ...input.original,
+    summary: "",
+    skills: prioritizedSkills,
+  };
+  return mergeTailoredCvDocument({
+    original: input.original,
+    generated: seeded,
+    profileText: input.profileText,
+    ad: input.ad,
+  });
+}
