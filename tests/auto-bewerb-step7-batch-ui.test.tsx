@@ -263,10 +263,11 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     expect(screen.getByText("Heute gesendet")).toBeInTheDocument();
     expect(screen.getByText("Heute gesamt")).toBeInTheDocument();
     expect(screen.getAllByText("2").length).toBeGreaterThanOrEqual(1);
-    // --- Zone 3: Versand-Historie (redesigned in PR #137) full-width below —
-    // numbered title, subtitle, REAL summary badges, every persisted field.
-    // (jsdom renders the desktop table AND the mobile cards — count-aware
-    // matchers throughout.)
+    // --- Zone 3: Versand-Historie (collapsible single-row header with arrow) —
+    // numbered title, subtitle, REAL summary badges visible on the collapsed row,
+    // and full table/cards revealed on click.
+    const historyToggle = screen.getByRole("button", { name: /Versand-Ergebnisse \(Versand-Historie\)/ });
+    expect(historyToggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText(/Versand-Ergebnisse \(Versand-Historie\)/)).toBeInTheDocument();
     expect(screen.getByText(/Übersicht aller gesendeten Bewerbungen/)).toBeInTheDocument();
     // Summary badges = counts of the EXACT displayed rows (1 sent, 1
@@ -274,6 +275,11 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     expect(screen.getByText("Erfolgreich: 1")).toBeInTheDocument();
     expect(screen.getByText("Fehlgeschlagen: 0")).toBeInTheDocument();
     expect(screen.getByText("Gesamt: 2")).toBeInTheDocument();
+    // Rows are collapsed by default until the user clicks the arrow bar:
+    expect(screen.queryByText("Firma C GmbH")).toBeNull();
+    // Clicking the single-row header reveals the full sending history:
+    fireEvent.click(historyToggle);
+    expect(historyToggle).toHaveAttribute("aria-expanded", "true");
     // Table headers:
     expect(screen.getByText("Unternehmen")).toBeInTheDocument();
     expect(screen.getByText("Gesendet am")).toBeInTheDocument();
@@ -291,6 +297,10 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     fireEvent.click(screen.getAllByRole("button", { name: /Details — Firma C GmbH/ })[0]);
     expect(screen.getAllByText(/Versand-Konto/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/batch-hi/).length).toBeGreaterThanOrEqual(1);
+    // Clicking the header again collapses the history back to a single row:
+    fireEvent.click(historyToggle);
+    expect(historyToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Firma C GmbH")).toBeNull();
     // The removed "Versand-Warteschlange" section — and every part of it —
     // is gone (title, batch chip, count, account line, countdown, details):
     expect(screen.queryByText("Versand-Warteschlange")).toBeNull();
