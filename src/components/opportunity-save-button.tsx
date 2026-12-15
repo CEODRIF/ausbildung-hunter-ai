@@ -42,25 +42,30 @@ export function SaveOpportunityButton({
 
   async function toggle() {
     if (busy) return; // no duplicate requests while one is in flight
+    const prev = saved;
+    const next = !prev;
     setBusy(true);
     setError(null);
+    // INSTANT feedback: flip the bookmark at once and roll back honestly if
+    // the server rejects or the request fails.
+    setSaved(next);
+    onSavedChange?.(next);
     try {
       const response = await fetch("/api/opportunities/save", {
-        method: saved ? "DELETE" : "POST",
+        method: prev ? "DELETE" : "POST",
         headers: { "content-type": "application/json" },
         // Only the key travels to the server — all data is derived there.
         body: JSON.stringify({ opportunityKey }),
       });
       if (!response.ok) {
+        setSaved(prev);
+        onSavedChange?.(prev);
         setError(t(failureKey(response.status)));
         return;
       }
-      setSaved((value) => {
-        const next = !value;
-        onSavedChange?.(next);
-        return next;
-      });
     } catch {
+      setSaved(prev);
+      onSavedChange?.(prev);
       setError(t("account.saveFailed"));
     } finally {
       setBusy(false);

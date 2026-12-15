@@ -87,7 +87,7 @@ export { mergeAutoAnalysis };
  * so there is no manual "Ad confirmed" step.
  */
 export function Step2Companies() {
-  const { ws, refresh, notify, companyId, selectCompany, goToStep } = useAutoBewerb();
+  const { ws, refresh, notify, companyId, selectCompany, goToStep, patchWs } = useAutoBewerb();
   const { t } = useI18n();
   // Draft persistence: a failed analysis (provider outage, timeout, …) must
   // never cost the user the vacancy text — the draft survives the in-session
@@ -297,8 +297,8 @@ export function Step2Companies() {
       } catch {
         /* ignore */
       }
-      await refresh();
       notify("success", t("autoBewerb.saved"));
+      await refresh();
     } else {
       // Keep the text + preview — the user decides what to do next.
       setAddError(
@@ -320,16 +320,21 @@ export function Step2Companies() {
 
   const doDelete = async () => {
     if (!deleting) return;
-    setBusy(true);
-    const res = await deleteCompanyAction(deleting.id);
-    setBusy(false);
-    const wasSelected = deleting.id === companyId;
+    const id = deleting.id;
+    const wasSelected = id === companyId;
+    // INSTANT feedback: close the dialog and hide the card right away; the
+    // server call runs behind it and a failure restores the real list.
     setDeleting(null);
+    patchWs?.((prev) => ({ ...prev, companies: prev.companies.filter((c) => c.company.id !== id) }));
+    setBusy(true);
+    const res = await deleteCompanyAction(id);
+    setBusy(false);
     if (res.ok) {
       if (wasSelected) selectCompany(null);
-      await refresh();
       notify("success", t("autoBewerb.saved"));
+      void refresh(true);
     } else {
+      void refresh(true);
       notify(
         "error",
         res.code === "scheduled_protected" ? t("autoBewerb.scheduledProtectedNote") : t("autoBewerb.saveError"),

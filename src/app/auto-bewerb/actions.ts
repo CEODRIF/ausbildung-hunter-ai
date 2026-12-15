@@ -74,8 +74,13 @@ function ok(op: { ok: boolean }): op is { ok: true; value?: unknown } {
 /** Re-read the whole workspace (single bounded server assembly). Used after
  *  any durable change so the client never drifts from the database. Runs the
  *  best-effort catch-up for DUE scheduled sends first (idempotent; never
- *  sends before a schedule). */
-export async function refreshWorkspaceAction(): Promise<
+ *  sends before a schedule).
+ *
+ *  PERFORMANCE: `catchUp: false` skips the due-send catch-up — used for the
+ *  re-read right after a user action (delete/add/save), so the button feels
+ *  instant. Page load and the 15s background sync keep `catchUp: true`, so
+ *  scheduled sends still advance exactly as before. */
+export async function refreshWorkspaceAction(options?: { catchUp?: boolean }): Promise<
   | { ok: true; value: Awaited<ReturnType<typeof getAutoBewerbWorkspace>> }
   | { ok: false; code: string; message: string }
 > {
@@ -84,7 +89,7 @@ export async function refreshWorkspaceAction(): Promise<
   // Server-side catch-up: start the user's due batches (3:30 gate included)
   // and advance their due attempts — the browser only triggers; the schedule
   // is owned by Postgres (the cron tick does the same for everyone else).
-  await processDueAutoBewerbAttemptsForUser(user.id, 5);
+  if (options?.catchUp !== false) await processDueAutoBewerbAttemptsForUser(user.id, 5);
   const workspace = await getAutoBewerbWorkspace(user.id);
   return { ok: true, value: workspace };
 }

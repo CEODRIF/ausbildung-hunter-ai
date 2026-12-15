@@ -60,7 +60,9 @@ export async function bulkDeleteScans(formData: FormData): Promise<void> {
 
   // ---- Phase 1: verify ownership of the ENTIRE selection first ----
   try {
-    for (const scanId of uniqueIds) await assertScanOwnership(user.id, scanId);
+    // Checked in PARALLEL (read-only) — any failure still aborts before a
+    // single delete runs.
+    await Promise.all(uniqueIds.map((scanId) => assertScanOwnership(user.id, scanId)));
   } catch {
     return fail();
   }

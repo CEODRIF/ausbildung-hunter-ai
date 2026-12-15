@@ -3321,7 +3321,9 @@ import type { AutoBewerbCompanyView, AutoBewerbWorkspace } from "./schema";
  * documents + selections + attempts in 3 bulk queries (never per company).
  */
 export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerbWorkspace> {
-  const probe = await getAutoBewerbProbe();
+  // PERFORMANCE: the schema probe and the admin membership read are
+  // independent — run them concurrently (one round-trip instead of two).
+  const [probe, isAdmin] = await Promise.all([getAutoBewerbProbe(), isUserAdmin(userId)]);
   const ready = probe.missing.length === 0 && probe.blocked.length === 0;
   // "missing_tables" wins for the message when both classes occur: it is the
   // more actionable one (apply the migration), and a blocked probe on a
@@ -3342,8 +3344,7 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
   // Admin window-bypass flag: server-computed from the trusted public.admins
   // membership (the same source the engine gates on). DISPLAY ONLY — every
   // enforcement point re-checks the membership server-side; this value never
-  // grants anything by itself.
-  const isAdmin = await isUserAdmin(userId);
+  // grants anything by itself. (Loaded concurrently with the probe above.)
   const empty: AutoBewerbWorkspace = {
     ready,
     setupIssue,
@@ -3373,6 +3374,32 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
   if (!ready) return empty;
 
   const admin = createAdminClient();
+  // PERFORMANCE: capacity, send history, and the Step 7 batch queue/stats do
+  // NOT depend on the company list — start them NOW so they run concurrently
+  // with the main reads instead of as extra sequential round-trips at the end.
+  const capHistoryPromise = Promise.all([getAutoBewerbCapacity(userId), getAutoBewerbSendHistory(userId)]);
+  const batchesPromise: Promise<{
+    batchesSupported: boolean;
+    batches: AutoBewerbBatchView[];
+    sendStats: AutoBewerbSendStats;
+  }> = (async () => {
+    const zeroStats: AutoBewerbSendStats = { sentToday: 0, scheduled: 0, processing: 0, totalToday: 0, failed: 0 };
+    // Step 7 — batch queue + statistics (graceful: pre-migration DB →
+    // unsupported, everything else keeps working).
+    if (!(await getAutoBewerbBatchesProbe()).available) {
+      return { batchesSupported: false, batches: [], sendStats: zeroStats };
+    }
+    try {
+      const [batches, sendStats] = await Promise.all([getAutoBewerbBatches(userId), getAutoBewerbSendStats(userId)]);
+      return { batchesSupported: true, batches, sendStats };
+    } catch {
+      return { batchesSupported: true, batches: [], sendStats: zeroStats };
+    }
+  })();
+  // If the main reads below throw, these early-started promises must not
+  // surface as unhandled rejections (awaiting them later still rethrows).
+  capHistoryPromise.catch(() => undefined);
+  batchesPromise.catch(() => undefined);
   const [profileRow, templateRes, listResult, attachments, emailAccounts, photoProbe, photoRow, settingsProbe, letterhead] =
     await Promise.all([
       getAutoBewerbProfile(userId),
@@ -3499,7 +3526,7 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
   // `capacity` is NULL when it could not be read — the UI shows an honest
   // "unavailable" state instead of a fake "0 / 100 · 100 places available"
   // (a failed read used to masquerade as zero reserved companies).
-  const [capRes, sendHistory] = await Promise.all([getAutoBewerbCapacity(userId), getAutoBewerbSendHistory(userId)]);
+  const [capRes, sendHistory] = await capHistoryPromise;
   let capacity: AutoBewerbCapacity | null = capRes.ok ? capRes.capacity : null;
   // A FAILED LIST QUERY must not masquerade as an empty workflow (diagnostic
   // below), and a stale RPC zero must not be proof that capacity is empty:
@@ -3529,20 +3556,8 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
       limit: AUTO_BEWERB_COMPANY_LIMIT,
     });
   }
-  // Step 7 — batch queue + statistics (graceful: pre-migration DB →
-  // unsupported, everything else keeps working).
-  let batches: AutoBewerbBatchView[] = [];
-  let sendStats: AutoBewerbSendStats = { sentToday: 0, scheduled: 0, processing: 0, totalToday: 0, failed: 0 };
-  let batchesSupported = false;
-  if ((await getAutoBewerbBatchesProbe()).available) {
-    batchesSupported = true;
-    try {
-      [batches, sendStats] = await Promise.all([getAutoBewerbBatches(userId), getAutoBewerbSendStats(userId)]);
-    } catch {
-      batches = [];
-      sendStats = { sentToday: 0, scheduled: 0, processing: 0, totalToday: 0, failed: 0 };
-    }
-  }
+  // Step 7 — batch queue + statistics (started concurrently above).
+  const { batches, sendStats, batchesSupported } = await batchesPromise;
 
   return {
     ready: true,
