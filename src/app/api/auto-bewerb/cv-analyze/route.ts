@@ -182,12 +182,23 @@ export async function POST(request: Request) {
 
   // Upload the ORIGINAL file first (private bucket, user-scoped path) so the
   // stored CV is the source of truth for re-analysis + replacement checks.
-  const fileName = file.name.replace(/[^a-zA-Z0-9.äöüßÄÖÜ-]/g, "_").slice(0, 255) || "lebenslauf";
+  // ASCII-only object key: Supabase Storage rejects non-ASCII characters
+  // (umlauts, Arabic, …) in keys with "Invalid key" — transliterate first.
+  const fileName =
+    file.name
+      .normalize("NFKD")
+      .replace(/ß/g, "ss")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9.-]/g, "_")
+      .slice(0, 120) || "lebenslauf";
   const storagePath = `${user.id}/auto-bewerb/cv/${randomUUID()}-${fileName}`;
   const { error: uploadError } = await admin
     .storage.from(CV_BUCKET)
     .upload(storagePath, buffer, { contentType: mime, upsert: false });
   if (uploadError) {
+    // Server-side diagnosis only (never sent to the client): a missing bucket,
+    // a MIME/size restriction or a storage outage all surface here.
+    console.error(`[auto-bewerb-cv] storage upload failed: bucket=${CV_BUCKET} mime=${mime} bytes=${buffer.length} message=${uploadError.message}`);
     await releaseFeatureOp(user.id, "scanner", runId).catch(() => undefined);
     await Promise.resolve(admin.rpc("release_ai_request", { target_user_id: user.id })).catch(() => undefined);
     return NextResponse.json({ error: "Upload fehlgeschlagen. Bitte erneut versuchen." }, { status: 502 });
