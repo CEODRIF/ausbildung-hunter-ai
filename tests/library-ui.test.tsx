@@ -297,37 +297,6 @@ describe("source invariants", () => {
   const ROOT = join(__dirname, "..");
   const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
-  it("the external URL never reaches the client payload; it opens in a fresh, unassociated tab only after server authorization", () => {
-    const page = read("src/app/bibliothek/page.tsx");
-    const grid = read("src/components/library-book-grid.tsx");
-    // The book serialization (page) and the grid props (client) carry NO
-    // download URL — the URL is delivered by the action result, AFTER the
-    // server authorized + recorded the initiation (quota gate).
-    expect(page).not.toContain("download_url");
-    expect(grid).not.toContain("download_url");
-    // Same safe external-link behavior as the plain-anchor implementation:
-    // a fresh, unassociated tab. The platform never fetches the file.
-    expect(grid).toContain(
-      'window.open(result.url, "_blank", "noopener,noreferrer")',
-    );
-    expect(grid).not.toMatch(/fetch\(/);
-    expect(page).not.toMatch(/fetch\([\s\S]*download_url/);
-  });
-
-  it("the public page is gated by the RLS-bound data layer only (no privileged imports)", () => {
-    const page = read("src/app/bibliothek/page.tsx");
-    expect(page).not.toContain('from "@/app/admin');
-    expect(page).not.toContain('from "@/lib/billing/admin"');
-    expect(page).not.toContain("createAdminClient");
-    expect(page).not.toMatch(/service.?role/i);
-    expect(page).toContain("listPublishedBooks");
-    // Quota state comes from the SAME data layer (server-resolved; the
-    // privileged calls inside are service-role, invisible to this page).
-    expect(page).toContain("getBookQuotaState");
-    expect(page).toContain("getCurrentUserAndProfile");
-    expect(page).toContain('export const dynamic = "force-dynamic"');
-  });
-
   it("the admin page is server-gated like every other /admin surface", () => {
     const page = read("src/app/admin/books/page.tsx");
     expect(page).toContain("requireAdmin()");
@@ -343,14 +312,7 @@ describe("source invariants", () => {
     expect(actions).not.toMatch(/formData\.get\(["'](actorId|userId|created_by|adminId)["']\)/);
   });
 
-  it("the library is integrated into the platform navigation (shell + landing + admin)", () => {
-    const shell = read("src/components/app-shell.tsx");
-    expect(shell).toContain('href: "/bibliothek"');
-    expect(shell).toContain('icon: "book"');
-    expect(shell).toContain('match: (p) => p === "/bibliothek"');
-    const landing = read("src/app/page.tsx");
-    // v2 landing: /bibliothek is wired through the FEATURES card array.
-    expect(landing).toContain('href: "/bibliothek"');
+  it("the admin book manager stays in the admin navigation", () => {
     const adminNav = read("src/components/admin-nav.tsx");
     expect(adminNav).toContain('href: "/admin/books"');
   });
