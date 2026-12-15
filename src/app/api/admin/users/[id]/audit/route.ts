@@ -52,18 +52,27 @@ export async function GET(
   const limit = parsed.data.limit ?? 20;
 
   const admin = createAdminClient();
-  const { data, error } = await admin
-    .from("admin_audit_log")
-    .select("created_at, action, details")
-    .eq("target_user_id", targetId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) {
+  const [auditRes, moderationRes] = await Promise.all([
+    admin
+      .from("admin_audit_log")
+      .select("created_at, action, details")
+      .eq("target_user_id", targetId)
+      .order("created_at", { ascending: false })
+      .limit(limit),
+    admin
+      .from("activity_logs")
+      .select("created_at, activity_type, title, metadata")
+      .eq("user_id", targetId)
+      .in("activity_type", ["admin_ban_user", "admin_unban_user"])
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  ]);
+  if (auditRes.error) {
     return NextResponse.json({ error: "audit_unavailable" }, { status: 503 });
   }
 
-  const entries: AuditEntry[] = (
-    (data ?? []) as Array<Record<string, unknown>>
+  const auditEntries: AuditEntry[] = (
+    (auditRes.data ?? []) as Array<Record<string, unknown>>
   ).map((row) => {
     const details = (row.details as Record<string, unknown> | null) ?? {};
     const before = details["before"] as
@@ -83,6 +92,30 @@ export async function GET(
       after: after && typeof after === "object" ? after : null,
     };
   });
+
+  const moderationEntries: AuditEntry[] = (
+    (moderationRes.data ?? []) as Array<Record<string, unknown>>
+  ).map((row) => {
+    const metadata = (row.metadata as Record<string, unknown> | null) ?? {};
+    const isBan = row.activity_type === "admin_ban_user";
+    const duration =
+      typeof metadata["ban_duration"] === "string"
+        ? metadata["ban_duration"]
+        : null;
+    return {
+      created_at: String(row.created_at ?? ""),
+      action: isBan ? "ban_user" : "unban_user",
+      plan: null,
+      period_days: null,
+      reason: duration ? `admin_ui · ${duration}` : "admin_ui",
+      before: { plan: "account", status: isBan ? "active" : "suspended" },
+      after: { plan: "account", status: isBan ? "suspended" : "active" },
+    };
+  });
+
+  const entries = [...auditEntries, ...moderationEntries]
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .slice(0, limit);
 
   return NextResponse.json({ entries });
 }

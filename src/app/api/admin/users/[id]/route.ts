@@ -11,6 +11,8 @@ const actionSchema = z
       "reactivate_subscription",
       "grant_admin",
       "revoke_admin",
+      "ban_user",
+      "unban_user",
     ]),
     plan: z.enum(["plus", "pro"]).optional(),
     // Strict plan↔duration pairing: Plus = 10 days (the canonical
@@ -19,9 +21,13 @@ const actionSchema = z
     // in the manage_subscription RPC (migration 20261128) — the schema is
     // the first gate, never the only one.
     periodDays: z.union([z.literal(10), z.literal(30)]).optional(),
+    banDuration: z.enum(["24h", "168h", "720h", "permanent"]).optional(),
   })
   .strict()
   .refine((body) => {
+    if (body.action === "ban_user") {
+      return body.banDuration !== undefined;
+    }
     if (
       body.action !== "set_plan" &&
       body.action !== "reactivate_subscription"
@@ -70,7 +76,11 @@ export async function POST(
     adminUser.id,
     targetId,
     parsed.data.action,
-    { plan: parsed.data.plan, periodDays: parsed.data.periodDays },
+    {
+      plan: parsed.data.plan,
+      periodDays: parsed.data.periodDays,
+      banDuration: parsed.data.banDuration,
+    },
   );
   if (!result.ok) {
     // Status codes: 4xx = caller-side rejection (the request itself was
