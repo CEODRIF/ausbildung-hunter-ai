@@ -92,6 +92,7 @@ export default async function OpportunitiesPage({
             initialUrlState={initialUrlState}
             searchEntitlement={searchEntitlement}
             returnToId={returnToId}
+            userId={user.id}
           />
         </div>
       </div>
