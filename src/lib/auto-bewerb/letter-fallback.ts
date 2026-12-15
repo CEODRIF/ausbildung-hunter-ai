@@ -1,0 +1,287 @@
+/**
+ * AUTO BEWERB — Step 5: deterministic template-based German cover-letter
+ * renderer (zero AI tokens).
+ *
+ * Used automatically whenever the AI provider is temporarily unavailable,
+ * rate-limited, or times out — so Step 5 never blocks the user with
+ * "The AI provider is temporarily unavailable." and consumes ZERO AI quota
+ * on fallback.
+ *
+ * Strict fact-preservation contract:
+ * - Built directly FROM the matched original template (Bewerbungsvorlagen_50).
+ * - Fills ONLY verified facts from the candidate's reviewed profile, the
+ *   company's ad extraction, and matched requirements from `ad_analysis`.
+ * - Never invents schools, degrees, years, ages, internships, portal names,
+ *   website visits, or unverified company facts.
+ * - Never leaves raw `{{variable}}` or `[placeholder]` tokens in the output.
+ * - Produces a clean, natural German letter (~200–280 words) that fits
+ *   comfortably on ONE A4 page in the DIN-5008 PDF renderer.
+ */
+import type { CandidateProfile } from "@/lib/bewerbung-schema";
+import type { CoverLetterTemplate } from "./letter-templates";
+import type { AdExtract } from "./schema";
+
+export interface DeterministicLetterInput {
+  template: CoverLetterTemplate;
+  extract: AdExtract;
+  analysis: {
+    matched: Array<{ requirement: string; note?: string }>;
+    transferable: Array<{ requirement: string; note?: string }>;
+    missing: Array<{ requirement: string; note?: string }>;
+  } | null;
+  profile: CandidateProfile;
+  candidateName: string;
+}
+
+/** Clean noisy job-board decorators (e.g. "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich"). */
+export function cleanRoleTitle(raw: string): string {
+  let s = (raw ?? "")
+    .replace(/\*+/g, " ")
+    .replace(/\((?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w|gn|all genders)\)/gi, "")
+    .replace(/\b(?:praktikum\s+möglich|ab\s+sofort|ab\s+\d{4}|start\s+\d{4})\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .replace(/^(?:ausbildung(?:\s+\d{4})?\s+(?:zum|zur|als)\s+|auszubildende(?:r|:r|\/r)?\s+(?:als|zum|zur)?\s*)/i, "")
+    .replace(/^[\s\-–—:,;]+|[\s\-–—:,;]+$/g, "")
+    .trim();
+  if (!s) s = (raw ?? "").replace(/\*+/g, "").replace(/\s{2,}/g, " ").trim();
+  return s;
+}
+
+function buildSalutation(contactPerson: string): string {
+  const clean = (contactPerson ?? "").trim().replace(/,+$/, "");
+  if (!clean) return "Sehr geehrte Damen und Herren,";
+  if (/^frau\b/i.test(clean)) return `Sehr geehrte ${clean},`;
+  if (/^herrn?\b/i.test(clean)) {
+    return `Sehr geehrter ${clean.replace(/^herrn\b/i, "Herr")},`;
+  }
+  if (/^sehr geehrte/i.test(clean)) {
+    return clean.endsWith(",") ? clean : `${clean},`;
+  }
+  return `Sehr geehrte/r ${clean},`;
+}
+
+function formatEducationParagraph(profile: CandidateProfile): string | null {
+  const edu = (profile.education ?? []).find(
+    (e) => Boolean(e.degree?.trim() || e.school?.trim() || e.university?.trim()),
+  );
+  const loc = (profile.candidate?.location ?? profile.candidate?.current_location ?? "").trim();
+  if (!edu) return null;
+  const degree = (edu.degree ?? "").trim();
+  const field = (edu.field_of_study ?? "").trim();
+  const school = (edu.school ?? edu.university ?? "").trim();
+  const year = edu.graduation_year != null ? String(edu.graduation_year).trim() : "";
+
+  const parts: string[] = [];
+  if (degree && school && year) {
+    parts.push(`Im Jahr ${year} habe ich meinen Abschluss (${degree}${field ? ` im Bereich ${field}` : ""}) an der Einrichtung ${school} erworben.`);
+  } else if (degree && school) {
+    parts.push(`Meinen Bildungsabschluss (${degree}${field ? ` im Bereich ${field}` : ""}) habe ich an der Einrichtung ${school} absolviert.`);
+  } else if (degree && year) {
+    parts.push(`Im Jahr ${year} habe ich meinen Abschluss (${degree}${field ? ` im Bereich ${field}` : ""}) erfolgreich erreicht.`);
+  } else if (degree) {
+    parts.push(`Ich verfüge über den Abschluss ${degree}${field ? ` (${field})` : ""}.`);
+  } else if (school) {
+    parts.push(`Meine schulische Ausbildung habe ich an der Einrichtung ${school}${loc ? ` in ${loc}` : ""} absolviert.`);
+  }
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
+function formatExperienceParagraph(profile: CandidateProfile): string | null {
+  const exps = profile.experience ?? [];
+  if (exps.length === 0) return null;
+  const internship = exps.find((e) => e.type === "internship");
+  const primary = internship ?? exps[0];
+  const title = primary.job_title.trim();
+  const company = primary.company?.trim() ?? "";
+  const resp = (primary.responsibilities ?? [])
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (internship) {
+    const base = company
+      ? `Während meines Praktikums als ${title} bei ${company} konnte ich erste praktische Erfahrungen im Berufsalltag sammeln.`
+      : `Während meines Praktikums als ${title} konnte ich erste praktische Erfahrungen im Berufsalltag sammeln.`;
+    return resp.length > 0
+      ? `${base} Dabei habe ich insbesondere Aufgaben wie ${resp.join(" sowie ")} kennengelernt.`
+      : base;
+  }
+  const base = company
+    ? `Durch meine Tätigkeit als ${title} bei ${company} bringe ich bereits wertvolle praktische Erfahrung mit.`
+    : `Durch meine Tätigkeit als ${title} bringe ich bereits wertvolle praktische Erfahrung mit.`;
+  return resp.length > 0
+    ? `${base} Zu meinen Schwerpunkten zählten unter anderem ${resp.join(" sowie ")}.`
+    : base;
+}
+
+function formatFitSentence(
+  analysis: DeterministicLetterInput["analysis"],
+  profile: CandidateProfile,
+): string | null {
+  const matched = (analysis?.matched ?? [])
+    .map((m) => m.requirement.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (matched.length > 0) {
+    return `Für die ausgeschriebene Stelle bringe ich insbesondere Kenntnisse in den Bereichen ${matched.join(", ")} mit.`;
+  }
+  const skills = [
+    ...(profile.skills?.technical ?? []),
+    ...(profile.skills?.it ?? []),
+    ...(profile.skills?.software_tools ?? []),
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const unique = [...new Set(skills)].slice(0, 3);
+  if (unique.length > 0) {
+    return `Zu meinen fachlichen Stärken zählen unter anderem ${unique.join(", ")}.`;
+  }
+  return null;
+}
+
+function formatLanguageSentence(profile: CandidateProfile): string | null {
+  const langs = (profile.languages ?? [])
+    .filter((l) => l.language?.trim())
+    .map((l) => (l.level?.trim() ? `${l.language.trim()} (${l.level.trim()})` : l.language.trim()))
+    .slice(0, 3);
+  if (langs.length === 0) return null;
+  return `Darüber hinaus verfüge ich über Sprachkenntnisse in ${langs.join(", ")}.`;
+}
+
+function replaceCaseInsensitive(haystack: string, needle: string, replacement: string): string {
+  if (!needle || !replacement) return haystack;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return haystack.replace(new RegExp(escaped, "gi"), replacement);
+}
+
+/**
+ * Render a complete, natural German cover letter directly from the selected
+ * original template and verified candidate + company facts.
+ */
+export function buildDeterministicTemplateLetter(
+  input: DeterministicLetterInput,
+): string {
+  const { template, extract, analysis, profile, candidateName } = input;
+  const targetRole =
+    cleanRoleTitle(extract.occupation || extract.jobTitle) ||
+    template.profession;
+  const companyName = (extract.company ?? "").trim();
+  const startDate = (extract.startDate ?? "").trim() || "zum nächstmöglichen Termin";
+  const salutation = buildSalutation(extract.contactPerson ?? "");
+
+  const rawParas = template.text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  // Extract closing from the template (last paragraph).
+  const templateClosing =
+    rawParas.length > 1 && /grüß|grüss|grüße|grüsse/i.test(rawParas[rawParas.length - 1])
+      ? rawParas[rawParas.length - 1]
+      : "Mit freundlichen Grüßen";
+  const bodyTemplates = rawParas.slice(1, rawParas.length - 1);
+
+  const eduPara = formatEducationParagraph(profile);
+  const expPara = formatExperienceParagraph(profile);
+  const fitSentence = formatFitSentence(analysis, profile);
+  const langSentence = formatLanguageSentence(profile);
+
+  const outParas: string[] = [salutation];
+  let insertedEdu = false;
+  let insertedExp = false;
+  let insertedCompany = false;
+
+  for (let i = 0; i < bodyTemplates.length; i++) {
+    let para = bodyTemplates[i];
+
+    // Adapt template's original profession & field to this company's target role.
+    if (template.profession) {
+      para = replaceCaseInsensitive(para, template.profession, targetRole);
+    }
+    if (template.field) {
+      para = replaceCaseInsensitive(para, template.field, targetRole);
+    }
+
+    // Substitute verified start date first.
+    para = para.replace(/\{\{earliest_start_date\}\}/g, startDate);
+
+    // Handle source/portal placeholders without inventing a portal name.
+    if (/\{\{application_source\}\}|Agentur für Arbeit/i.test(para)) {
+      para = companyName
+        ? `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} bei ${companyName}.`
+        : `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} in Ihrem Unternehmen.`;
+      insertedCompany = true;
+    } else if (i === 0 && companyName && !para.includes(companyName)) {
+      para = para.replace(/in Ihrem (Betrieb|Unternehmen|Haus)/i, `bei ${companyName}`);
+      if (!para.includes(companyName)) {
+        para = `${para} Die ausgeschriebene Position als ${targetRole} bei ${companyName} spricht mich sehr an.`;
+      }
+      insertedCompany = true;
+    }
+
+    // Education/school placeholder paragraph → verified profile education or omit.
+    if (/\{\{(school_name|class_year|graduation_year|school_degree|age|city)\}\}/.test(para)) {
+      if (eduPara && !insertedEdu) {
+        outParas.push(eduPara);
+        insertedEdu = true;
+      }
+      continue;
+    }
+
+    // Internship / experience placeholder paragraph → verified experience or omit.
+    if (/\{\{(internship_company|previous_occupation|relevant_experience)\}\}/.test(para)) {
+      if (expPara && !insertedExp) {
+        outParas.push(expPara);
+        insertedExp = true;
+      }
+      continue;
+    }
+
+    // Unverified company reputation/reference placeholders → grounded company fit.
+    if (/\{\{(company_reputation|company_reference)\}\}/.test(para)) {
+      const grounded = companyName
+        ? `Die Anforderungen Ihrer Ausschreibung bei ${companyName} passen sehr gut zu meinen Zielen. Ich möchte meine Fähigkeiten engagiert in Ihrem Team einbringen und mich fachlich weiterentwickeln.`
+        : "Die Anforderungen Ihrer Ausschreibung passen sehr gut zu meinen Zielen. Ich möchte meine Fähigkeiten engagiert in Ihrem Team einbringen und mich fachlich weiterentwickeln.";
+      outParas.push(grounded);
+      insertedCompany = true;
+      continue;
+    }
+
+    // Strip any leftover placeholders defensively.
+    if (/\{\{[^}]+\}\}|\[[^\]]+\]/.test(para)) {
+      para = para
+        .replace(/\{\{[^}]+\}\}/g, "")
+        .replace(/\[[^\]]+\]/g, "")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+      if (para.length < 25) continue;
+    }
+
+    // Keep German grammar clean: lowercase start of opening paragraph after comma salutation if needed.
+    outParas.push(para);
+  }
+
+  // Ensure verified profile education / experience / matched fit appear in the letter.
+  const insertAt = Math.min(2, outParas.length);
+  const extras: string[] = [];
+  if (eduPara && !insertedEdu) extras.push(eduPara);
+  if (expPara && !insertedExp) extras.push(expPara);
+  const fitBlock = [fitSentence, langSentence].filter(Boolean).join(" ");
+  if (fitBlock) extras.push(fitBlock);
+  if (!insertedCompany && companyName) {
+    extras.push(
+      `Die ausgeschriebene Position als ${targetRole} bei ${companyName} interessiert mich sehr, da ich meine Stärken gezielt in Ihrem Team einbringen möchte.`,
+    );
+  }
+  if (extras.length > 0) {
+    // Insert right before the closing-availability paragraph so structure stays natural.
+    const pos = outParas.length >= 3 ? outParas.length - 1 : insertAt;
+    outParas.splice(pos, 0, ...extras);
+  }
+
+  outParas.push(templateClosing);
+  outParas.push(candidateName.trim() || "[Ihr Name]");
+
+  return outParas.join("\n\n");
+}

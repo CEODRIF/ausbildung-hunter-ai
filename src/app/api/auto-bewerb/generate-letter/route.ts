@@ -17,11 +17,34 @@ import {
 } from "@/lib/auto-bewerb/prompts";
 import { autoBewerbLetterSchema } from "@/lib/auto-bewerb/schema";
 import { getAutoBewerbCompany, getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
+import { AIProviderError } from "@/lib/ai-provider";
 import { getCoverLetterTemplate } from "@/lib/auto-bewerb/letter-templates";
 import { selectBestCoverLetterTemplate } from "@/lib/auto-bewerb/letter-template-match";
+import { buildDeterministicTemplateLetter } from "@/lib/auto-bewerb/letter-fallback";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/** Compact raw ad excerpt for the letter prompt: the full structured
+ *  extraction + match analysis already carry every requirement, so huge
+ *  raw ads do not need to burn thousands of input tokens. */
+const LETTER_RAW_AD_MAX_CHARS = 2_200;
+const LETTER_MAX_TOKENS = 700;
+const LETTER_RETRY_DELAY_MS = 600;
+
+function compactAdRaw(raw: string): string {
+  const clean = (raw ?? "").replace(/\n{3,}/g, "\n\n").trim();
+  return clean.length <= LETTER_RAW_AD_MAX_CHARS
+    ? clean
+    : `${clean.slice(0, LETTER_RAW_AD_MAX_CHARS)}…`;
+}
+
+function isRetryableProviderError(error: unknown): boolean {
+  return error instanceof AIProviderError && error.retryable;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * AUTO BEWERB — Step 5: the individualized Anschreiben for ONE company.
@@ -184,7 +207,7 @@ export async function POST(request: Request) {
 
   const prompt = buildAutoBewerbLetterPrompt({
     profileText: formatProfileForPrompt(profile.extracted),
-    adFenced: fenceAdText(bundle.company.ad_raw),
+    adFenced: fenceAdText(compactAdRaw(bundle.company.ad_raw)),
     extract,
     analysis: bundle.company.ad_analysis,
     candidateName,
@@ -199,10 +222,26 @@ export async function POST(request: Request) {
   if (!work) {
     work = (async () => {
       try {
-        return await provider().generateText([{ role: "user", content: prompt }], 120_000, {
+        const genOpts = {
           temperature: 0.3,
+          maxTokens: LETTER_MAX_TOKENS,
           systemPrompt: AUTO_BEWERB_LETTER_SYSTEM_PROMPT,
-        });
+        };
+        try {
+          return await provider().generateText(
+            [{ role: "user", content: prompt }],
+            30_000,
+            genOpts,
+          );
+        } catch (firstError) {
+          if (!isRetryableProviderError(firstError)) throw firstError;
+          await wait(LETTER_RETRY_DELAY_MS);
+          return await provider().generateText(
+            [{ role: "user", content: prompt }],
+            20_000,
+            genOpts,
+          );
+        }
       } finally {
         // Drop the entry once the work has settled (identity check: a later
         // identical request may have registered a NEW promise).
@@ -239,6 +278,37 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     await releaseFeatureOp(user.id, "cover_letter", runId);
+    if (isRetryableProviderError(error)) {
+      const fallbackText = buildDeterministicTemplateLetter({
+        template: template!,
+        extract,
+        analysis: bundle.company.ad_analysis,
+        profile: profile.extracted,
+        candidateName,
+      });
+      const checkedFallback = autoBewerbLetterSchema.safeParse({
+        text: fallbackText,
+        tone: "professional",
+      });
+      if (checkedFallback.success) {
+        console.warn("[auto-bewerb-letter] transient AI outage — served deterministic template fallback", {
+          code: (error as AIProviderError).code,
+          templateId: template!.id,
+        });
+        return NextResponse.json(
+          {
+            letter: {
+              ...checkedFallback.data,
+              templateId: template!.id,
+              templatePage: template!.page,
+              templateTitle: template!.title,
+            },
+            source: "template",
+          },
+          { headers: rateLimitHeaders(limited) },
+        );
+      }
+    }
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "AI request failed." },
       { status: 400 },

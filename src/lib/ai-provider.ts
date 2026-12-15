@@ -27,6 +27,8 @@ export type AIMessage = {
 export type GenerateTextOptions = {
   temperature?: number;
   systemPrompt?: string;
+  /** Optional completion token ceiling to keep structured/letter outputs concise and low-cost. */
+  maxTokens?: number;
 };
 
 /**
@@ -339,6 +341,9 @@ async function requestChat(
     stream,
   };
   if (typeof genOpts?.temperature === "number") payload.temperature = genOpts.temperature;
+  if (typeof genOpts?.maxTokens === "number" && genOpts.maxTokens > 0) {
+    payload.max_tokens = Math.floor(genOpts.maxTokens);
+  }
   const started = Date.now();
   let response: Response;
   try {
