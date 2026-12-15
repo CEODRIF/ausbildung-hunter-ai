@@ -468,9 +468,13 @@ export function formatProfileForPrompt(profile: CandidateProfile | null): string
   promptLine(lines, "Name", c.full_name);
   promptLine(lines, "Ort", c.location ?? c.current_location);
   promptLine(lines, "Land", c.country);
+  promptLine(lines, "Staatsangehörigkeit", c.nationality);
+  promptLine(lines, "Geburtsdatum", c.date_of_birth);
+  promptLine(lines, "Führerschein", c.driving_license);
   promptLine(lines, "E-Mail", c.contact?.email);
   promptLine(lines, "Telefon", c.contact?.phone);
   promptLine(lines, "LinkedIn", c.contact?.linkedin);
+  promptLine(lines, "Profil", profile.summary);
   const targets = (profile.target_roles ?? [])
     .map((r) => r.role)
     .filter((r) => r.trim());
@@ -479,7 +483,18 @@ export function formatProfileForPrompt(profile: CandidateProfile | null): string
     promptLine(
       lines,
       "Bildung",
-      [e.degree, e.field_of_study, e.school ?? e.university, e.graduation_year ? `Abschluss ${e.graduation_year}` : ""]
+      [
+        e.degree,
+        e.field_of_study,
+        e.school ?? e.university,
+        e.location,
+        e.start_date && e.graduation_year
+          ? `${e.start_date}–${e.graduation_year}`
+          : e.graduation_year
+            ? `Abschluss ${e.graduation_year}`
+            : e.start_date,
+        e.description,
+      ]
         .filter(Boolean)
         .join(", "),
     );
@@ -488,7 +503,7 @@ export function formatProfileForPrompt(profile: CandidateProfile | null): string
     promptLine(lines, "Ausbildung/Weiterbildung", [t.name, t.provider, t.year].filter(Boolean).join(", "));
   }
   for (const x of profile.experience ?? []) {
-    const head = [x.job_title, x.company, x.start_date, x.end_date].filter(Boolean).join(", ");
+    const head = [x.job_title, x.company, x.location, x.start_date, x.end_date].filter(Boolean).join(", ");
     const resp = (x.responsibilities ?? []).filter((r) => r.trim()).join("; ");
     promptLine(lines, "Berufserfahrung", [head, resp].filter(Boolean).join(" — "));
   }

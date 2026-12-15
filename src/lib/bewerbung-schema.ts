@@ -3,12 +3,17 @@ import { z } from "zod";
 const stringOrNull = z.string().trim().max(500).nullable().default(null);
 const stringArray = z.array(z.string().trim().min(1).max(200)).default([]);
 
+const optionalNullableString = z.string().max(1500).nullable().optional();
+
 export const candidateProfileSchema = z.object({
   candidate: z
     .object({
       full_name: stringOrNull,
       /** Chosen by the user in the profile review (never guessed). */
       gender: z.enum(["male", "female"]).nullable().optional(),
+      nationality: optionalNullableString,
+      date_of_birth: optionalNullableString,
+      driving_license: optionalNullableString,
       location: stringOrNull,
       country: stringOrNull,
       current_location: stringOrNull,
@@ -30,6 +35,8 @@ export const candidateProfileSchema = z.object({
       target_location: [],
       contact: { email: null, phone: null, linkedin: null },
     }),
+  /** Optional short profile bio (Profil) entered by the candidate. */
+  summary: optionalNullableString,
   goal: z.enum(["ausbildung", "arbeit"]),
   education: z
     .array(
@@ -38,6 +45,8 @@ export const candidateProfileSchema = z.object({
         university: stringOrNull,
         degree: stringOrNull,
         field_of_study: stringOrNull,
+        location: optionalNullableString,
+        start_date: optionalNullableString,
         graduation_year: z
           .union([
             z.number().int().min(1900).max(2100),
@@ -45,6 +54,7 @@ export const candidateProfileSchema = z.object({
             z.null(),
           ])
           .default(null),
+        description: optionalNullableString,
         education_level: stringOrNull,
         source: z
           .enum(["ai_extracted", "user_provided"])
@@ -69,6 +79,7 @@ export const candidateProfileSchema = z.object({
       z.object({
         job_title: z.string().min(1).max(300),
         company: stringOrNull,
+        location: optionalNullableString,
         responsibilities: stringArray,
         start_date: stringOrNull,
         end_date: stringOrNull,

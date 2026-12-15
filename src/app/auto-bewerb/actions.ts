@@ -18,7 +18,7 @@ import {
   saveAutoBewerbEmailTemplate,
   saveAutoBewerbProfile,
   updateAutoBewerbCompany,
-  updateAutoBewerbProfileExtract,
+  upsertManualAutoBewerbProfile,
   type AutoBewerbBatchItemError,
   type AutoBewerbBatchResult,
   type AutoBewerbCompanyPatch,
@@ -98,13 +98,13 @@ export async function refreshWorkspaceAction(options?: { catchUp?: boolean }): P
 // Step 1 — profile (extracted data review / correction)
 // ---------------------------------------------------------------------------
 
-/** Persist the user's CORRECTIONS of the analyzed profile (file untouched). */
+/** Persist the user's manually entered (or edited) candidate profile. */
 export async function saveProfileExtractAction(
   extracted: CandidateProfile,
 ): Promise<ActionResult<{ ok: true }>> {
   const { user } = await getCurrentUserAndProfile();
   if (!user) return unauthorized();
-  const res = await updateAutoBewerbProfileExtract(user.id, extracted);
+  const res = await upsertManualAutoBewerbProfile(user.id, extracted);
   return toResult(res) as ActionResult<{ ok: true }>;
 }
 

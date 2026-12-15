@@ -1,11 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertTriangle, FileText, Image as ImageIcon, RefreshCw, Trash2, UploadCloud } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardEdit,
+  FileText,
+  Image as ImageIcon,
+  Pencil,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
+import {
+  createEmptyManualProfile,
+  validateManualProfile,
+  type ManualProfileMissingField,
+} from "@/lib/auto-bewerb/manual-profile";
 import {
   deleteProfileAction,
   saveProfileExtractAction,
@@ -13,7 +27,6 @@ import {
 import { SignatureUpload } from "./signature-upload";
 import { Note, SectionCard, useAutoBewerb, useSaveFlash } from "./shared";
 
-const ACCEPT = ".pdf,.doc,.docx,.png,.jpg,.jpeg";
 const PHOTO_ACCEPT = ".jpg,.jpeg,.png,.webp";
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 /** Client pre-check only — the server re-validates from magic bytes. */
@@ -80,83 +93,114 @@ function fmtDate(iso: string, locale: string): string {
   }
 }
 
-const s2a = (s: string | null | undefined): string[] =>
-  s ? s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean) : [];
-const a2s = (a: string[]): string => a.join(", ");
+const MISSING_LABEL_KEY: Record<ManualProfileMissingField, string> = {
+  full_name: "autoBewerb.fullName",
+  professional_title: "autoBewerb.manualProfessionalTitle",
+  gender: "autoBewerb.gender",
+  email: "autoBewerb.email",
+  phone: "autoBewerb.phone",
+  location: "autoBewerb.currentLocation",
+  nationality: "autoBewerb.nationality",
+  date_of_birth: "autoBewerb.dateOfBirth",
+  driving_license: "autoBewerb.drivingLicense",
+  summary: "autoBewerb.summarySection",
+  experience: "autoBewerb.experienceSection",
+  education: "autoBewerb.educationSection",
+  skills: "autoBewerb.skillsSection",
+  languages: "autoBewerb.languagesSection",
+};
 
 /**
- * Step 1 — CV upload + analysis + review/correction.
+ * Step 1 — Manual CV profile entry + verification + review (plus optional
+ * profile photo and signature).
  *
- * Upload → POST /api/auto-bewerb/cv-analyze (the route persists the profile
- * server-side; the client only refreshes). Review → local draft of the
- * CandidateProfile, saved via saveProfileExtractAction (the uploaded file is
- * NEVER touched — corrections only change the extracted data).
+ * Replaces automatic CV upload/AI parsing with a mandatory, structured manual
+ * form matching the standard German CV layout so every downstream tailored CV
+ * (Step 4) and cover letter (Step 5) uses 100% accurate, user-verified facts.
  */
 export function Step1Cv() {
   const { ws, refresh, notify, goToStep, patchWs } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
-  const fileInput = useRef<HTMLInputElement>(null);
-  const replaceInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const photoReplaceInput = useRef<HTMLInputElement>(null);
+
+  const [draft, setDraft] = useState<CandidateProfile | null>(null);
+  const [missingFields, setMissingFields] = useState<ManualProfileMissingField[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [saved, flashSaved] = useSaveFlash();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [confirmPhotoRemove, setConfirmPhotoRemove] = useState(false);
   const [removingPhoto, setRemovingPhoto] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
-  const [reused, setReused] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [draft, setDraft] = useState<CandidateProfile | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, flashSaved] = useSaveFlash();
 
   const profile = ws.profile;
   const extracted = profile?.extracted ?? null;
 
-  const onFile = async (file: File | undefined | null) => {
-    if (!file) return;
-    setAnalyzing(true);
-    setAnalyzeError(null);
-    setReused(false);
-    setDraft(null);
-    const fd = new FormData();
-    fd.append("file", file);
-    try {
-      const res = await fetch("/api/auto-bewerb/cv-analyze", { method: "POST", body: fd });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; reused?: boolean };
-      if (!res.ok) {
-        setAnalyzeError(data.error ?? t("autoBewerb.cvAnalyzeError"));
-      } else {
-        setReused(Boolean(data.reused));
-        await refresh();
-        notify("success", t("autoBewerb.saved"));
+  const startManualFill = () => {
+    setMissingFields([]);
+    if (extracted) {
+      const cloned = structuredClone(extracted);
+      if (cloned.experience.length === 0) {
+        cloned.experience = createEmptyManualProfile().experience;
       }
-    } catch {
-      setAnalyzeError(t("autoBewerb.cvAnalyzeError"));
-    } finally {
-      setAnalyzing(false);
-      if (fileInput.current) fileInput.current.value = "";
-      if (replaceInput.current) replaceInput.current.value = "";
+      if (cloned.education.length === 0) {
+        cloned.education = createEmptyManualProfile().education;
+      }
+      if (cloned.languages.length === 0) {
+        cloned.languages = createEmptyManualProfile().languages;
+      }
+      setDraft(cloned);
+    } else {
+      setDraft(createEmptyManualProfile());
     }
   };
 
-  const startEdit = () => {
-    if (extracted) setDraft(structuredClone(extracted));
-  };
-
-  const saveDraft = async () => {
-    if (!draft) return;
-    setSaving(true);
-    // graduation_year accepts a 4-digit year as a number (schema: number|string|null).
-    const normalized = structuredClone(draft) as CandidateProfile;
+  const normalizeDraft = (raw: CandidateProfile): CandidateProfile => {
+    const normalized: CandidateProfile = structuredClone(raw);
+    normalized.candidate.location = normalized.candidate.current_location ?? normalized.candidate.location ?? null;
+    normalized.experience = normalized.experience
+      .map((ex) => ({
+        ...ex,
+        responsibilities: ex.responsibilities.map((r) => r.trim()).filter(Boolean),
+      }))
+      .filter((ex) => ex.job_title.trim().length > 0 || (ex.company ?? "").trim().length > 0);
+    normalized.education = normalized.education.filter(
+      (ed) =>
+        (ed.degree ?? "").trim().length > 0 ||
+        (ed.school ?? ed.university ?? "").trim().length > 0,
+    );
+    normalized.skills = {
+      technical: normalized.skills.technical.map((x) => x.trim()).filter(Boolean),
+      software_tools: normalized.skills.software_tools.map((x) => x.trim()).filter(Boolean),
+      marketing: normalized.skills.marketing.map((x) => x.trim()).filter(Boolean),
+      it: normalized.skills.it.map((x) => x.trim()).filter(Boolean),
+      soft: normalized.skills.soft.map((x) => x.trim()).filter(Boolean),
+    };
+    normalized.languages = normalized.languages.filter((l) => l.language.trim().length > 0);
+    normalized.target_roles = (normalized.target_roles ?? []).filter((r) => r.role.trim().length > 0);
     for (const ed of normalized.education) {
       if (typeof ed.graduation_year === "string" && /^\d{4}$/.test(ed.graduation_year.trim())) {
         ed.graduation_year = Number(ed.graduation_year.trim());
       }
     }
+    return normalized;
+  };
+
+  const saveDraft = async () => {
+    if (!draft) return;
+    const normalized = normalizeDraft(draft);
+    const check = validateManualProfile(normalized);
+    if (!check.valid) {
+      setMissingFields(check.missing);
+      notify("error", t("autoBewerb.manualRequiredNote"));
+      return;
+    }
+    setMissingFields([]);
+    setSaving(true);
     const res = await saveProfileExtractAction(normalized);
     setSaving(false);
     if (res.ok) {
@@ -174,6 +218,7 @@ export function Step1Cv() {
     // a server failure re-reads the workspace so the truth is restored.
     setConfirmDelete(false);
     setDraft(null);
+    setMissingFields([]);
     patchWs?.((prev) => ({ ...prev, profile: null }));
     setDeleting(true);
     const res = await deleteProfileAction();
@@ -246,79 +291,629 @@ export function Step1Cv() {
 
   const editing = draft !== null;
   const d = draft;
+  const liveValidation = d ? validateManualProfile(d) : null;
+  const missingSet = new Set(missingFields);
+  const errRing = (field: ManualProfileMissingField) =>
+    missingSet.has(field) ? "border-danger ring-1 ring-danger/40" : undefined;
+
+  const setProfessionalTitle = (value: string) => {
+    if (!d) return;
+    const trimmed = value;
+    const rest = (d.target_roles ?? []).slice(1);
+    setDraft({
+      ...d,
+      target_roles: trimmed
+        ? [{ role: trimmed, reason: "user_provided", source: "user_provided" }, ...rest]
+        : rest,
+    });
+  };
 
   return (
     <div className="space-y-5">
-      <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
-      <input ref={replaceInput} type="file" accept={ACCEPT} className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
       <input ref={photoInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
       <input ref={photoReplaceInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
 
-      {/* Upload / file meta */}
+      {/* Top card: Manual CV entry CTA or verified status summary */}
       <SectionCard
-        title={t("autoBewerb.cvUploadTitle")}
+        title={t("autoBewerb.manualFillTitle")}
         icon="user"
         aside={
-          profile && (
+          profile && !editing ? (
             <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => replaceInput.current?.click()}>
-                <RefreshCw size={14} />
-                {t("autoBewerb.cvUploadReplace")}
+              <Button variant="secondary" size="sm" onClick={startManualFill}>
+                <Pencil size={14} />
+                {t("autoBewerb.manualEditButton")}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
                 <Trash2 size={14} />
                 {t("autoBewerb.cvDeleteButton")}
               </Button>
             </div>
-          )
+          ) : undefined
         }
       >
-        {!profile ? (
-          <div>
-            <p className="mb-4 text-sm leading-6 text-muted">{t("autoBewerb.cvUploadHint")}</p>
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              disabled={analyzing}
-              className="flex w-full flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-line-strong bg-surface-2/50 px-6 py-12 text-center transition-colors hover:border-accent hover:bg-accent-soft/30 disabled:opacity-60"
-            >
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-                {analyzing ? <RefreshCw size={26} className="animate-spin" /> : <UploadCloud size={26} strokeWidth={1.6} />}
-              </span>
-              <span className="text-sm font-bold text-ink">
-                {analyzing ? t("autoBewerb.cvAnalyzing") : t("autoBewerb.cvUploadButton")}
-              </span>
-              <span className="text-xs text-muted">{t("autoBewerb.cvUploadHint")}</span>
-            </button>
-            {analyzeError && (
-              <div className="mt-4">
-                <Note kind="error">{analyzeError}</Note>
-              </div>
+        {!profile && !editing ? (
+          <div className="flex flex-col items-center gap-4 rounded-3xl border-2 border-dashed border-line-strong bg-surface-2/50 px-6 py-10 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <ClipboardEdit size={26} strokeWidth={1.7} />
+            </span>
+            <p className="max-w-xl text-sm leading-6 text-muted">{t("autoBewerb.manualFillDesc")}</p>
+            <Button variant="primary" size="md" onClick={startManualFill}>
+              <ClipboardEdit size={16} />
+              {t("autoBewerb.manualFillButton")}
+            </Button>
+          </div>
+        ) : profile && !editing ? (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">
+              <CheckCircle2 size={14} />
+              {t("autoBewerb.manualVerifiedBadge")}
+            </span>
+            {extracted?.candidate.full_name && (
+              <span className="font-semibold text-ink">{extracted.candidate.full_name}</span>
             )}
+            <span className="text-muted">
+              {t("autoBewerb.manualUpdatedAt")}: {fmtDate(profile.analyzedAt, locale)}
+            </span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <span className="flex items-center gap-2 font-semibold text-ink">
-              <FileText size={16} className="text-accent" />
-              {profile.fileName}
-            </span>
-            <span className="text-muted">{fmtSize(profile.sizeBytes)}</span>
-            <span className="text-muted">
-              {t("autoBewerb.cvAnalyzedAt")}: {fmtDate(profile.analyzedAt, locale)}
-            </span>
-          </div>
-        )}
-        {reused && profile && (
-          <div className="mt-3">
-            <Note kind="info">{t("autoBewerb.cvReusedNote")}</Note>
-          </div>
-        )}
-        {profile && !profile.extracted && (
-          <div className="mt-3">
-            <Note kind="error">{t("autoBewerb.cvNoExtract")}</Note>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p className="text-muted">{t("autoBewerb.manualFillDesc")}</p>
+            {liveValidation && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs font-semibold text-ink-soft">
+                {t("autoBewerb.manualProgressLabel")}:{" "}
+                <strong className={liveValidation.valid ? "text-success" : "text-accent"}>
+                  {liveValidation.completedSections} / {liveValidation.totalSections}
+                </strong>
+              </span>
+            )}
           </div>
         )}
       </SectionCard>
+
+      {/* Manual entry / edit form */}
+      {editing && d && (
+        <SectionCard
+          title={t("autoBewerb.manualFillTitle")}
+          aside={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDraft(null);
+                  setMissingFields([]);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void saveDraft()} disabled={saving}>
+                {saving ? t("autoBewerb.saving") : saved ? t("autoBewerb.saved") : t("autoBewerb.manualSaveVerifyButton")}
+              </Button>
+            </div>
+          }
+        >
+          {missingFields.length > 0 && (
+            <div className="mb-5">
+              <Note kind="error">
+                <span className="font-semibold">{t("autoBewerb.manualRequiredNote")}</span>{" "}
+                {missingFields.map((f) => t(MISSING_LABEL_KEY[f])).join(" · ")}
+              </Note>
+            </div>
+          )}
+
+          <div className="space-y-6">
+            {/* 1. Personal & Contact */}
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-ink">{t("autoBewerb.personalSection")}</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label={`${t("autoBewerb.fullName")} *`}
+                  value={d.candidate.full_name ?? ""}
+                  className={errRing("full_name")}
+                  onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, full_name: e.target.value || null } })}
+                />
+                <Input
+                  label={t("autoBewerb.manualProfessionalTitle")}
+                  placeholder={t("autoBewerb.professionalTitlePlaceholder")}
+                  value={d.target_roles?.[0]?.role ?? ""}
+                  className={errRing("professional_title")}
+                  onChange={(e) => setProfessionalTitle(e.target.value)}
+                />
+                <label className="block text-sm">
+                  <span className="mb-1.5 block font-medium">{t("autoBewerb.gender")} *</span>
+                  <div
+                    className={`flex gap-2 rounded-xl ${missingSet.has("gender") ? "p-1 ring-1 ring-danger" : ""}`}
+                    role="radiogroup"
+                    aria-label={t("autoBewerb.gender")}
+                  >
+                    {(
+                      [
+                        ["male", "autoBewerb.genderMale"],
+                        ["female", "autoBewerb.genderFemale"],
+                      ] as const
+                    ).map(([val, key]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        role="radio"
+                        aria-checked={(d.candidate.gender ?? null) === val}
+                        onClick={() => setDraft({ ...d, candidate: { ...d.candidate, gender: val } })}
+                        className={`rounded-lg border px-4 py-2 text-sm transition ${
+                          (d.candidate.gender ?? null) === val
+                            ? "border-accent bg-accent-soft font-semibold text-accent"
+                            : "border-line bg-surface text-muted hover:border-line-strong"
+                        }`}
+                      >
+                        {t(key)}
+                      </button>
+                    ))}
+                  </div>
+                </label>
+                <Input
+                  label={`${t("autoBewerb.email")} *`}
+                  type="email"
+                  value={d.candidate.contact.email ?? ""}
+                  className={errRing("email")}
+                  onChange={(e) =>
+                    setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, email: e.target.value || null } } })
+                  }
+                />
+                <Input
+                  label={`${t("autoBewerb.phone")} *`}
+                  value={d.candidate.contact.phone ?? ""}
+                  className={errRing("phone")}
+                  onChange={(e) =>
+                    setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, phone: e.target.value || null } } })
+                  }
+                />
+                <Input
+                  label={`${t("autoBewerb.currentLocation")} *`}
+                  value={d.candidate.current_location ?? d.candidate.location ?? ""}
+                  className={errRing("location")}
+                  onChange={(e) =>
+                    setDraft({
+                      ...d,
+                      candidate: { ...d.candidate, current_location: e.target.value || null, location: e.target.value || null },
+                    })
+                  }
+                />
+                <Input
+                  label={t("autoBewerb.nationality")}
+                  placeholder={t("autoBewerb.nationalityPlaceholder")}
+                  value={d.candidate.nationality ?? ""}
+                  className={errRing("nationality")}
+                  onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, nationality: e.target.value || null } })}
+                />
+                <Input
+                  label={t("autoBewerb.dateOfBirth")}
+                  placeholder={t("autoBewerb.dateOfBirthPlaceholder")}
+                  value={d.candidate.date_of_birth ?? ""}
+                  className={errRing("date_of_birth")}
+                  onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, date_of_birth: e.target.value || null } })}
+                />
+                <Input
+                  label={t("autoBewerb.drivingLicense")}
+                  placeholder={t("autoBewerb.drivingLicensePlaceholder")}
+                  value={d.candidate.driving_license ?? ""}
+                  className={errRing("driving_license")}
+                  onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, driving_license: e.target.value || null } })}
+                />
+                <Input
+                  label={`LinkedIn (${t("autoBewerb.optionalLabel")})`}
+                  value={d.candidate.contact.linkedin ?? ""}
+                  onChange={(e) =>
+                    setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, linkedin: e.target.value || null } } })
+                  }
+                />
+              </div>
+            </div>
+
+            {/* 2. Profil / Summary */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-ink">{t("autoBewerb.summarySection")}</h3>
+              <Textarea
+                rows={4}
+                placeholder={t("autoBewerb.summaryPlaceholder")}
+                value={d.summary ?? ""}
+                className={errRing("summary")}
+                onChange={(e) => setDraft({ ...d, summary: e.target.value || null })}
+              />
+            </div>
+
+            {/* 3. Berufserfahrung / Experience */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-ink">{t("autoBewerb.experienceSectionTitle")}</h3>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setDraft({
+                      ...d,
+                      experience: [
+                        ...d.experience,
+                        {
+                          job_title: "",
+                          company: null,
+                          location: null,
+                          responsibilities: [],
+                          start_date: null,
+                          end_date: null,
+                          type: "employment",
+                          source: "user_provided",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  {t("autoBewerb.addEntry")}
+                </Button>
+              </div>
+              <div className={`space-y-3 rounded-2xl ${missingSet.has("experience") ? "p-2 ring-1 ring-danger" : ""}`}>
+                {d.experience.map((ex, i) => (
+                  <div key={i} className="rounded-2xl border border-line bg-surface-2/40 p-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input
+                        label={`${t("autoBewerb.jobTitleField")} *`}
+                        value={ex.job_title}
+                        onChange={(e) =>
+                          setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, job_title: e.target.value } : x)) })
+                        }
+                      />
+                      <Input
+                        label={`${t("autoBewerb.companyField")} *`}
+                        value={ex.company ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, company: e.target.value || null } : x)) })
+                        }
+                      />
+                      <Input
+                        label={t("autoBewerb.experienceLocation")}
+                        value={ex.location ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, location: e.target.value || null } : x)) })
+                        }
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input
+                          label={`${t("autoBewerb.from")} *`}
+                          placeholder="07/2025"
+                          value={ex.start_date ?? ""}
+                          onChange={(e) =>
+                            setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, start_date: e.target.value || null } : x)) })
+                          }
+                        />
+                        <Input
+                          label={t("autoBewerb.to")}
+                          placeholder="10/2025"
+                          value={ex.end_date ?? ""}
+                          onChange={(e) =>
+                            setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, end_date: e.target.value || null } : x)) })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-2">
+                      <Textarea
+                        label={`${t("autoBewerb.responsibilities")} *`}
+                        hint={t("autoBewerb.newlineHint")}
+                        rows={3}
+                        value={ex.responsibilities.join("\n")}
+                        onChange={(e) =>
+                          setDraft({
+                            ...d,
+                            experience: d.experience.map((x, j) =>
+                              j === i
+                                ? {
+                                    ...x,
+                                    responsibilities: e.target.value.split("\n"),
+                                  }
+                                : x,
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    {d.experience.length > 1 && (
+                      <div className="mt-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setDraft({ ...d, experience: d.experience.filter((_, j) => j !== i) })}
+                          className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft"
+                        >
+                          {t("autoBewerb.removeEntry")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 4. Ausbildung & Studium / Education */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-ink">{t("autoBewerb.educationSectionTitle")}</h3>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setDraft({
+                      ...d,
+                      education: [
+                        ...d.education,
+                        {
+                          school: null,
+                          university: null,
+                          degree: null,
+                          field_of_study: null,
+                          location: null,
+                          start_date: null,
+                          graduation_year: null,
+                          description: null,
+                          education_level: null,
+                          source: "user_provided",
+                        },
+                      ],
+                    })
+                  }
+                >
+                  {t("autoBewerb.addEntry")}
+                </Button>
+              </div>
+              <div className={`space-y-3 rounded-2xl ${missingSet.has("education") ? "p-2 ring-1 ring-danger" : ""}`}>
+                {d.education.map((ed, i) => (
+                  <div key={i} className="rounded-2xl border border-line bg-surface-2/40 p-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Input
+                        label={`${t("autoBewerb.degree")} *`}
+                        value={ed.degree ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, degree: e.target.value || null } : x)) })
+                        }
+                      />
+                      <Input
+                        label={`${t("autoBewerb.institution")} *`}
+                        value={ed.school ?? ed.university ?? ""}
+                        onChange={(e) =>
+                          setDraft({
+                            ...d,
+                            education: d.education.map((x, j) =>
+                              j === i ? { ...x, school: e.target.value || null, university: e.target.value || null } : x,
+                            ),
+                          })
+                        }
+                      />
+                      <Input
+                        label={`${t("autoBewerb.fieldOfStudy")} (${t("autoBewerb.optionalLabel")})`}
+                        value={ed.field_of_study ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, field_of_study: e.target.value || null } : x)) })
+                        }
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <Input
+                          label={t("autoBewerb.educationStart")}
+                          placeholder="2021"
+                          value={ed.start_date ?? ""}
+                          onChange={(e) =>
+                            setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, start_date: e.target.value || null } : x)) })
+                          }
+                        />
+                        <Input
+                          label={t("autoBewerb.educationEnd")}
+                          placeholder="2022"
+                          value={String(ed.graduation_year ?? "")}
+                          onChange={(e) =>
+                            setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, graduation_year: e.target.value || null } : x)) })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-2">
+                      <Textarea
+                        label={t("autoBewerb.educationDescription")}
+                        placeholder={t("autoBewerb.educationDescriptionPlaceholder")}
+                        rows={2}
+                        value={ed.description ?? ""}
+                        onChange={(e) =>
+                          setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, description: e.target.value || null } : x)) })
+                        }
+                      />
+                    </div>
+                    {d.education.length > 1 && (
+                      <div className="mt-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setDraft({ ...d, education: d.education.filter((_, j) => j !== i) })}
+                          className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft"
+                        >
+                          {t("autoBewerb.removeEntry")}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 5. Kenntnisse / Skills */}
+            <div>
+              <h3 className="mb-2 text-sm font-bold text-ink">{t("autoBewerb.skillsSectionTitle")}</h3>
+              <div className={`grid gap-3 rounded-2xl sm:grid-cols-2 ${missingSet.has("skills") ? "p-2 ring-1 ring-danger" : ""}`}>
+                <Input
+                  label={t("autoBewerb.skillsTechnical")}
+                  hint={t("autoBewerb.commaHint")}
+                  value={d.skills.technical.join(",")}
+                  onChange={(e) => setDraft({ ...d, skills: { ...d.skills, technical: e.target.value.split(",") } })}
+                />
+                <Input
+                  label={t("autoBewerb.skillsSoft")}
+                  hint={t("autoBewerb.commaHint")}
+                  value={d.skills.soft.join(",")}
+                  onChange={(e) => setDraft({ ...d, skills: { ...d.skills, soft: e.target.value.split(",") } })}
+                />
+                <Input
+                  label={t("autoBewerb.skillsTools")}
+                  hint={t("autoBewerb.commaHint")}
+                  value={d.skills.software_tools.join(",")}
+                  onChange={(e) => setDraft({ ...d, skills: { ...d.skills, software_tools: e.target.value.split(",") } })}
+                />
+                <Input
+                  label={t("autoBewerb.skillsIt")}
+                  hint={t("autoBewerb.commaHint")}
+                  value={d.skills.it.join(",")}
+                  onChange={(e) => setDraft({ ...d, skills: { ...d.skills, it: e.target.value.split(",") } })}
+                />
+              </div>
+            </div>
+
+            {/* 6. Sprachen / Languages */}
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-ink">{t("autoBewerb.languagesSectionTitle")}</h3>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setDraft({
+                      ...d,
+                      languages: [...d.languages, { language: "", level: null, level_is_inferred: false, source: "user_provided" }],
+                    })
+                  }
+                >
+                  {t("autoBewerb.addEntry")}
+                </Button>
+              </div>
+              <div className={`space-y-2 rounded-2xl ${missingSet.has("languages") ? "p-2 ring-1 ring-danger" : ""}`}>
+                {d.languages.map((l, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      value={l.language}
+                      placeholder={t("autoBewerb.language")}
+                      onChange={(e) =>
+                        setDraft({ ...d, languages: d.languages.map((x, j) => (j === i ? { ...x, language: e.target.value } : x)) })
+                      }
+                      className="flex-1"
+                    />
+                    <Input
+                      value={l.level ?? ""}
+                      placeholder={t("autoBewerb.level")}
+                      onChange={(e) =>
+                        setDraft({ ...d, languages: d.languages.map((x, j) => (j === i ? { ...x, level: e.target.value || null } : x)) })
+                      }
+                      className="w-40"
+                    />
+                    {d.languages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setDraft({ ...d, languages: d.languages.filter((_, j) => j !== i) })}
+                        className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft"
+                      >
+                        {t("autoBewerb.removeEntry")}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bottom save bar */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDraft(null);
+                  setMissingFields([]);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button variant="primary" size="md" onClick={() => void saveDraft()} disabled={saving}>
+                <CheckCircle2 size={16} />
+                {saving ? t("autoBewerb.saving") : saved ? t("autoBewerb.saved") : t("autoBewerb.manualSaveVerifyButton")}
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      )}
+
+      {/* Read-only verified review (when profile is saved and not editing) */}
+      {extracted && !editing && (
+        <SectionCard
+          title={t("autoBewerb.cvReviewTitle")}
+          aside={
+            <Button variant="secondary" size="sm" onClick={startManualFill}>
+              {t("autoBewerb.editButton")}
+            </Button>
+          }
+        >
+          <div className="space-y-4 text-sm">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <MetaLine label={t("autoBewerb.fullName")} value={extracted.candidate.full_name} />
+              <MetaLine label={t("autoBewerb.manualProfessionalTitle").replace(" *", "")} value={extracted.target_roles?.[0]?.role} />
+              <MetaLine
+                label={t("autoBewerb.gender")}
+                value={
+                  extracted.candidate.gender === "male"
+                    ? t("autoBewerb.genderMale")
+                    : extracted.candidate.gender === "female"
+                      ? t("autoBewerb.genderFemale")
+                      : null
+                }
+              />
+              <MetaLine label={t("autoBewerb.email")} value={extracted.candidate.contact.email} />
+              <MetaLine label={t("autoBewerb.phone")} value={extracted.candidate.contact.phone} />
+              <MetaLine label={t("autoBewerb.currentLocation")} value={extracted.candidate.current_location ?? extracted.candidate.location} />
+              <MetaLine label={t("autoBewerb.nationality").replace(" *", "")} value={extracted.candidate.nationality} />
+              <MetaLine label={t("autoBewerb.dateOfBirth").replace(" *", "")} value={extracted.candidate.date_of_birth} />
+              <MetaLine label={t("autoBewerb.drivingLicense").replace(" *", "")} value={extracted.candidate.driving_license} />
+            </div>
+            {extracted.summary && (
+              <div>
+                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">
+                  {t("autoBewerb.summarySection").replace(" *", "")}
+                </p>
+                <p className="whitespace-pre-line text-sm leading-6 text-ink-soft">{extracted.summary}</p>
+              </div>
+            )}
+            <ReadOnlyList
+              label={t("autoBewerb.experienceSection")}
+              items={extracted.experience.map((e) =>
+                [e.job_title, e.company, e.location, [e.start_date, e.end_date].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+              )}
+            />
+            <ReadOnlyList
+              label={t("autoBewerb.educationSection")}
+              items={extracted.education.map((e) =>
+                [
+                  e.degree,
+                  e.school ?? e.university,
+                  e.field_of_study,
+                  [e.start_date, e.graduation_year ? String(e.graduation_year) : ""].filter(Boolean).join(" – "),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              )}
+            />
+            <ReadOnlyList
+              label={t("autoBewerb.skillsSection")}
+              items={[...extracted.skills.technical, ...extracted.skills.soft, ...extracted.skills.software_tools, ...extracted.skills.it]}
+            />
+            <ReadOnlyList
+              label={t("autoBewerb.languagesSection")}
+              items={extracted.languages.map((l) => `${l.language}${l.level ? ` (${l.level})` : ""}`)}
+            />
+            <div className="flex justify-end pt-2">
+              <Button variant="primary" size="sm" onClick={() => goToStep(2)}>
+                {t("common.continue")}
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      )}
 
       {/* Profile photo — optional, automatically used in every generated CV */}
       <SectionCard title={`${t("autoBewerb.photoTitle")} (${t("autoBewerb.photoOptional")})`}>
@@ -373,225 +968,8 @@ export function Step1Cv() {
       {/* Signature — one global upload, applied to every cover letter */}
       <SignatureUpload />
 
-      {/* Review / correction */}
-      {extracted && (
-        <SectionCard
-          title={t("autoBewerb.cvReviewTitle")}
-          aside={
-            editing ? (
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setDraft(null)}>
-                  {t("common.cancel")}
-                </Button>
-                <Button variant="primary" size="sm" onClick={() => void saveDraft()} disabled={saving}>
-                  {saving ? t("autoBewerb.saving") : saved ? t("autoBewerb.saved") : t("autoBewerb.cvSaveButton")}
-                </Button>
-              </div>
-            ) : (
-              <Button variant="secondary" size="sm" onClick={startEdit}>
-                {t("autoBewerb.editButton")}
-              </Button>
-            )
-          }
-        >
-          <p className="mb-4 text-xs leading-5 text-muted">{t("autoBewerb.aiNote")}</p>
-          {editing && d ? (
-            <div className="space-y-5">
-              {/* Candidate */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input label={t("autoBewerb.fullName")} value={d.candidate.full_name ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, full_name: e.target.value || null } })} />
-                <label className="block text-sm">
-                  <span className="mb-1.5 block font-medium">{t("autoBewerb.gender")}</span>
-                  <div className="flex gap-2" role="radiogroup" aria-label={t("autoBewerb.gender")}>
-                    {([["male", "autoBewerb.genderMale"], ["female", "autoBewerb.genderFemale"], [null, "autoBewerb.genderUnspecified"]] as const).map(([val, key]) => (
-                      <button
-                        key={String(val)}
-                        type="button"
-                        role="radio"
-                        aria-checked={(d.candidate.gender ?? null) === val}
-                        onClick={() => setDraft({ ...d, candidate: { ...d.candidate, gender: val } })}
-                        className={`rounded-lg border px-3 py-2 text-sm transition ${(d.candidate.gender ?? null) === val ? "border-primary bg-primary/10 font-semibold" : "border-border"}`}
-                      >
-                        {t(key)}
-                      </button>
-                    ))}
-                  </div>
-                </label>
-                <Input label={t("autoBewerb.currentLocation")} value={d.candidate.current_location ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, current_location: e.target.value || null } })} />
-                <Input label={t("autoBewerb.email")} type="email" value={d.candidate.contact.email ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, email: e.target.value || null } } })} />
-                <Input label={t("autoBewerb.phone")} value={d.candidate.contact.phone ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, phone: e.target.value || null } } })} />
-                <Input label="LinkedIn" value={d.candidate.contact.linkedin ?? ""} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, contact: { ...d.candidate.contact, linkedin: e.target.value || null } } })} />
-                <Input label={t("autoBewerb.targetLocations")} hint={t("autoBewerb.commaHint")} value={a2s(d.candidate.target_location)} onChange={(e) => setDraft({ ...d, candidate: { ...d.candidate, target_location: s2a(e.target.value) } })} />
-              </div>
-
-              {/* Goal */}
-              <div>
-                <span className="mb-1.5 block text-xs font-semibold text-ink-soft">{t("autoBewerb.goalSection")}</span>
-                <div className="flex gap-2">
-                  {(["ausbildung", "arbeit"] as const).map((g) => (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => setDraft({ ...d, goal: g })}
-                      className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
-                        d.goal === g ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface text-muted hover:border-line-strong"
-                      }`}
-                    >
-                      {g === "ausbildung" ? t("autoBewerb.goalAusbildung") : t("autoBewerb.goalArbeit")}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Education */}
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-soft">{t("autoBewerb.educationSection")}</span>
-                  <Button variant="secondary" size="sm" onClick={() => setDraft({ ...d, education: [...d.education, { school: null, university: null, degree: null, field_of_study: null, graduation_year: null, education_level: null, source: "user_provided" as const }] })}>
-                    {t("autoBewerb.addEntry")}
-                  </Button>
-                </div>
-                <div className="space-y-3">
-                  {d.education.map((ed, i) => (
-                    <div key={i} className="rounded-2xl border border-line bg-surface-2/40 p-3">
-                      <div className="grid gap-2 sm:grid-cols-3">
-                        <Input label={t("autoBewerb.institution")} value={ed.school ?? ed.university ?? ""} onChange={(e) => setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, school: e.target.value || null, university: e.target.value || null } : x)) })} />
-                        <Input label={t("autoBewerb.degree")} value={ed.degree ?? ""} onChange={(e) => setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, degree: e.target.value || null } : x)) })} />
-                        <Input label={t("autoBewerb.fieldOfStudy")} value={ed.field_of_study ?? ""} onChange={(e) => setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, field_of_study: e.target.value || null } : x)) })} />
-                      </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <Input label={t("autoBewerb.graduationYear")} value={String(ed.graduation_year ?? "")} onChange={(e) => setDraft({ ...d, education: d.education.map((x, j) => (j === i ? { ...x, graduation_year: e.target.value || null } : x)) })} className="max-w-[140px]" />
-                        <button type="button" onClick={() => setDraft({ ...d, education: d.education.filter((_, j) => j !== i) })} className="ml-auto rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft">
-                          {t("autoBewerb.removeEntry")}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {d.education.length === 0 && <p className="text-xs text-muted">{t("autoBewerb.noEntries")}</p>}
-                </div>
-              </div>
-
-              {/* Experience */}
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-soft">{t("autoBewerb.experienceSection")}</span>
-                  <Button variant="secondary" size="sm" onClick={() => setDraft({ ...d, experience: [...d.experience, { job_title: "", company: null, responsibilities: [], start_date: null, end_date: null, type: "employment" as const, source: "user_provided" as const }] })}>
-                    {t("autoBewerb.addEntry")}
-                  </Button>
-                </div>
-                <div className="space-y-3">
-                  {d.experience.map((ex, i) => (
-                    <div key={i} className="rounded-2xl border border-line bg-surface-2/40 p-3">
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        <Input label={t("autoBewerb.jobTitleField")} value={ex.job_title} onChange={(e) => setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, job_title: e.target.value } : x)) })} />
-                        <Input label={t("autoBewerb.companyField")} value={ex.company ?? ""} onChange={(e) => setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, company: e.target.value || null } : x)) })} />
-                        <Input label={t("autoBewerb.from")} value={ex.start_date ?? ""} onChange={(e) => setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, start_date: e.target.value || null } : x)) })} />
-                        <Input label={t("autoBewerb.to")} value={ex.end_date ?? ""} onChange={(e) => setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, end_date: e.target.value || null } : x)) })} />
-                      </div>
-                      <div className="mt-2">
-                        <Textarea label={t("autoBewerb.responsibilities")} hint={t("autoBewerb.newlineHint")} rows={2} value={ex.responsibilities.join("\n")} onChange={(e) => setDraft({ ...d, experience: d.experience.map((x, j) => (j === i ? { ...x, responsibilities: s2a(e.target.value.replace(/,/g, "\n")) } : x)) })} />
-                      </div>
-                      <div className="mt-2 flex justify-end">
-                        <button type="button" onClick={() => setDraft({ ...d, experience: d.experience.filter((_, j) => j !== i) })} className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft">
-                          {t("autoBewerb.removeEntry")}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {d.experience.length === 0 && <p className="text-xs text-muted">{t("autoBewerb.noEntries")}</p>}
-                </div>
-              </div>
-
-              {/* Skills */}
-              <div>
-                <span className="mb-2 block text-xs font-semibold text-ink-soft">{t("autoBewerb.skillsSection")}</span>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Input label={t("autoBewerb.skillsSoft")} hint={t("autoBewerb.commaHint")} value={a2s(d.skills.soft)} onChange={(e) => setDraft({ ...d, skills: { ...d.skills, soft: s2a(e.target.value) } })} />
-                  <Input label={t("autoBewerb.skillsTechnical")} hint={t("autoBewerb.commaHint")} value={a2s(d.skills.technical)} onChange={(e) => setDraft({ ...d, skills: { ...d.skills, technical: s2a(e.target.value) } })} />
-                  <Input label={t("autoBewerb.skillsIt")} hint={t("autoBewerb.commaHint")} value={a2s(d.skills.it)} onChange={(e) => setDraft({ ...d, skills: { ...d.skills, it: s2a(e.target.value) } })} />
-                  <Input label={t("autoBewerb.skillsTools")} hint={t("autoBewerb.commaHint")} value={a2s(d.skills.software_tools)} onChange={(e) => setDraft({ ...d, skills: { ...d.skills, software_tools: s2a(e.target.value) } })} />
-                </div>
-              </div>
-
-              {/* Languages */}
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-ink-soft">{t("autoBewerb.languagesSection")}</span>
-                  <Button variant="secondary" size="sm" onClick={() => setDraft({ ...d, languages: [...d.languages, { language: "", level: null, level_is_inferred: false, source: "user_provided" as const }] })}>
-                    {t("autoBewerb.addEntry")}
-                  </Button>
-                </div>
-                <div className="space-y-2">
-                  {d.languages.map((l, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <Input value={l.language} placeholder={t("autoBewerb.language")} onChange={(e) => setDraft({ ...d, languages: d.languages.map((x, j) => (j === i ? { ...x, language: e.target.value } : x)) })} className="flex-1" />
-                      <Input value={l.level ?? ""} placeholder={t("autoBewerb.level")} onChange={(e) => setDraft({ ...d, languages: d.languages.map((x, j) => (j === i ? { ...x, level: e.target.value || null } : x)) })} className="w-32" />
-                      <button type="button" onClick={() => setDraft({ ...d, languages: d.languages.filter((_, j) => j !== i) })} className="rounded-lg px-2 py-1 text-xs font-semibold text-danger hover:bg-danger-soft">
-                        {t("autoBewerb.removeEntry")}
-                      </button>
-                    </div>
-                  ))}
-                  {d.languages.length === 0 && <p className="text-xs text-muted">{t("autoBewerb.noEntries")}</p>}
-                </div>
-              </div>
-
-              {/* Read-only context (kept visible, not editable here) */}
-              {(d.missing_information.length > 0 || d.potential_concerns.length > 0) && (
-                <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                  <p className="mb-1 text-xs font-semibold text-ink-soft">{t("autoBewerb.missingInfoSection")}</p>
-                  <ul className="list-inside list-disc space-y-0.5 text-xs text-muted">
-                    {d.missing_information.map((m, i) => (
-                      <li key={`m${i}`}>{m}</li>
-                    ))}
-                    {d.potential_concerns.map((m, i) => (
-                      <li key={`c${i}`}>{m}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4 text-sm">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <MetaLine label={t("autoBewerb.fullName")} value={extracted.candidate.full_name} />
-                <MetaLine
-                  label={t("autoBewerb.gender")}
-                  value={extracted.candidate.gender === "male" ? t("autoBewerb.genderMale") : extracted.candidate.gender === "female" ? t("autoBewerb.genderFemale") : null}
-                />
-                <MetaLine label={t("autoBewerb.currentLocation")} value={extracted.candidate.current_location} />
-                <MetaLine label={t("autoBewerb.email")} value={extracted.candidate.contact.email} />
-                <MetaLine label={t("autoBewerb.phone")} value={extracted.candidate.contact.phone} />
-                <MetaLine label={t("autoBewerb.targetLocations")} value={a2s(extracted.candidate.target_location)} />
-                <MetaLine label={t("autoBewerb.goalSection")} value={extracted.goal === "ausbildung" ? t("autoBewerb.goalAusbildung") : t("autoBewerb.goalArbeit")} />
-              </div>
-              <ReadOnlyList label={t("autoBewerb.educationSection")} items={extracted.education.map((e) => [e.school ?? e.university, e.degree, e.field_of_study, String(e.graduation_year ?? "")].filter(Boolean).join(" · "))} />
-              <ReadOnlyList label={t("autoBewerb.experienceSection")} items={extracted.experience.map((e) => [e.job_title, e.company, e.start_date, e.end_date].filter(Boolean).join(" · "))} />
-              <ReadOnlyList label={t("autoBewerb.skillsSection")} items={[...extracted.skills.soft, ...extracted.skills.technical, ...extracted.skills.it, ...extracted.skills.software_tools]} />
-              <ReadOnlyList label={t("autoBewerb.languagesSection")} items={extracted.languages.map((l) => `${l.language}${l.level ? ` (${l.level})` : ""}`)} />
-              {extracted.missing_information.length > 0 && (
-                <div className="rounded-2xl border border-warning/30 bg-warning-soft/50 p-4">
-                  <p className="mb-1 text-xs font-semibold text-warning">{t("autoBewerb.missingInfoSection")}</p>
-                  <ul className="list-inside list-disc space-y-0.5 text-xs text-ink-soft">
-                    {extracted.missing_information.map((m, i) => (
-                      <li key={i}>{m}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {!editing && (
-                <div className="flex justify-end">
-                  <Button variant="primary" size="sm" onClick={() => goToStep(2)}>
-                    {t("common.continue")}
-                  </Button>
-                </div>
-              )}
-            </div>
-          )}
-        </SectionCard>
-      )}
-
-      {/* Empty state: nothing uploaded yet */}
-      {!profile && !analyzing && (
+      {/* Empty state: nothing filled yet */}
+      {!profile && !editing && (
         <EmptyState
           title={t("autoBewerb.cvEmptyTitle")}
           body={t("autoBewerb.cvEmptyBody")}

@@ -337,6 +337,8 @@ function buildOtherText(cv: CvDocument): string {
   const parts: string[] = [];
   if (personal.dateOfBirth.trim()) parts.push(`Geburtsdatum: ${personal.dateOfBirth.trim()}`);
   if (personal.nationality.trim()) parts.push(`Staatsangehörigkeit: ${personal.nationality.trim()}`);
+  const license = (personal.drivingLicense ?? "").trim();
+  if (license) parts.push(/^führerschein/i.test(license) ? license : `Führerschein: ${license}`);
   const avail = personal.availability.trim();
   if (avail) parts.push(/^verfügbar/i.test(avail) ? avail : `Verfügbarkeit: ${avail}`);
   return parts.join(META_SEP);
