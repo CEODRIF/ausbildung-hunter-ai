@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { Ban, Building2, CalendarClock, CheckCircle2, Clock, FileText, List, Paperclip, Send, ShieldCheck, XCircle } from "lucide-react";
+import { Ban, Building2, CalendarClock, CheckCircle2, ChevronDown, Clock, FileText, List, Paperclip, Send, ShieldCheck, XCircle } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { EmptyState, StatusPill, type StatusTone } from "@/components/ui/feedback";
 import { ScheduleForm } from "@/components/schedule-form";
@@ -96,6 +96,10 @@ export function Step7Review() {
   const [results, setResults] = useState<AutoBewerbBatchItemResult[] | null>(null);
   const [batchMeta, setBatchMeta] = useState<AutoBewerbBatchResult | null>(null);
   const [batchErrors, setBatchErrors] = useState<AutoBewerbBatchItemError[] | null>(null);
+  // Versand-Historie: collapsed to a single clickable bar by default so the
+  // page stays compact even with 50+ sent rows; clicking the header arrow
+  // reveals the full history table/cards.
+  const [historyOpen, setHistoryOpen] = useState(false);
   // Versand-Historie: which row's details expansion is open (client-only).
   const [expandedHistory, setExpandedHistory] = useState<string | null>(null);
   // Section 2 mode switch — "Jetzt senden" (explicit confirmation flow) vs.
@@ -922,18 +926,24 @@ export function Step7Review() {
           "sent" / "cancelled"; a "failed" badge + counter are supported by
           the design and count from real data (0 today — failed sends keep
           their company in the ACTIVE list, where they are tracked). */}
-      <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <section className="rounded-3xl border border-line bg-surface shadow-[var(--shadow-card)]">
+        <button
+          type="button"
+          aria-expanded={historyOpen}
+          aria-controls="send-history-panel"
+          onClick={() => setHistoryOpen((open) => !open)}
+          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-3xl p-5 text-start transition-colors hover:bg-surface-2/40 sm:p-6"
+        >
+          <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
               <List size={18} />
             </span>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-ink">{t("autoBewerb.historyTitle")}</h2>
               <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.historySubtitle")}</p>
             </div>
           </div>
-          {/* Summary badges — counts of the EXACT rows below (no demo data). */}
+          {/* Summary badges + toggle arrow — counts of the EXACT rows below. */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft/50 px-3 py-1 text-xs font-bold text-success">
               <CheckCircle2 size={13} />
@@ -946,15 +956,26 @@ export function Step7Review() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-xs font-bold text-ink-soft">
               {t("autoBewerb.historyBadgeTotal")}: {history.length}
             </span>
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2/70 text-ink-soft transition-colors"
+            >
+              <ChevronDown
+                size={16}
+                className={`transition-transform duration-200 ${historyOpen ? "rotate-180" : ""}`}
+              />
+            </span>
           </div>
-        </div>
+        </button>
 
+        {historyOpen && (
+          <div id="send-history-panel" className="border-t border-line px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
         {history.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">{t("autoBewerb.historyEmpty")}</p>
+          <p className="text-sm text-muted">{t("autoBewerb.historyEmpty")}</p>
         ) : (
           <>
             {/* Desktop: clean table with subtle row separators + hover */}
-            <div className="mt-4 hidden overflow-x-clip md:block">
+            <div className="hidden overflow-x-clip md:block">
               <table className="w-full border-collapse text-left">
                 <thead>
                   {/* Subtle rounded header band — matches the reference mock. */}
@@ -1041,7 +1062,7 @@ export function Step7Review() {
             </div>
 
             {/* Mobile: compact cards (no horizontal overflow) */}
-            <ul className="mt-4 space-y-3 md:hidden">
+            <ul className="space-y-3 md:hidden">
               {history.map((h) => (
                 <li key={h.companyId} className="rounded-2xl border border-line bg-surface-2/30 p-3">
                   <div className="flex items-center justify-between gap-2">
@@ -1095,6 +1116,8 @@ export function Step7Review() {
               ))}
             </ul>
           </>
+        )}
+          </div>
         )}
       </section>
 
