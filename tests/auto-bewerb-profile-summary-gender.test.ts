@@ -23,15 +23,17 @@ describe("PROFIL fallback — professional, gendered wording", () => {
     const m = buildFallbackSummary(cvWith("male"), ctx);
     const f = buildFallbackSummary(cvWith("female"), ctx);
     const n = buildFallbackSummary(cvWith(), ctx);
-    expect(m).toContain("Zuverlässiger und motivierter Bewerber");
+    expect(m).toContain("Motivierter und zuverlässiger Bewerber");
     expect(m).toContain("Ausbildung als Medizinischer Fachangestellter bei Klinik Nord");
-    expect(f).toContain("Zuverlässige und motivierte Bewerberin");
+    expect(f).toContain("Motivierte und zuverlässige Bewerberin");
     expect(f).toContain("Ausbildung als Medizinische Fachangestellte");
+    expect(n).toContain("auf der Suche nach einer Ausbildung als Medizinische/r Fachangestellte/r bei Klinik Nord");
     for (const text of [m, f, n]) {
       expect(text).not.toContain("Bewerber:in");
       expect(text).not.toContain("Max Muster");
-      expect(text).toContain("Verantwortungsbewusstsein, Flexibilität und Teamfähigkeit");
-      expect(text).toContain("fachlich sowie persönlich weiterzuentwickeln");
+      expect(text).not.toContain("Abschluss:");
+      expect(text).toContain("Strukturierte Arbeitsweise, Verantwortungsbewusstsein und hohe Lernbereitschaft");
+      expect(text.length).toBeLessThanOrEqual(420);
     }
     expect(n).not.toMatch(/Bewerberin|Bewerber\b/);
   });

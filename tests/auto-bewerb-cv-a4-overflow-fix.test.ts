@@ -387,17 +387,17 @@ describe("CV renderer — short / medium / long regression", () => {
     assertNoClipping(pdf);
     assertNoOverlap(pdf);
     const runs = pageRuns(pdf, 0);
-    // Classic layout: bold "Org," + italic title on the left, the location
-    // right-aligned on the SAME first baseline (no dates → location only).
+    // Executive 2-line layout: bold job title on line 1; italic company on
+    // line 2 with the location right-aligned on the SAME second baseline.
     const locs = runs.filter((r) => r.text === "Düsseldorf" && r.font.startsWith("Helvetica") && r.y < 700);
-    const leads = runs.filter((r) => r.font.startsWith("Helvetica-Bold") && /^(Heizungsbau Süd GmbH|Kältebau Nord GmbH),$/.test(r.text));
-    expect(leads.length).toBe(2);
-    for (const lead of leads) {
-      const loc = locs.find((l) => Math.abs(l.y - lead.y) < 0.01);
-      expect(loc, `location must share the baseline of "${lead.text}"`).toBeTruthy();
-      expect(loc!.x, "location sits right of the lead text").toBeGreaterThan(lead.x + lead.width);
+    const orgs = runs.filter((r) => r.font.startsWith("Helvetica-Oblique") && /^(Heizungsbau Süd GmbH|Kältebau Nord GmbH)$/.test(r.text));
+    expect(orgs.length).toBe(2);
+    for (const org of orgs) {
+      const loc = locs.find((l) => Math.abs(l.y - org.y) < 0.01);
+      expect(loc, `location must share the baseline of "${org.text}"`).toBeTruthy();
+      expect(loc!.x, "location sits right of the company text").toBeGreaterThan(org.x + org.width);
       // the first bullet (probe word wraps to the FULL width) starts on a later line
-      const below = runs.filter((r) => r.y < lead.y - 0.5 && r.y > lead.y - 2 * lead.size * 1.5 && r.x > lead.x);
+      const below = runs.filter((r) => r.y < org.y - 0.5 && r.y > org.y - 2 * org.size * 1.5 && r.x > org.x);
       for (const r of below) expect(ink(r).top).toBeLessThanOrEqual(ink(loc!).bottom + 1.0);
     }
   });

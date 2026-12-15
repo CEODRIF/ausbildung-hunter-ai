@@ -83,7 +83,7 @@ export const TAILORABLE_CV_FIELDS = ["summary", "skills", "interests"] as const;
 /** Hard layout cap for the GENERATED PROFIL (summary) — the candidate's
  *  own original summary is never capped (their data is rendered in
  *  full; the renderer's overflow policy handles very long documents). */
-export const TAILORED_SUMMARY_MAX_CHARS = 900;
+export const TAILORED_SUMMARY_MAX_CHARS = 450;
 
 /**
  * Normalization for skill/hobby matching: case-, diacritic- and
@@ -430,7 +430,8 @@ export interface AdSummaryContext {
 
 /** Fixed, non-factual self-description used by the PROFIL fallback. It is
  *  NEVER evidence for an ad requirement (see the coverage check below). */
-const FALLBACK_TRAITS_SENTENCE = "Ich zeichne mich durch Verantwortungsbewusstsein, Flexibilität und Teamfähigkeit aus.";
+const FALLBACK_TRAITS_SENTENCE =
+  "Strukturierte Arbeitsweise, Verantwortungsbewusstsein und hohe Lernbereitschaft zeichnen mich aus.";
 
 /** Gender the occupation wording ("Medizinische/r Fachangestellte/r (m/w/d)"
  *  → "Medizinische Fachangestellte" / "Medizinischer Fachangestellter").
@@ -446,59 +447,62 @@ export function genderOccupation(occupation: string, gender?: "male" | "female")
 }
 
 /**
- * Deterministic PROFIL fallback: a professional, application-ready profile
- * text. Candidate FACTS come ONLY from verified CV data (original skills /
- * experience / education) and the ad's position identity — no claim,
- * number, level or credential is ever invented. The general character
- * sentence is a fixed, non-factual self-description (no figures or
- * credentials). The wording follows the user-chosen gender
- * (`cv.personal.gender`); without one a gender-neutral form is used.
- * Returns "" when the candidate data is empty enough that even a
- * minimal sentence would not be truthful.
+ * Deterministic PROFIL fallback: a concise, executive-grade 2–3 sentence
+ * German profile (~250–380 chars, 3 lines). Candidate FACTS come ONLY from
+ * verified CV data (original skills / experience) and the ad's position
+ * identity — no claim, number, level or credential is ever invented. The
+ * wording follows the user-chosen gender (`cv.personal.gender`); without one
+ * a grammatically correct gender-neutral form is used.
  */
 export function buildFallbackSummary(cv: CvDocument, ctx: AdSummaryContext): string {
   const gender = cv.personal.gender;
+  const cleanTitle = (s: string): string =>
+    genderOccupation(s, gender).replace(/\s+-\s+/g, " ").replace(/\s{2,}/g, " ").trim();
   const rawOcc = (ctx.occupation ?? "").trim();
-  const occupation = rawOcc ? genderOccupation(rawOcc, gender) : "";
-  const jobTitle = genderOccupation((ctx.jobTitle ?? "").trim(), gender);
+  const occupation = rawOcc ? cleanTitle(rawOcc) : "";
+  const jobTitle = cleanTitle((ctx.jobTitle ?? "").trim());
   const target = occupation || jobTitle;
   const company = (ctx.company ?? "").trim();
-  const what = occupation ? `eine Ausbildung als ${occupation}` : jobTitle ? `eine Stelle als ${jobTitle}` : "";
+  const akkusativTarget = occupation ? `eine Ausbildung als ${occupation}` : jobTitle ? `eine Position als ${jobTitle}` : "";
+  const dativTarget = occupation ? `einer Ausbildung als ${occupation}` : jobTitle ? `einer Position als ${jobTitle}` : "";
   const parts: string[] = [];
 
-  // 1) professional opening (gendered)
-  const opener =
-    gender === "male"
-      ? "Zuverlässiger und motivierter Bewerber"
-      : gender === "female"
-        ? "Zuverlässige und motivierte Bewerberin"
-        : "Zuverlässig und motiviert";
+  // 1) Concise professional opening (grammatically accurate, gendered when known)
   if (target) {
-    parts.push(
-      gender
-        ? `${opener} mit schneller Auffassungsgabe und hoher Einsatzbereitschaft für ${what}${company ? ` bei ${company}` : ""}.`
-        : `${opener}, mit schneller Auffassungsgabe und hoher Einsatzbereitschaft, auf der Suche nach ${what}${company ? ` bei ${company}` : ""}.`,
-    );
+    if (gender === "male") {
+      parts.push(
+        `Motivierter und zuverlässiger Bewerber für ${akkusativTarget}${company ? ` bei ${company}` : ""}.`,
+      );
+    } else if (gender === "female") {
+      parts.push(
+        `Motivierte und zuverlässige Bewerberin für ${akkusativTarget}${company ? ` bei ${company}` : ""}.`,
+      );
+    } else {
+      parts.push(
+        `Motiviert und zuverlässig auf der Suche nach ${dativTarget}${company ? ` bei ${company}` : ""}.`,
+      );
+    }
   }
 
-  // 2) verified experience / skills
+  // 2) Verified experience + education + top skills (woven naturally into one crisp sentence)
   const expTitles = cv.experience.map((x) => x.jobTitle.trim()).filter(Boolean);
+  const eduDegree = cv.education.find((e) => e.degree.trim())?.degree.trim() ?? "";
   const topSkills = cv.skills.map((s) => s.trim()).filter(Boolean).slice(0, 3);
   const bits: string[] = [];
   if (expTitles.length > 0) bits.push(`praktischer Erfahrung als ${expTitles[0]}`);
+  if (eduDegree) bits.push(eduDegree);
   if (topSkills.length > 0) bits.push(`fundierten Kenntnissen in ${topSkills.join(", ")}`);
-  if (bits.length > 0) parts.push(`Mit ${bits.join(" und ")} bringe ich solide Voraussetzungen für diese Position mit.`);
-
-  // 3) education (verified)
-  const edu = cv.education.find((e) => e.degree.trim());
-  if (edu) {
-    parts.push(`Abschluss: ${edu.degree.trim()}${edu.end.trim() ? ` (${edu.end.trim()})` : ""}.`);
+  if (bits.length > 0) {
+    const joined =
+      bits.length <= 2
+        ? bits.join(" und ")
+        : `${bits.slice(0, -1).join(", ")} sowie ${bits[bits.length - 1]}`;
+    parts.push(`Mit ${joined} bringe ich eine solide Basis für diese Aufgabe mit.`);
   }
 
-  // 4) character + goal (fixed, non-factual)
+  // 3) Compact professional closing (non-factual, never redundant)
   if (target) {
     parts.push(FALLBACK_TRAITS_SENTENCE);
-    parts.push(`Mein Ziel ist es, meine Fähigkeiten in ${what ? what.replace(/^eine /, "einer ") : "einem professionellen Arbeitsumfeld"} einzubringen und mich fachlich sowie persönlich weiterzuentwickeln.`);
   }
 
   return parts.join(" ");
