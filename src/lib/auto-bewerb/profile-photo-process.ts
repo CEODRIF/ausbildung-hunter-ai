@@ -12,6 +12,7 @@ import "server-only";
 
 import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
 import {
+  PROFILE_PHOTO_JPEG_QUALITY,
   PROFILE_PHOTO_MAX_EDGE_PX,
   PROFILE_PHOTO_MIME,
   photoExtMime,
@@ -87,9 +88,13 @@ async function reencode(
     const ctx = out.getContext("2d");
     ctx.fillStyle = "#ffffff"; // flatten alpha on white (standard CV-photo)
     ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, width, height);
-    const raw = asJpeg ? out.toBuffer("image/jpeg", 0.85) : out.toBuffer("image/png");
+    // @napi-rs/canvas takes JPEG quality on a 0–100 integer scale (NOT 0–1).
+    const raw = asJpeg
+      ? out.toBuffer("image/jpeg", PROFILE_PHOTO_JPEG_QUALITY)
+      : out.toBuffer("image/png");
     return {
       buffer: Buffer.from(raw),
       ext: asJpeg ? "jpg" : "png",

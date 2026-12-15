@@ -24,9 +24,13 @@ export const PROFILE_PHOTO_TYPES: readonly ProfilePhotoType[] = ["png", "jpeg", 
 /** Max RAW upload size (the processed object is smaller, same cap). */
 export const PROFILE_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 
-/** Longest edge of the processed object (CVs display ~23×32 mm; 1000 px is
- *  far beyond print resolution — anything larger only bloats the PDF). */
-export const PROFILE_PHOTO_MAX_EDGE_PX = 1000;
+/** Longest edge of the processed object (CVs display ~23×32 mm; 720 px is
+ *  crisp HD — ~2× 300 DPI print resolution — without bloating PDFs). */
+export const PROFILE_PHOTO_MAX_EDGE_PX = 720;
+
+/** JPEG quality (0–100 integer scale expected by @napi-rs/canvas).
+ *  Passing a 0..1 float like 0.85 silently collapses to quality 1/100. */
+export const PROFILE_PHOTO_JPEG_QUALITY = 88;
 
 /** A CV photo below 300 px per side is unreadable in print and almost
  *  never intentional (mirrors the deckblatt photo floor). */
