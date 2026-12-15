@@ -78,7 +78,7 @@ export async function getEntitlements(
   });
 
   let row: SubscriptionRow | null = null;
-  let planLimits: { emails: number; ai: number } | null = null;
+  let planLimits: { emails: number; ai: number | null } | null = null;
   try {
     const admin = createAdminClient();
     const { data } = await admin
@@ -106,14 +106,18 @@ export async function getEntitlements(
         .select("plan_id, emails_per_day, ai_requests_per_day")
         .eq("plan_id", row.plan)
         .maybeSingle();
+      // `ai_requests_per_day = NULL` (plus/pro since 20261225) means UNMETERED —
+      // it must NOT be treated as an unresolved plan (that fell back to 0 and
+      // denied every AI request with "AI daily request limit reached").
       if (
         plan &&
         typeof plan.emails_per_day === "number" &&
-        typeof plan.ai_requests_per_day === "number"
+        (typeof plan.ai_requests_per_day === "number" ||
+          plan.ai_requests_per_day === null)
       ) {
         planLimits = {
           emails: plan.emails_per_day,
-          ai: plan.ai_requests_per_day,
+          ai: typeof plan.ai_requests_per_day === "number" ? plan.ai_requests_per_day : null,
         };
       }
     }
