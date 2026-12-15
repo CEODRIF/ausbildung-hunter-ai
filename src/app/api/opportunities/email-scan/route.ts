@@ -32,6 +32,8 @@ import {
  * - its own burst limiter (`opportunity_email_scan`, 4/min) because one run
  *   is batch work — the heavy sibling of the per-page search limiter.
  */
+export const maxDuration = 60;
+
 export async function GET(request: Request) {
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || !profile || profile.account_status !== "active")

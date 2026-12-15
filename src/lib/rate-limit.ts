@@ -105,9 +105,9 @@ export const RATE_LIMITS: Record<
   ai_search: { max: 4, windowSeconds: 60 },
   opportunity_search: { max: 10, windowSeconds: 60 },
   // One scan = up to 10 cached page reads + ≤ 200 details lookups (cached,
-  // shared). 4/min caps the batch work per user without hurting interactive
-  // use (toggling the filter a couple of times).
-  opportunity_email_scan: { max: 4, windowSeconds: 60 },
+  // shared). 10/min matches opportunity_search so users can switch between
+  // specialties smoothly while still capping abusive bursts.
+  opportunity_email_scan: { max: 10, windowSeconds: 60 },
   opportunity_save: { max: 10, windowSeconds: 60 },
   deckblatt_generate: { max: 3, windowSeconds: 60 },
   email_oauth: { max: 5, windowSeconds: 60 },
