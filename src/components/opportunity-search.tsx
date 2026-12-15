@@ -5,11 +5,12 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { Pin, Search } from "lucide-react";
+import { Clock, Pin, Search, X } from "lucide-react";
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
 import { OpportunityDetailDrawer } from "@/components/opportunity-detail-drawer";
 import { Icon, type IconName } from "@/components/icon";
@@ -28,6 +29,16 @@ import {
   type SearchUrlState,
   type SourceStatus,
 } from "@/lib/opportunities/types";
+import {
+  EMPTY_RECENT_SEARCHES,
+  addRecentSearch,
+  filterRecentSearches,
+  getRecentSearchesSnapshot,
+  recentSearchesStorageKey,
+  removeRecentSearch,
+  saveRecentSearches,
+  subscribeRecentSearches,
+} from "@/lib/opportunities/recent-searches";
 import { useI18n } from "@/lib/i18n";
 import { localeForLang } from "@/lib/i18n/core";
 import {
@@ -80,6 +91,8 @@ interface OpportunitySearchProps {
    * the plain restored page.
    */
   returnToId?: string | null;
+  /** Optional signed-in user id to scope recent search history in localStorage. */
+  userId?: string | null;
 }
 
 const PAGE_SIZE = 20;
@@ -231,6 +244,7 @@ export function OpportunitySearch({
   initialUrlState,
   searchEntitlement,
   returnToId,
+  userId,
 }: OpportunitySearchProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -239,6 +253,65 @@ export function OpportunitySearch({
   const [state, setState] = useState<SearchUrlState>(() =>
     parseSearchUrlState(initialUrlState, defaultGoal),
   );
+  const storageKey = recentSearchesStorageKey(userId);
+  const recentSearches = useSyncExternalStore(
+    subscribeRecentSearches,
+    () => getRecentSearchesSnapshot(storageKey),
+    () => EMPTY_RECENT_SEARCHES,
+  );
+  const [recentOpen, setRecentOpen] = useState(false);
+  const [typingFilter, setTypingFilter] = useState(false);
+  const [activeRecentIndex, setActiveRecentIndex] = useState(-1);
+  const recentBoxRef = useRef<HTMLDivElement>(null);
+  const keywordInputRef = useRef<HTMLInputElement>(null);
+  const lastAutoSavedAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!recentOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        recentBoxRef.current &&
+        !recentBoxRef.current.contains(event.target as Node)
+      ) {
+        setRecentOpen(false);
+        setActiveRecentIndex(-1);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [recentOpen]);
+
+  const recordRecent = useCallback(
+    (term: string, opts?: { auto?: boolean }) => {
+      const now = Date.now();
+      const replacePrefix =
+        Boolean(opts?.auto) && now - lastAutoSavedAtRef.current < 10_000;
+      lastAutoSavedAtRef.current = now;
+      const prev = getRecentSearchesSnapshot(storageKey);
+      const next = addRecentSearch(prev, term, { replacePrefix });
+      if (next.length === prev.length && next.every((v, i) => v === prev[i])) {
+        return;
+      }
+      saveRecentSearches(storageKey, next);
+    },
+    [storageKey],
+  );
+
+  const deleteRecent = useCallback(
+    (term: string) => {
+      const prev = getRecentSearchesSnapshot(storageKey);
+      const next = removeRecentSearch(prev, term);
+      saveRecentSearches(storageKey, next);
+      setActiveRecentIndex(-1);
+    },
+    [storageKey],
+  );
+
+  const clearAllRecent = useCallback(() => {
+    saveRecentSearches(storageKey, []);
+    setRecentOpen(false);
+    setActiveRecentIndex(-1);
+  }, [storageKey]);
   const [results, setResults] = useState<Opportunity[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [scanTruncated, setScanTruncated] = useState(false);
@@ -467,6 +540,13 @@ export function OpportunitySearch({
         throw new Error(data?.error || t("search.error"));
       }
       if (!data) throw new Error(t("search.error"));
+      const settledKeyword = next.keyword.trim();
+      if (
+        settledKeyword.length >= 2 &&
+        stateRef.current.keyword.trim() === settledKeyword
+      ) {
+        recordRecent(settledKeyword, { auto: true });
+      }
       if (emailScan) {
         // The scan returns ONLY the real e-mail offers of this search (the
         // found count IS the headline number) plus the honest bound it was
@@ -531,7 +611,7 @@ export function OpportunitySearch({
     } finally {
       if (seq === searchSeqRef.current) setLoading(false);
     }
-  }, [t, router]);
+  }, [t, router, recordRecent]);
 
   const syncUrl = (next: SearchUrlState) => {
     const qs = serializeSearchState(next);
@@ -670,6 +750,19 @@ export function OpportunitySearch({
   const hasPrev = state.page > 1;
   const hasNext = state.page * PAGE_SIZE < maxReachable;
 
+  const visibleRecent = typingFilter
+    ? filterRecentSearches(recentSearches, state.keyword)
+    : recentSearches;
+  const showRecentDropdown = recentOpen && visibleRecent.length > 0;
+
+  const selectRecentSearch = (term: string) => {
+    recordRecent(term);
+    setRecentOpen(false);
+    setTypingFilter(false);
+    setActiveRecentIndex(-1);
+    commitSearch((current) => ({ ...current, keyword: term }));
+  };
+
   return (
     <div className="space-y-5">
       {/* ------------------------------------------------ search hero ---- */}
@@ -678,18 +771,33 @@ export function OpportunitySearch({
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          const chosen =
+            showRecentDropdown &&
+            activeRecentIndex >= 0 &&
+            activeRecentIndex < visibleRecent.length
+              ? visibleRecent[activeRecentIndex]
+              : null;
+          if (chosen) {
+            selectRecentSearch(chosen);
+            return;
+          }
+          if (stateRef.current.keyword.trim().length >= 2) {
+            recordRecent(stateRef.current.keyword);
+          }
+          setRecentOpen(false);
+          setTypingFilter(false);
+          setActiveRecentIndex(-1);
           commitSearch((current) => current);
         }}
-        className="relative overflow-hidden rounded-3xl bg-navy p-5 shadow-[var(--shadow-float)] sm:p-8"
+        className="relative rounded-3xl bg-navy p-5 shadow-[var(--shadow-float)] sm:p-8"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -end-20 -top-28 h-72 w-72 rounded-full bg-accent/25 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 -start-16 h-64 w-64 rounded-full bg-white/5 blur-3xl"
-        />
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl"
+        >
+          <div className="absolute -end-20 -top-28 h-72 w-72 rounded-full bg-accent/25 blur-3xl" />
+          <div className="absolute -bottom-32 -start-16 h-64 w-64 rounded-full bg-white/5 blur-3xl" />
+        </div>
         <div className="relative">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -732,35 +840,153 @@ export function OpportunitySearch({
             {t("opp.hero.subtitle")}
           </p>
 
-          {/* Primary query row: one big white bar + the green circular CTA. */}
-          <div className="mt-6 flex items-center gap-1.5 rounded-full bg-white p-1.5 shadow-lg">
-            <Search
-              size={18}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="pointer-events-none ms-3 shrink-0 text-slate-400"
-            />
-            {/* The card is white in BOTH themes, so the field paints itself
-                with fixed light-scheme colors — `text-ink` here was the
-                white-on-white bug (invisible typed text in dark theme). */}
-            <input
-              className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 [color-scheme:light]"
-              placeholder={t("search.ph.keyword")}
-              value={state.keyword}
-              maxLength={120}
-              onChange={(event) =>
-                scheduleSearch((current) => ({ ...current, keyword: event.target.value }))
-              }
-              aria-label={t("search.ph.keyword")}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              aria-label={loading ? t("search.searching") : t("search.search")}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-deep disabled:cursor-wait disabled:opacity-60"
-            >
-              <Icon name="arrowRight" size={18} className="rtl:-scale-x-100" />
-            </button>
+          {/* Primary query row: one big white bar + the blue circular CTA +
+              white recent-searches dropdown anchored right underneath. */}
+          <div ref={recentBoxRef} className="relative">
+            <div className="mt-6 flex items-center gap-1.5 rounded-full bg-white p-1.5 shadow-lg">
+              <Search
+                size={18}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="pointer-events-none ms-3 shrink-0 text-slate-400"
+              />
+              {/* The card is white in BOTH themes, so the field paints itself
+                  with fixed light-scheme colors — `text-ink` here was the
+                  white-on-white bug (invisible typed text in dark theme). */}
+              <input
+                className="h-11 min-w-0 flex-1 bg-transparent text-sm text-slate-900 caret-slate-900 outline-none placeholder:text-slate-400 [color-scheme:light]"
+                ref={keywordInputRef}
+                role="combobox"
+                aria-expanded={showRecentDropdown}
+                aria-controls="opportunities-recent-searches"
+                aria-autocomplete="list"
+                autoComplete="off"
+                placeholder={t("search.ph.keyword")}
+                value={state.keyword}
+                maxLength={120}
+                onFocus={() => {
+                  setTypingFilter(false);
+                  setRecentOpen(true);
+                  setActiveRecentIndex(-1);
+                }}
+                onClick={() => {
+                  setRecentOpen(true);
+                }}
+                onChange={(event) => {
+                  const val = event.target.value;
+                  setTypingFilter(val.trim().length > 0);
+                  setRecentOpen(true);
+                  setActiveRecentIndex(-1);
+                  scheduleSearch((current) => ({ ...current, keyword: val }));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setRecentOpen(false);
+                    setActiveRecentIndex(-1);
+                    return;
+                  }
+                  if (!showRecentDropdown) return;
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setActiveRecentIndex((idx) =>
+                      idx + 1 >= visibleRecent.length ? 0 : idx + 1,
+                    );
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setActiveRecentIndex((idx) =>
+                      idx <= 0 ? visibleRecent.length - 1 : idx - 1,
+                    );
+                  }
+                }}
+                aria-label={t("search.ph.keyword")}
+              />
+              {state.keyword.length > 0 && (
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setTypingFilter(false);
+                    setRecentOpen(true);
+                    setActiveRecentIndex(-1);
+                    commitSearch((current) => ({ ...current, keyword: "" }));
+                    keywordInputRef.current?.focus();
+                  }}
+                  aria-label={t("search.clearInput")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X size={15} />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={loading}
+                aria-label={loading ? t("search.searching") : t("search.search")}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-deep disabled:cursor-wait disabled:opacity-60"
+              >
+                <Icon name="arrowRight" size={18} className="rtl:-scale-x-100" />
+              </button>
+            </div>
+
+            {showRecentDropdown && (
+              <div
+                id="opportunities-recent-searches"
+                role="listbox"
+                aria-label={t("search.recentSearches")}
+                className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-[0_18px_45px_-12px_rgba(15,23,42,0.28)] [color-scheme:light]"
+              >
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+                  <span className="text-[11px] font-bold tracking-wide text-slate-400">
+                    {t("search.recentSearches")}
+                  </span>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={clearAllRecent}
+                    className="text-xs font-semibold text-slate-500 transition-colors hover:text-danger"
+                  >
+                    {t("search.clearRecent")}
+                  </button>
+                </div>
+                <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto py-1">
+                  {visibleRecent.map((term, index) => {
+                    const highlighted = index === activeRecentIndex;
+                    return (
+                      <li
+                        key={term}
+                        className={`flex items-center gap-2 px-3 py-1 transition-colors ${
+                          highlighted ? "bg-slate-100" : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={highlighted}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectRecentSearch(term)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 py-2 text-start text-sm font-medium text-slate-800"
+                        >
+                          <Clock
+                            size={15}
+                            aria-hidden="true"
+                            className="shrink-0 text-slate-400"
+                          />
+                          <span className="min-w-0 flex-1 truncate">{term}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => deleteRecent(term)}
+                          aria-label={t("search.removeRecent")}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700"
+                        >
+                          <X size={14} />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
           </div>
 
           {/* Refinement fields: stacked on phones, side by side from sm. */}
