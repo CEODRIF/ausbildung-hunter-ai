@@ -152,7 +152,25 @@ export type AdminAction =
   | "cancel_subscription"
   | "reactivate_subscription"
   | "grant_admin"
-  | "revoke_admin";
+  | "revoke_admin"
+  | "ban_user"
+  | "unban_user";
+
+export type BanDuration = "24h" | "168h" | "720h" | "permanent";
+
+const BAN_DURATION_HOURS: Record<BanDuration, string> = {
+  "24h": "24h",
+  "168h": "168h",
+  "720h": "720h",
+  permanent: "876000h",
+};
+
+function isBanDuration(value: unknown): value is BanDuration {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(BAN_DURATION_HOURS, value)
+  );
+}
 
 export type AdminActionResult =
   { ok: true; message: string } | { ok: false; reason: string };
@@ -271,7 +289,7 @@ export async function executeAdminAction(
   actorId: string,
   targetUserId: string,
   action: AdminAction,
-  params: { plan?: unknown; periodDays?: unknown } = {},
+  params: { plan?: unknown; periodDays?: unknown; banDuration?: unknown } = {},
 ): Promise<AdminActionResult> {
   if (!isUuid(actorId) || !isUuid(targetUserId)) {
     return { ok: false, reason: "invalid_id" };
@@ -396,6 +414,86 @@ export async function executeAdminAction(
       return { ok: false, reason: "audit_failed" };
     }
     return { ok: true, message: "Admin rights revoked." };
+  }
+
+  if (action === "ban_user") {
+    if (actorId === targetUserId) {
+      return { ok: false, reason: "self_ban_blocked" };
+    }
+    if (!isBanDuration(params.banDuration)) {
+      return { ok: false, reason: "invalid_ban_duration" };
+    }
+    const banDuration = params.banDuration;
+    const { error: profileError } = await admin
+      .from("profiles")
+      .update({ account_status: "suspended" })
+      .eq("id", targetUserId);
+    if (profileError) {
+      logAdminDbError(action, profileError.code, profileError.message);
+      return { ok: false, reason: "db_error" };
+    }
+    if (admin.auth?.admin?.updateUserById) {
+      const { error: authError } = await admin.auth.admin.updateUserById(
+        targetUserId,
+        { ban_duration: BAN_DURATION_HOURS[banDuration] },
+      );
+      if (authError) {
+        logAdminDbError(action, authError.code, authError.message);
+        return { ok: false, reason: "db_error" };
+      }
+    }
+    try {
+      await admin.from("activity_logs").insert({
+        user_id: targetUserId,
+        activity_type: "admin_ban_user",
+        title:
+          banDuration === "permanent"
+            ? "Account permanently banned"
+            : `Account banned (${banDuration})`,
+        metadata: { actor_id: actorId, ban_duration: banDuration },
+      });
+    } catch {
+      // Best-effort moderation log; ban is already enforced in profiles + Auth.
+    }
+    return {
+      ok: true,
+      message:
+        banDuration === "permanent"
+          ? "Account permanently banned."
+          : `Account temporarily banned (${banDuration}).`,
+    };
+  }
+
+  if (action === "unban_user") {
+    const { error: profileError } = await admin
+      .from("profiles")
+      .update({ account_status: "active" })
+      .eq("id", targetUserId);
+    if (profileError) {
+      logAdminDbError(action, profileError.code, profileError.message);
+      return { ok: false, reason: "db_error" };
+    }
+    if (admin.auth?.admin?.updateUserById) {
+      const { error: authError } = await admin.auth.admin.updateUserById(
+        targetUserId,
+        { ban_duration: "none" },
+      );
+      if (authError) {
+        logAdminDbError(action, authError.code, authError.message);
+        return { ok: false, reason: "db_error" };
+      }
+    }
+    try {
+      await admin.from("activity_logs").insert({
+        user_id: targetUserId,
+        activity_type: "admin_unban_user",
+        title: "Account unbanned",
+        metadata: { actor_id: actorId },
+      });
+    } catch {
+      // Best-effort moderation log; unban is already committed.
+    }
+    return { ok: true, message: "Account unbanned and reactivated." };
   }
 
   return { ok: false, reason: "unknown_action" };

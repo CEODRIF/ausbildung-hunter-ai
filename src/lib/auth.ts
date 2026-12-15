@@ -122,7 +122,36 @@ export async function getCurrentUserAndProfile() {
     console.error(
       `[auth] profile lookup failed user="${user.id}" error="${scrub(error.message)}"`,
     );
-  if (profile) return { user, profile: await withPlatformAdminFlag(user.id, profile) };
+  const restoreExpiredTempBan = async (
+    current: Profile | null,
+  ): Promise<Profile | null> => {
+    if (!current || current.account_status !== "suspended") return current;
+    const bannedUntil = (user as { banned_until?: string | null }).banned_until;
+    if (!bannedUntil) return current;
+    const bannedUntilMs = Date.parse(bannedUntil);
+    if (Number.isNaN(bannedUntilMs) || bannedUntilMs > Date.now()) {
+      return current;
+    }
+    try {
+      const admin = createAdminClient();
+      const { error: restoreError } = await admin
+        .from("profiles")
+        .update({ account_status: "active" })
+        .eq("id", user.id)
+        .eq("account_status", "suspended");
+      if (!restoreError) {
+        return { ...current, account_status: "active" };
+      }
+    } catch {
+      // Fail closed: keep suspended state if restoration fails.
+    }
+    return current;
+  };
+
+  if (profile) {
+    const resolved = await restoreExpiredTempBan(profile);
+    return { user, profile: await withPlatformAdminFlag(user.id, resolved) };
+  }
 
   // RLS fallback: the RLS-gated query saw no row. That is either a
   // genuinely missing profile (trigger not run yet) or a broken access
@@ -143,7 +172,13 @@ export async function getCurrentUserAndProfile() {
     );
   // Same Phase 10 enrichment as the main path — both resolutions must
   // carry the (display-only) platform-admin flag.
-  return { user, profile: adminProfile ? await withPlatformAdminFlag(user.id, adminProfile) : null };
+  const resolvedAdminProfile = await restoreExpiredTempBan(adminProfile);
+  return {
+    user,
+    profile: resolvedAdminProfile
+      ? await withPlatformAdminFlag(user.id, resolvedAdminProfile)
+      : null,
+  };
 }
 
 export async function requireActiveUser() {

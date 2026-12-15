@@ -8,6 +8,9 @@ export type AdminUserRow = {
   id: string;
   email: string;
   is_admin: boolean;
+  account_status?: string;
+  ban_type?: "none" | "temporary" | "permanent";
+  banned_until?: string | null;
   subscription: {
     plan: string;
     status: string;
@@ -21,16 +24,22 @@ export type AdminUserRow = {
 
 type Result = { kind: "ok" | "error"; message: string } | null;
 
+type ActionExtra = {
+  plan?: string;
+  periodDays?: number;
+  banDuration?: "24h" | "168h" | "720h" | "permanent";
+};
+
 interface PendingAction {
   action: string;
   /** i18n key of the button label — shown in the confirmation so the
    *  administrator sees exactly which action on which user they approve. */
   labelKey: string;
-  /** Detail line (plan + duration / current plan) — the confirmation must
-   *  identify target e-mail, plan, duration AND the exact action. */
+  /** Detail line (plan + duration / current plan / ban duration) — the
+   *  confirmation must identify target e-mail, details AND the exact action. */
   detailKey?: string;
   detailVars?: Record<string, string | number>;
-  extra: { plan?: string; periodDays?: number };
+  extra: ActionExtra;
 }
 
 /** Client-side action buttons for the admin table. The ACTOR identity is
@@ -40,11 +49,8 @@ interface PendingAction {
  *
  *  Two-step confirmation: EVERY access-changing action first shows an
  *  inline confirmation naming the TARGET user's e-mail, the action AND
- *  its details (plan + duration); only the explicit second click fires
- *  the request (exactly one — the busy guard blocks repeats). This guards
- *  against acting on the wrong row (wrong-user subscriptions must be
- *  resolved deliberately — never by accident, and never by automatic
- *  reassignment).
+ *  its details (plan + duration or ban duration); only the explicit second
+ *  click fires the request (exactly one — the busy guard blocks repeats).
  *
  *  Reactivation reuses the user's PREVIOUS plan when it was a plus/pro
  *  grant (otherwise the historic default: plus). */
@@ -60,6 +66,12 @@ export function AdminUserActions({
   const [result, setResult] = useState<Result>(null);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [banOpen, setBanOpen] = useState(false);
+
+  const isBanned =
+    row.ban_type === "temporary" ||
+    row.ban_type === "permanent" ||
+    row.account_status === "suspended";
 
   const previousPlan =
     row.subscription?.plan === "plus" || row.subscription?.plan === "pro"
@@ -71,10 +83,7 @@ export function AdminUserActions({
   // migration 20261128) — the UI only ever sends the documented pairs.
   const reactivationDays = previousPlan === "pro" ? 30 : 10;
 
-  const call = async (
-    action: string,
-    extra: { plan?: string; periodDays?: number } = {},
-  ) => {
+  const call = async (action: string, extra: ActionExtra = {}) => {
     setBusy(true);
     setResult(null);
     try {
@@ -95,20 +104,23 @@ export function AdminUserActions({
               message:
                 data.error === "self_revoke_blocked"
                   ? t("admin.selfRevoke")
-                  : data.error === "no_subscription"
-                    ? t("admin.noSubscription")
-                    : data.error === "rpc_unavailable"
-                      ? t("admin.rpcUnavailable")
-                      : data.error === "audit_failed"
-                        ? t("admin.auditFailed")
-                        : t("admin.actionFailed", {
-                            error: data.error ?? String(response.status),
-                          }),
+                  : data.error === "self_ban_blocked"
+                    ? t("admin.selfBan")
+                    : data.error === "no_subscription"
+                      ? t("admin.noSubscription")
+                      : data.error === "rpc_unavailable"
+                        ? t("admin.rpcUnavailable")
+                        : data.error === "audit_failed"
+                          ? t("admin.auditFailed")
+                          : t("admin.actionFailed", {
+                              error: data.error ?? String(response.status),
+                            }),
             },
       );
       if (response.ok) {
+        setBanOpen(false);
         // Re-render the server data: the table must reflect the new
-        // canonical subscription state immediately (no stale row).
+        // canonical subscription / moderation state immediately.
         router.refresh();
       }
     } catch {
@@ -126,12 +138,12 @@ export function AdminUserActions({
   };
 
   const button =
-    "rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-soft hover:bg-surface-2 disabled:opacity-50";
+    "rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-50";
 
   const actionButton = (
     action: string,
     labelKey: string,
-    extra: { plan?: string; periodDays?: number },
+    extra: ActionExtra,
     detailKey?: string,
     detailVars?: Record<string, string | number>,
     className = "",
@@ -150,7 +162,8 @@ export function AdminUserActions({
   );
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
+      {/* Row 1: Subscription management */}
       <div className="flex flex-wrap items-center gap-1.5">
         {actionButton(
           "set_plan",
@@ -187,9 +200,35 @@ export function AdminUserActions({
               days: reactivationDays,
             },
           )}
+      </div>
+
+      {/* Row 2: Account moderation (ban / unban) & admin role */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {row.id !== actorId &&
+          (isBanned ? (
+            actionButton(
+              "unban_user",
+              "admin.unbanUser",
+              {},
+              "admin.detailUnban",
+              undefined,
+              "border-success/35 bg-success-soft text-success hover:bg-success/15",
+            )
+          ) : (
+            <button
+              type="button"
+              className={`${button} border-danger/30 text-danger hover:bg-danger-soft`}
+              disabled={busy}
+              aria-expanded={banOpen}
+              onClick={() => setBanOpen((open) => !open)}
+            >
+              {t("admin.banMenu")}
+            </button>
+          ))}
+
         {row.is_admin ? (
           row.id === actorId ? (
-            <span className="text-[10px] font-semibold text-faint">
+            <span className="rounded-md bg-surface-2 px-2 py-1 text-[10px] font-semibold text-faint">
               {t("admin.you")}
             </span>
           ) : (
@@ -212,19 +251,59 @@ export function AdminUserActions({
             "text-ai",
           )
         )}
-        {result && (
-          <span
-            className={`text-xs font-semibold ${
-              result.kind === "ok" ? "text-success" : "text-danger"
-            }`}
-            role="status"
-          >
-            {result.message}
-          </span>
-        )}
       </div>
+
+      {/* Expandable ban duration picker (each option uses two-step confirmation) */}
+      {banOpen && !isBanned && row.id !== actorId && (
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-danger/25 bg-danger-soft/60 p-2">
+          {actionButton(
+            "ban_user",
+            "admin.ban24h",
+            { banDuration: "24h" },
+            "admin.detailBanTemp",
+            { duration: t("admin.ban24h") },
+            "border-warning/35 bg-surface text-warning hover:bg-warning-soft",
+          )}
+          {actionButton(
+            "ban_user",
+            "admin.ban7d",
+            { banDuration: "168h" },
+            "admin.detailBanTemp",
+            { duration: t("admin.ban7d") },
+            "border-warning/35 bg-surface text-warning hover:bg-warning-soft",
+          )}
+          {actionButton(
+            "ban_user",
+            "admin.ban30d",
+            { banDuration: "720h" },
+            "admin.detailBanTemp",
+            { duration: t("admin.ban30d") },
+            "border-warning/35 bg-surface text-warning hover:bg-warning-soft",
+          )}
+          {actionButton(
+            "ban_user",
+            "admin.banPermanent",
+            { banDuration: "permanent" },
+            "admin.detailBanPerm",
+            undefined,
+            "border-danger/40 bg-danger text-white hover:bg-danger/90",
+          )}
+        </div>
+      )}
+
+      {result && (
+        <span
+          className={`text-xs font-semibold ${
+            result.kind === "ok" ? "text-success" : "text-danger"
+          }`}
+          role="status"
+        >
+          {result.message}
+        </span>
+      )}
+
       {pending && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning-soft px-3 py-2">
           <span className="text-xs font-semibold text-warning">
             {t("admin.confirmBody", {
               email: row.email,
