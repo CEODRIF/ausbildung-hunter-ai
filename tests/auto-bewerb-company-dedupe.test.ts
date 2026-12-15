@@ -148,6 +148,67 @@ describe("duplicate handling", () => {
     expect(rows()).toHaveLength(1);
   });
 
+  it("allows re-adding a company whose previous row is already sent or cancelled (empty active center)", async () => {
+    // Seed a legacy sent row that still holds a non-empty company_key (the
+    // exact pre-fix production state that triggered false company_duplicate).
+    const first = await createAutoBewerbCompany(USER, {
+      adRaw: adText(1),
+      company: "HAUPT Kühlsysteme GmbH",
+      extract: extractKnown("HAUPT Kühlsysteme GmbH"),
+      analysis: null,
+    });
+    expect(first.ok).toBe(true);
+    rows()[0].status = "sent";
+    rows()[0].slot_no = 0;
+
+    // Active center is now empty.
+    const activeBefore = await listAutoBewerbCompanies(USER);
+    expect(activeBefore.ok && activeBefore.companies).toEqual([]);
+
+    // Re-adding the same company succeeds, keeps the historical sent row intact,
+    // and blocks a second ACTIVE duplicate.
+    const readded = await createAutoBewerbCompany(USER, {
+      adRaw: adText(2),
+      company: "HAUPT Kühlsysteme GmbH",
+      extract: extractKnown("HAUPT Kühlsysteme GmbH"),
+      analysis: null,
+    });
+    expect(readded.ok).toBe(true);
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].status).toBe("sent");
+    expect(rows()[0].company).toBe("HAUPT Kühlsysteme GmbH");
+    expect(rows()[0].company_key).toBe("");
+
+    const activeDup = await createAutoBewerbCompany(USER, {
+      adRaw: adText(3),
+      company: "HAUPT Kühlsysteme GmbH",
+      extract: extractKnown("HAUPT Kühlsysteme GmbH"),
+      analysis: null,
+    });
+    expect(activeDup).toMatchObject({ ok: false, code: "company_duplicate" });
+  });
+
+  it("allows re-adding an identical unknown-employer ad when the prior row is cancelled", async () => {
+    const first = await createAutoBewerbCompany(USER, {
+      adRaw: adText(1),
+      company: null,
+      extract: extractUnknown(),
+      analysis: null,
+    });
+    expect(first.ok).toBe(true);
+    rows()[0].status = "cancelled";
+    rows()[0].slot_no = 0;
+
+    const readded = await createAutoBewerbCompany(USER, {
+      adRaw: adText(1),
+      company: null,
+      extract: extractUnknown(),
+      analysis: null,
+    });
+    expect(readded.ok).toBe(true);
+    expect(rows()).toHaveLength(2);
+  });
+
   it("two different users may add the same employer (per-user isolation)", async () => {
     expect((await createAutoBewerbCompany(USER, { adRaw: adText(1), company: "Gamma GmbH", extract: extractKnown("Gamma GmbH"), analysis: null })).ok).toBe(true);
     const other = await createAutoBewerbCompany(OTHER, { adRaw: adText(2), company: "Gamma GmbH", extract: extractKnown("Gamma GmbH"), analysis: null });

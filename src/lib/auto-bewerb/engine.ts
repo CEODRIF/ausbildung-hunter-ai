@@ -25,7 +25,9 @@ import {
   autoBewerbLetterSchema,
   AUTO_BEWERB_COMPANY_LIMIT,
   AUTO_BEWERB_DOC_CATEGORIES,
+  AUTO_BEWERB_RELEASED_STATUSES,
   AUTO_BEWERB_RESERVED_STATUSES,
+  isAutoBewerbReservedStatus,
   AUTO_BEWERB_TABLES,
   classifyProbeError,
   isValidEmail,
@@ -832,30 +834,45 @@ export async function createAutoBewerbCompany(
 
   const admin = createAdminClient();
   // Duplicate check (upfront, for a friendly message + existing card):
+  // Scoped to ACTIVE (reserved) companies only — a previously sent or
+  // cancelled company has already left the active application center and
+  // must NOT block re-adding with a false "already in application center"
+  // error. Historical sent/cancelled rows keep their display name, recipient,
+  // and send attempts intact; releasing their dedupe key (`company_key = ""`)
+  // frees the partial unique index (`WHERE company_key <> ''`) without
+  // touching any history.
   if (companyKey) {
-    const { data: dup } = await admin
+    const { data: dups } = await admin
       .from("auto_bewerb_companies")
-      .select("id, company")
+      .select("id, company, status")
       .eq("user_id", userId)
-      .eq("company_key", companyKey)
-      .maybeSingle();
-    if (dup) {
+      .eq("company_key", companyKey);
+    const matching = (dups ?? []) as Array<{ id: string; company: string; status?: string | null }>;
+    const activeDup = matching.find((r) => isAutoBewerbReservedStatus(r.status ?? "draft"));
+    if (activeDup) {
       return fail(
         "company_duplicate",
-        `„${(dup as { company: string }).company}“ ist bereits in Ihrem Workflow. Bitte eine bestehende Karte bearbeiten.`,
+        `„${activeDup.company}“ ist bereits in Ihrem Workflow. Bitte eine bestehende Karte bearbeiten.`,
       );
+    }
+    if (matching.length > 0) {
+      await admin
+        .from("auto_bewerb_companies")
+        .update({ company_key: "" })
+        .eq("user_id", userId)
+        .eq("company_key", companyKey)
+        .in("status", [...AUTO_BEWERB_RELEASED_STATUSES]);
     }
   } else {
     // Unknown company (the ad names no employer): different ads are different
-    // campaigns and must stay addable — only an IDENTICAL ad text is a
-    // duplicate (the same employer + position + recipient would receive a
-    // second, identical application). Mirrors the key check: all rows of the
-    // user (any status), so a finished campaign cannot be silently re-added.
+    // campaigns and must stay addable — only an IDENTICAL active ad text is a
+    // duplicate (released sent/cancelled rows do not block re-adding).
     const { data: dupAd } = await admin
       .from("auto_bewerb_companies")
       .select("id, company")
       .eq("user_id", userId)
       .eq("ad_raw", adRaw)
+      .in("status", [...AUTO_BEWERB_RESERVED_STATUSES])
       .limit(1);
     const dupRow = (dupAd ?? [])[0] as { company?: string } | undefined;
     if (dupRow) {
@@ -1241,7 +1258,16 @@ async function patchCompany(
   if ("company" in patch && typeof patch.company === "string") {
     extended.company_key = normalizeCompanyKey(patch.company);
   }
-  const { data, error } = await createAdminClient()
+  const admin = createAdminClient();
+  if (extended.company_key) {
+    await admin
+      .from("auto_bewerb_companies")
+      .update({ company_key: "" })
+      .eq("user_id", userId)
+      .eq("company_key", extended.company_key)
+      .in("status", [...AUTO_BEWERB_RELEASED_STATUSES]);
+  }
+  const { data, error } = await admin
     .from("auto_bewerb_companies")
     .update(extended)
     .eq("id", id)
@@ -2343,7 +2369,7 @@ export async function dispatchAutoBewerbAttempt(
     // account/batch) is fully preserved (no cascade delete).
     await admin
       .from("auto_bewerb_companies")
-      .update({ status: "sent", slot_no: 0, sent_at: sentAt, provider_message_id: result.providerMessageId, last_failure_code: null })
+      .update({ status: "sent", slot_no: 0, company_key: "", sent_at: sentAt, provider_message_id: result.providerMessageId, last_failure_code: null })
       .eq("id", app.id);
     void logAutoBewerbActivity(attempt.user_id, "auto_bewerb_application_sent", "Bewerbungszentrale: Bewerbung versendet", undefined, {
       recipient: attempt.recipient_email,
