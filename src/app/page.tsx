@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  BookOpen,
   Briefcase,
   Check,
   FileText,
@@ -61,7 +60,6 @@ const CAREERS = [
 const FEATURES = [
   { key: "scanner", icon: ScanLine, href: "/bewerbung-scanner" },
   { key: "auto", icon: Send, href: "/auto-bewerb" },
-  { key: "library", icon: BookOpen, href: "/bibliothek" },
 ] as const;
 
 const TRUST = ["v2.hero.trustBa", "v2.hero.trustMatch", "v2.hero.trustPrivacy"] as const;

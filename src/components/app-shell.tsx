@@ -130,18 +130,6 @@ const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    // Guides & calculators (replaces the former Housing section; the /wohnen
-    // routes are kept so existing bookmarks to the section root still land on
-    // the new landing page). Labels come from the guides.* i18n block.
-    titleKey: "guides.nav.section",
-    items: [
-      { labelKey: "guides.nav.gehalt", href: "/wohnen/gehalt", icon: "chart" },
-      // Deutsch Bibliothek — public book library (no login required; the
-      // item lives here so returning users reach it from the main nav).
-      { labelKey: "library.nav", href: "/bibliothek", icon: "book" },
-    ],
-  },
-  {
     titleKey: "nav.tools",
     items: [
       { labelKey: "nav.emailAssistant", href: "/settings/email", icon: "mail" },
@@ -254,16 +242,8 @@ interface PageHeading {
 
 const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: PageHeading }> = [
   {
-    match: (p) => p === "/wohnen/gehalt",
-    heading: { titleKey: "guides.page.gehaltTitle", subtitleKey: "guides.page.gehaltSubtitle" },
-  },
-  {
     match: (p) => p === "/wohnen",
     heading: { titleKey: "guides.page.landTitle", subtitleKey: "guides.page.landSubtitle" },
-  },
-  {
-    match: (p) => p === "/bibliothek",
-    heading: { titleKey: "library.pageTitle", subtitleKey: "library.pageSubtitle" },
   },
   {
     match: (p) => p === "/dashboard/templates",

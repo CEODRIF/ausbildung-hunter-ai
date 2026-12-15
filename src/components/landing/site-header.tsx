@@ -40,7 +40,6 @@ const LINKS = [
   { href: "/opportunities", key: "v2.nav.jobs" },
   { href: "#plans", key: "v2.nav.pricing" },
   { href: "#faq", key: "v2.nav.faq" },
-  { href: "/bibliothek", key: "v2.nav.library" },
 ] as const;
 
 export function SiteHeader() {
