@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { consumeOAuthState } from "@/lib/oauth-state";
 import {
+  EmailAccountAlreadyLinkedError,
   classifyOAuthFailure,
   exchangeGoogleCode,
   exchangeMicrosoftCode,
@@ -119,6 +120,11 @@ export async function GET(
     }
     destination.searchParams.set("connected", provider);
   } catch (error) {
+    if (error instanceof EmailAccountAlreadyLinkedError) {
+      console.info("[GOOGLE_OAUTH] account_already_linked", { provider });
+      destination.searchParams.set("error", "account_already_linked");
+      return NextResponse.redirect(destination);
+    }
     // The real cause, classified into a fixed safe set (never a secret).
     const { reason, status } = classifyOAuthFailure(error);
     console.error("[GOOGLE_OAUTH] callback failed", {

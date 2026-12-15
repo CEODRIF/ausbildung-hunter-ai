@@ -190,6 +190,15 @@ async function refreshToken(account: ProviderAccount) {
     },
   );
   if (!response.ok) {
+    if (response.status === 429 || response.status >= 500) {
+      logSend("token_refresh", "refresh_temporary", response.status);
+      throw failure(
+        "provider_temporary",
+        "Email provider is temporarily unavailable. It will be retried later.",
+        true,
+        false,
+      );
+    }
     logSend("token_refresh", "refresh_rejected", response.status);
     await markReconnect(account.user_id, account.id, "refresh_token_invalid");
     throw failure(

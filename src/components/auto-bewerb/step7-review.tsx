@@ -103,7 +103,16 @@ export function Step7Review() {
   const [sendMode, setSendMode] = useState<"now" | "schedule">("now");
 
   const s = ws.emailSettings; // null = legacy database (per-company rows)
-  const globalComplete = Boolean(s && s.body.trim() && s.subject.trim() && s.accountId);
+  const defaultAccount =
+    ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect && a.provider === "gmail") ??
+    ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect) ??
+    null;
+  const resolvedGlobalAccount =
+    (s?.accountId
+      ? ws.emailAccounts.find((a) => a.id === s.accountId && a.is_active && !a.requires_reconnect) ??
+        ws.emailAccounts.find((a) => a.id === s.accountId)
+      : null) ?? defaultAccount;
+  const globalComplete = Boolean(s && s.body.trim() && s.subject.trim() && resolvedGlobalAccount);
   const batchMode = ws.batchesSupported;
   // GLOBAL capacity from PERSISTED server counters (fallback: the active list
   // is the same reserved set — honest even pre-migration).
@@ -126,7 +135,7 @@ export function Step7Review() {
         body: s.body.trim(),
         attachCv: s.attachCv,
         attachLetter: s.attachLetter,
-        account: ws.emailAccounts.find((a) => a.id === s.accountId) ?? null,
+        account: resolvedGlobalAccount,
       };
     }
     return {

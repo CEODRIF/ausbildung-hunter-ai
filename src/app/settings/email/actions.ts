@@ -39,6 +39,11 @@ export async function disconnectEmailAccount(
   if (blockers.drafts > 0) redirect("/settings/email?error=drafts_in_use");
   try {
     await revokeEmailAuthorization(user.id, accountId);
+  } catch {
+    // Best-effort revoke: even if Google's token is already expired or
+    // unreachable, the user must still be able to delete their connection.
+  }
+  try {
     await deleteEmailAccount(user.id, accountId);
   } catch {
     redirect("/settings/email?error=disconnect_failed");

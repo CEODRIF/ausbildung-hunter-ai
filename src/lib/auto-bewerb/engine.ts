@@ -1605,6 +1605,22 @@ export async function getAutoBewerbEmailSettingsProbe(): Promise<{ available: bo
   return { available };
 }
 
+/** Resolve the effective sending account: keep the saved one if it is still
+ *  active and healthy; otherwise automatically pick the user's active
+ *  connected account (preferring Gmail) so a newly connected mailbox works
+ *  immediately without showing "sending account missing". */
+export function resolveDefaultEmailAccountId(
+  accounts: ReadonlyArray<{ id: string; provider: string; is_active: boolean; requires_reconnect: boolean }>,
+  savedAccountId: string,
+): string {
+  const healthy = accounts.filter((a) => a.is_active && !a.requires_reconnect);
+  if (savedAccountId && healthy.some((a) => a.id === savedAccountId)) {
+    return savedAccountId;
+  }
+  const preferred = healthy.find((a) => a.provider === "gmail") ?? healthy[0];
+  return preferred ? preferred.id : savedAccountId;
+}
+
 /** The user's global e-mail configuration (null = migration not applied). */
 export async function getAutoBewerbEmailSettings(userId: string): Promise<AutoBewerbEmailSettings | null> {
   const probe = await getAutoBewerbEmailSettingsProbe();
@@ -1770,13 +1786,28 @@ export async function prepareAutoBewerbSend(
     return { ok: false, code: "invalid_recipient", message: "Keine verifizierte Empfänger-Adresse für dieses Unternehmen gefunden." };
 
   // Email account: owned + active (createEmailProvider re-checks at send time).
-  const { data: account } = await admin
-    .from("email_accounts")
-    .select("id")
-    .eq("id", accountId)
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .maybeSingle();
+  // If no explicit account was saved yet (or the saved one was removed), fall
+  // back to the user's active connected account (preferring Gmail) so a newly
+  // connected mailbox works immediately.
+  let account: { id: string } | null = null;
+  if (accountId) {
+    const { data: exact } = await admin
+      .from("email_accounts")
+      .select("id")
+      .eq("id", accountId)
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (exact) account = exact as { id: string };
+  }
+  if (!account) {
+    const ownAccounts = await listUserEmailAccounts(userId);
+    const fallbackId = resolveDefaultEmailAccountId(ownAccounts, "");
+    if (fallbackId) {
+      account = { id: fallbackId };
+      accountId = fallbackId;
+    }
+  }
   if (!account)
     return { ok: false, code: "no_email_account", message: "Kein aktives E-Mail-Konto verbunden." };
 
@@ -2438,14 +2469,29 @@ export async function createAutoBewerbBatch(
   const settings = await getAutoBewerbEmailSettings(userId);
   if (!settings) return { ok: false, code: "no_settings", message: "Bitte zuerst die gemeinsame E-Mail-Konfiguration (Schritt 6) speichern." };
   if (!settings.body.trim() || !settings.subject.trim()) return { ok: false, code: "incomplete_settings", message: "E-Mail-Betreff und -Text müssen vollständig sein (Schritt 6)." };
-  const { data: accountRow } = await admin
-    .from("email_accounts")
-    .select("id, email, is_active")
-    .eq("id", settings.accountId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!accountRow || !(accountRow as { is_active: boolean }).is_active) return { ok: false, code: "no_email_account", message: "Kein aktives E-Mail-Konto verbunden." };
-  const accountEmail = String((accountRow as { email?: string }).email ?? "");
+  let resolvedAccount: { id: string; email: string; is_active: boolean } | null = null;
+  if (settings.accountId) {
+    const { data: accountRow } = await admin
+      .from("email_accounts")
+      .select("id, email, is_active")
+      .eq("id", settings.accountId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (accountRow && (accountRow as { is_active: boolean }).is_active) {
+      resolvedAccount = accountRow as { id: string; email: string; is_active: boolean };
+    }
+  }
+  if (!resolvedAccount) {
+    const ownAccounts = await listUserEmailAccounts(userId);
+    const fallbackId = resolveDefaultEmailAccountId(ownAccounts, "");
+    const fallback = ownAccounts.find((a) => a.id === fallbackId && a.is_active && !a.requires_reconnect);
+    if (fallback) {
+      resolvedAccount = { id: fallback.id, email: fallback.email, is_active: true };
+    }
+  }
+  if (!resolvedAccount) return { ok: false, code: "no_email_account", message: "Kein aktives E-Mail-Konto verbunden." };
+  const resolvedAccountId = resolvedAccount.id;
+  const accountEmail = String(resolvedAccount.email ?? "");
 
   // 2) Companies + documents (bulk, ownership-scoped):
   const { data: appRows } = await admin.from("auto_bewerb_companies").select("*").eq("user_id", userId).in("id", ids);
@@ -2546,7 +2592,7 @@ export async function createAutoBewerbBatch(
       sharedDocs,
     })),
     subject: settings.subject.trim(),
-    accountId: settings.accountId,
+    accountId: resolvedAccountId,
     accountEmail,
     attachCv: settings.attachCv,
     attachLetter: settings.attachLetter,
@@ -2558,7 +2604,7 @@ export async function createAutoBewerbBatch(
       user_id: userId,
       batch_no: batchNo,
       snapshot,
-      account_id: settings.accountId,
+      account_id: resolvedAccountId,
       status: scheduledAt ? "scheduled" : "waiting",
       scheduled_at: scheduledAt,
     })
@@ -3350,7 +3396,7 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
         body: emailTemplate,
         recipient: String(templateRow?.recipient ?? ""),
         subject: String(templateRow?.subject ?? ""),
-        accountId: String(templateRow?.account_id ?? ""),
+        accountId: resolveDefaultEmailAccountId(emailAccounts, String(templateRow?.account_id ?? "")),
         attachCv: templateRow?.attach_cv === null || templateRow?.attach_cv === undefined ? true : Boolean(templateRow.attach_cv),
         attachLetter: templateRow?.attach_letter === null || templateRow?.attach_letter === undefined ? true : Boolean(templateRow.attach_letter),
       }

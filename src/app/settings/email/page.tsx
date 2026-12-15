@@ -42,6 +42,7 @@ const ERROR_KEYS: Record<string, string> = {
   provider_authorization_failed: "account.errProviderAuthorization",
   gmail_not_configured: "account.errGmailNotConfigured",
   outlook_not_configured: "account.errOutlookNotConfigured",
+  account_already_linked: "account.errAccountAlreadyLinked",
   unsupported_provider: "account.errUnsupportedProvider",
 };
 

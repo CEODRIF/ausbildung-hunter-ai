@@ -76,6 +76,15 @@ export function Step6Email() {
   const [drafting, setDrafting] = useState(false);
   const [draftResult, setDraftResult] = useState<{ subject: string; body: string } | null>(null);
 
+  const fallbackAccountId =
+    ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect && a.provider === "gmail")?.id ??
+    ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect)?.id ??
+    "";
+  const effectiveAccountId =
+    accountId && ws.emailAccounts.some((a) => a.id === accountId && a.is_active && !a.requires_reconnect)
+      ? accountId
+      : fallbackAccountId || accountId;
+
   const serverBody = ws.emailTemplate;
   const bodyDisplay = templateDraft ?? plainToHtmlSafe(serverBody || AUTO_BEWERB_EMAIL_DEFAULT_BODY);
   const bodyDirty = bodyDisplay !== serverBody;
@@ -83,11 +92,11 @@ export function Step6Email() {
   const globalDirty =
     bodyDirty ||
     subject !== (s?.subject ?? "") ||
-    accountId !== (s?.accountId ?? "") ||
+    effectiveAccountId !== (s?.accountId ?? "") ||
     attachCv !== (s?.attachCv ?? true) ||
     attachLetter !== (s?.attachLetter ?? true);
 
-  const account = ws.emailAccounts.find((a) => a.id === accountId) ?? null;
+  const account = ws.emailAccounts.find((a) => a.id === effectiveAccountId) ?? null;
 
   const saveTemplate = async () => {
     setSavingTemplate(true);
@@ -109,7 +118,7 @@ export function Step6Email() {
       body: bodyDisplay,
       recipient: s?.recipient ?? "",
       subject,
-      accountId,
+      accountId: effectiveAccountId,
       attachCv,
       attachLetter,
     });
@@ -127,8 +136,8 @@ export function Step6Email() {
    *  draft is never flushed by an account switch. On failure the selection is
    *  reverted so the UI never claims a persistence that didn't happen. */
   const selectAccount = async (id: string) => {
-    if (id === accountId || !s) return;
-    const previous = accountId;
+    if (id === effectiveAccountId || !s) return;
+    const previous = effectiveAccountId;
     setAccountId(id);
     setSavingAccount(true);
     const res = await saveEmailSettingsAction({
@@ -198,7 +207,7 @@ export function Step6Email() {
   const issues: string[] = [];
   if (supported) {
     if (!bodyDisplay.trim()) issues.push(t("autoBewerb.templateEmptyNote"));
-    if (!accountId) issues.push(t("autoBewerb.missingAccount"));
+    if (!effectiveAccountId) issues.push(t("autoBewerb.missingAccount"));
     const missingDest = ws.companies.filter(
       (c) => !resolveAutoBewerbRecipient("", c.company.recipient_email, c.company.ad_extracted),
     );
@@ -350,7 +359,7 @@ export function Step6Email() {
       {/* 2 — Companies and attachments + 3 — the ONE global sending account */}
       {supported ? (
         <AttachmentManifest
-          footer={<SendingAccountSelect accountId={accountId} onAccountChange={(id) => void selectAccount(id)} saving={savingAccount} />}
+          footer={<SendingAccountSelect accountId={effectiveAccountId} onAccountChange={(id) => void selectAccount(id)} saving={savingAccount} />}
         />
       ) : (
         <LegacyCompanyList />
