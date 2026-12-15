@@ -202,18 +202,19 @@ let fonts: Record<string, PDFFont>;
 beforeAll(async () => {
   const doc = await PDFDocument.create();
   fonts = {
-    "Helvetica": await doc.embedFont(StandardFonts.Helvetica),
-    "Helvetica-Bold": await doc.embedFont(StandardFonts.HelveticaBold),
-    "Helvetica-Oblique": await doc.embedFont(StandardFonts.HelveticaOblique),
+    "Times-Roman": await doc.embedFont(StandardFonts.TimesRoman),
+    "Times-Bold": await doc.embedFont(StandardFonts.TimesRomanBold),
+    "Times-Italic": await doc.embedFont(StandardFonts.TimesRomanItalic),
+    "Times-BoldItalic": await doc.embedFont(StandardFonts.TimesRomanBoldItalic),
   };
 });
 
+/** Classic layout: Times family only (BoldItalic before Bold/Italic — prefix order). */
 function fontFor(name: string): PDFFont {
-  return name.startsWith("Helvetica-Bold")
-    ? fonts["Helvetica-Bold"]
-    : name.startsWith("Helvetica-Oblique")
-      ? fonts["Helvetica-Oblique"]
-      : fonts["Helvetica"];
+  if (name.startsWith("Times-BoldItalic")) return fonts["Times-BoldItalic"];
+  if (name.startsWith("Times-Bold")) return fonts["Times-Bold"];
+  if (name.startsWith("Times-Italic")) return fonts["Times-Italic"];
+  return fonts["Times-Roman"];
 }
 
 function pageStream(pdf: PDFDocumentCls, pageIndex: number): string {
@@ -264,7 +265,7 @@ const allRuns = (pdf: PDFDocumentCls): Run[][] =>
 const fullText = (pdf: PDFDocumentCls): string =>
   allRuns(pdf).map((runs) => runs.map((r) => r.text).join(" ")).join(" ");
 
-/** Ink box of a text run (Helvetica ascent 0.72 em / descent 0.28 em —
+/** Ink box of a text run (Times ascent 0.72 em / descent 0.28 em —
  *  the renderer's own convention). */
 const ink = (r: Run) => ({ top: r.y + 0.72 * r.size, bottom: r.y - 0.28 * r.size, left: r.x, right: r.x + r.width });
 
@@ -386,17 +387,18 @@ describe("CV renderer — short / medium / long regression", () => {
     assertNoClipping(pdf);
     assertNoOverlap(pdf);
     const runs = pageRuns(pdf, 0);
-    // ATS layout: "Unternehmen, Ort" is one sub-line under the entry title.
-    const metaRuns = runs.filter(
-      (r) => (r.text === "Heizungsbau Süd GmbH, Düsseldorf" || r.text === "Kältebau Nord GmbH, Düsseldorf") && r.size < 10,
-    );
-    expect(metaRuns.length).toBe(2); // both entries' organisation + location line
-    // the sub-line sits one full title line step (entryLh 1.24–1.3 across
-    // tiers) below its title line's baseline
-    // (PDF y grows upward → the lead baseline has the LARGER y)
-    for (const m of metaRuns) {
-      const lead = runs.find((r) => r.size > m.size && r.y > m.y && r.y - m.y >= 1.25 * m.size && r.y - m.y <= 1.55 * m.size);
-      expect(lead, "meta run must sit one line-step below its lead line").toBeTruthy();
+    // Classic layout: bold "Org," + italic title on the left, the location
+    // right-aligned on the SAME first baseline (no dates → location only).
+    const locs = runs.filter((r) => r.text === "Düsseldorf" && r.font.startsWith("Times-Roman") && r.y < 700);
+    const leads = runs.filter((r) => r.font.startsWith("Times-Bold") && /^(Heizungsbau Süd GmbH|Kältebau Nord GmbH),$/.test(r.text));
+    expect(leads.length).toBe(2);
+    for (const lead of leads) {
+      const loc = locs.find((l) => Math.abs(l.y - lead.y) < 0.01);
+      expect(loc, `location must share the baseline of "${lead.text}"`).toBeTruthy();
+      expect(loc!.x, "location sits right of the lead text").toBeGreaterThan(lead.x + lead.width);
+      // the first bullet (probe word wraps to the FULL width) starts on a later line
+      const below = runs.filter((r) => r.y < lead.y - 0.5 && r.y > lead.y - 2 * lead.size * 1.5 && r.x > lead.x);
+      for (const r of below) expect(ink(r).top).toBeLessThanOrEqual(ink(loc!).bottom + 1.0);
     }
   });
 });
