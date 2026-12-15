@@ -52,7 +52,16 @@ const {
   getAutoBewerbCompany,
   getAutoBewerbProfile,
 } = await import("@/lib/auto-bewerb/engine");
-const { POST } = await import("@/app/api/auto-bewerb/generate-letter/route");
+const { POST, maxDuration } = await import(
+  "@/app/api/auto-bewerb/generate-letter/route"
+);
+const { AIProviderError } = await import("@/lib/ai-provider");
+const { COVER_LETTER_TEMPLATES } = await import(
+  "@/lib/auto-bewerb/letter-templates"
+);
+const { buildDeterministicTemplateLetter, cleanRoleTitle } = await import(
+  "@/lib/auto-bewerb/letter-fallback"
+);
 
 const USER = "11111111-1111-4111-8111-111111111111";
 const BASE = "http://localhost/api/auto-bewerb/generate-letter";
@@ -318,5 +327,87 @@ describe("single-flight + per-company prompt isolation", () => {
     await post("comp-x", "Mein aktueller Entwurfsatz für die Verbesserung.");
     expect(lastPrompt()).toContain("AKTUELLER ENTWURF");
     expect(lastPrompt()).toContain("Mein aktueller Entwurfsatz für die Verbesserung.");
+  });
+});
+
+describe("low-token budget, automatic retry, and deterministic template fallback", () => {
+  it("caps completion tokens via maxTokens and exports maxDuration >= 60", async () => {
+    expect(maxDuration).toBeGreaterThanOrEqual(60);
+    const res = await post();
+    expect(res.status).toBe(200);
+    const opts = (generateText.mock.calls as unknown as unknown[][])[0]?.[2] as {
+      maxTokens?: number;
+    };
+    expect(opts?.maxTokens).toBeGreaterThanOrEqual(500);
+    expect(opts?.maxTokens).toBeLessThanOrEqual(800);
+  });
+
+  it("retries once automatically when the AI provider returns a transient 5xx and succeeds", async () => {
+    generateText
+      .mockRejectedValueOnce(
+        new AIProviderError("provider_unavailable", "The AI provider is temporarily unavailable.", {
+          status: 503,
+          retryable: true,
+        }),
+      )
+      .mockResolvedValueOnce(LETTER_OK);
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(generateText).toHaveBeenCalledTimes(2);
+    expect(completeFeatureOp).toHaveBeenCalledTimes(1);
+    expect(releaseFeatureOp).not.toHaveBeenCalled();
+  });
+
+  it("serves a high-quality deterministic German template letter (and releases AI quota) if the provider stays temporarily unavailable", async () => {
+    generateText.mockRejectedValue(
+      new AIProviderError("provider_unavailable", "The AI provider is temporarily unavailable.", {
+        status: 503,
+        retryable: true,
+      }),
+    );
+    const res = await post();
+    expect(res.status).toBe(200);
+    expect(generateText).toHaveBeenCalledTimes(2);
+    // Zero AI quota charged on fallback:
+    expect(releaseFeatureOp).toHaveBeenCalledTimes(1);
+    expect(completeFeatureOp).not.toHaveBeenCalled();
+    const json = (await res.json()) as {
+      letter?: { text: string; templateId: string; templatePage: number };
+      source?: string;
+    };
+    expect(json.source).toBe("template");
+    expect(json.letter?.text).toContain("Sehr geehrte Frau Schneider,");
+    expect(json.letter?.text).toContain("Kältebau Nord GmbH");
+    expect(json.letter?.text).toContain("Mustapha Drif");
+    expect(json.letter?.text).not.toMatch(/\{\{[^}]+\}\}/);
+    expect(json.letter?.text).not.toContain("Führerschein Klasse B");
+  });
+
+  it("cleanRoleTitle strips noisy job-board markers and all 50 templates render cleanly without leftover placeholders", () => {
+    expect(
+      cleanRoleTitle("***Ausbildung 2027 zum Mechatroniker Kältetechnik (m/w/d) ***Praktikum möglich"),
+    ).toBe("Mechatroniker Kältetechnik");
+
+    for (const tpl of COVER_LETTER_TEMPLATES) {
+      const text = buildDeterministicTemplateLetter({
+        template: tpl,
+        extract: {
+          ...EXTRACT_A,
+          company: "Kar Kälte Technik e.Kfm",
+          jobTitle: "***Ausbildung 2027 zum Mechatroniker Kältetechnik (m/w/d) ***Praktikum möglich",
+          occupation: "Mechatroniker Kältetechnik",
+          contactPerson: "",
+        } as never,
+        analysis: ANALYSIS_A,
+        profile: (PROFILE as { extracted: never }).extracted,
+        candidateName: "Mustapha Drif",
+      });
+      expect(text, `template ${tpl.id}`).not.toMatch(/\{\{[^}]+\}\}/);
+      expect(text, `template ${tpl.id}`).not.toMatch(/\[[^\]]+\]/);
+      expect(text, `template ${tpl.id}`).toContain("Sehr geehrte Damen und Herren,");
+      expect(text, `template ${tpl.id}`).toContain("Kar Kälte Technik e.Kfm");
+      expect(text, `template ${tpl.id}`).toContain("Mustapha Drif");
+      expect(text.length, `template ${tpl.id}`).toBeGreaterThanOrEqual(250);
+    }
   });
 });
