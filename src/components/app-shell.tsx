@@ -115,7 +115,6 @@ const NAV_SECTIONS: NavSection[] = [
     titleKey: "nav.workspace",
     items: [
       { labelKey: "nav.dashboard", href: "/dashboard", icon: "grid" },
-      { labelKey: "nav.aiAssistant", href: "/ai", icon: "spark" },
       { labelKey: "nav.opportunities", href: "/opportunities", icon: "target" },
       {
         labelKey: "nav.bewerbungScanner",
@@ -242,7 +241,6 @@ const LUCIDE: Record<IconName, LucideIcon> = {
 const MOBILE_NAV: NavItem[] = [
   { labelKey: "nav.dashboard", href: "/dashboard", icon: "grid" },
   { labelKey: "nav.opportunities", href: "/opportunities", icon: "target" },
-  { labelKey: "nav.aiAssistant", href: "/ai", icon: "spark" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -293,10 +291,6 @@ const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: Page
   {
     match: (p) => p === "/dashboard" || p.startsWith("/dashboard/"),
     heading: { titleKey: "pages.dashboard.title", subtitleKey: "pages.dashboard.subtitle" },
-  },
-  {
-    match: (p) => p === "/ai" || p.startsWith("/ai/"),
-    heading: { titleKey: "pages.aiAssistant.title", subtitleKey: "pages.aiAssistant.subtitle" },
   },
   {
     match: (p) => p === "/opportunities/saved" || p.startsWith("/opportunities/saved/"),

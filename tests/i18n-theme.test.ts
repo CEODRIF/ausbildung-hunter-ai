@@ -264,7 +264,6 @@ describe("navigation + app shell", () => {
   it("includes the required workspace routes", () => {
     for (const route of [
       "/dashboard",
-      "/ai",
       "/bewerbung-scanner",
       "/opportunities/saved",
       "/settings/email",

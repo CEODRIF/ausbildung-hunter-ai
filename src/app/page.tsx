@@ -59,7 +59,6 @@ const CAREERS = [
 ] as const;
 
 const FEATURES = [
-  { key: "ai", icon: Sparkles, href: "/ai" },
   { key: "scanner", icon: ScanLine, href: "/bewerbung-scanner" },
   { key: "auto", icon: Send, href: "/auto-bewerb" },
   { key: "library", icon: BookOpen, href: "/bibliothek" },
@@ -296,7 +295,7 @@ export default async function Home() {
             </p>
           </div>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2">
+          <div className="mt-10 grid gap-4 sm:grid-cols-3">
             {FEATURES.map((feature) => {
               const Icon = feature.icon;
               return (

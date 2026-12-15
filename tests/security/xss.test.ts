@@ -129,11 +129,15 @@ describe("markdown rendering never permits raw HTML", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("react-markdown is the only markdown renderer and passes no raw-HTML option", () => {
-    const chat = readFileSync(join(root, "src/components/ai-chat.tsx"), "utf8");
-    expect(chat).toContain("ReactMarkdown");
-    expect(chat).not.toContain("dangerouslySetInnerHTML");
-    expect(chat).not.toMatch(/rehype/);
+  it("any ReactMarkdown user passes no raw-HTML option and writes no raw HTML", () => {
+    const users = sourceFiles(join(root, "src")).filter((file) =>
+      readFileSync(file, "utf8").includes("ReactMarkdown"),
+    );
+    for (const file of users) {
+      const src = readFileSync(file, "utf8");
+      expect(src, file).not.toContain("dangerouslySetInnerHTML");
+      expect(src, file).not.toMatch(/rehype/);
+    }
   });
 });
 

@@ -158,12 +158,6 @@ export async function DashboardContent({ data }: { data: DashboardData }) {
       label: t("workflow.scan.label"),
     },
     {
-      key: "assistant",
-      icon: "spark",
-      href: "/ai",
-      label: t("workflow.assistant.label"),
-    },
-    {
       key: "saved",
       icon: "bookmark",
       href: "/opportunities/saved",
@@ -315,8 +309,6 @@ export async function DashboardContent({ data }: { data: DashboardData }) {
                   ? t("quota.unavailable")
                   : t("quota.unknown")
           }
-          href="/ai"
-          hrefLabel={t("dash.metrics.aiCta")}
           footer={
             <QuotaIndicator
               data={aiData}
