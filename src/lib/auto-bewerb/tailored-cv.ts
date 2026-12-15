@@ -428,36 +428,77 @@ export interface AdSummaryContext {
   startDate?: string;
 }
 
+/** Fixed, non-factual self-description used by the PROFIL fallback. It is
+ *  NEVER evidence for an ad requirement (see the coverage check below). */
+const FALLBACK_TRAITS_SENTENCE = "Ich zeichne mich durch Verantwortungsbewusstsein, Flexibilität und Teamfähigkeit aus.";
+
+/** Gender the occupation wording ("Medizinische/r Fachangestellte/r (m/w/d)"
+ *  → "Medizinische Fachangestellte" / "Medizinischer Fachangestellter").
+ *  Without a chosen gender only the "(m/w/d)" marker is dropped. */
+export function genderOccupation(occupation: string, gender?: "male" | "female"): string {
+  let out = occupation.replace(/\s*\((?:m\/w\/d|w\/m\/d|m\/f\/d|f\/m\/d|d\/m\/w|all genders)\)/giu, "").trim();
+  if (gender === "male") {
+    out = out.replace(/(\p{L}+)e\/r\b/gu, "$1er").replace(/(\p{L}+)\/in\b/gu, "$1").replace(/(\p{L}+)\/-?in\b/gu, "$1");
+  } else if (gender === "female") {
+    out = out.replace(/(\p{L}+)e\/r\b/gu, "$1e").replace(/(\p{L}+)\/in\b/gu, "$1in");
+  }
+  return out;
+}
+
 /**
- * Deterministic PROFIL fallback: constructed ONLY from verified CV data
- * (original skills / experience / education) and the ad's position
- * identity — no claim, number, level or credential is ever invented.
+ * Deterministic PROFIL fallback: a professional, application-ready profile
+ * text. Candidate FACTS come ONLY from verified CV data (original skills /
+ * experience / education) and the ad's position identity — no claim,
+ * number, level or credential is ever invented. The general character
+ * sentence is a fixed, non-factual self-description (no figures or
+ * credentials). The wording follows the user-chosen gender
+ * (`cv.personal.gender`); without one a gender-neutral form is used.
  * Returns "" when the candidate data is empty enough that even a
  * minimal sentence would not be truthful.
  */
 export function buildFallbackSummary(cv: CvDocument, ctx: AdSummaryContext): string {
-  const target = (ctx.occupation ?? "").trim() || (ctx.jobTitle ?? "").trim();
+  const gender = cv.personal.gender;
+  const rawOcc = (ctx.occupation ?? "").trim();
+  const occupation = rawOcc ? genderOccupation(rawOcc, gender) : "";
+  const jobTitle = genderOccupation((ctx.jobTitle ?? "").trim(), gender);
+  const target = occupation || jobTitle;
   const company = (ctx.company ?? "").trim();
+  const what = occupation ? `eine Ausbildung als ${occupation}` : jobTitle ? `eine Stelle als ${jobTitle}` : "";
   const parts: string[] = [];
 
+  // 1) professional opening (gendered)
+  const opener =
+    gender === "male"
+      ? "Zuverlässiger und motivierter Bewerber"
+      : gender === "female"
+        ? "Zuverlässige und motivierte Bewerberin"
+        : "Zuverlässig und motiviert";
   if (target) {
-    const name = cv.personal.fullName.trim();
-    const what = ctx.occupation?.trim() ? `eine Ausbildung als ${ctx.occupation.trim()}` : `eine Stelle als ${ctx.jobTitle?.trim()}`;
-    parts.push(`Motivierte:r Bewerber:in${name ? ` (${name})` : ""} für ${what}${company ? ` bei ${company}` : ""}.`);
+    parts.push(
+      gender
+        ? `${opener} mit schneller Auffassungsgabe und hoher Einsatzbereitschaft für ${what}${company ? ` bei ${company}` : ""}.`
+        : `${opener}, mit schneller Auffassungsgabe und hoher Einsatzbereitschaft, auf der Suche nach ${what}${company ? ` bei ${company}` : ""}.`,
+    );
   }
 
+  // 2) verified experience / skills
   const expTitles = cv.experience.map((x) => x.jobTitle.trim()).filter(Boolean);
   const topSkills = cv.skills.map((s) => s.trim()).filter(Boolean).slice(0, 3);
   const bits: string[] = [];
   if (expTitles.length > 0) bits.push(`praktischer Erfahrung als ${expTitles[0]}`);
-  if (topSkills.length > 0) bits.push(`Fähigkeiten in ${topSkills.join(", ")}`);
-  if (bits.length > 0) {
-    parts.push(`Mit ${bits.join(" und ")} bringe ich solide Voraussetzungen für diese Position mit.`);
-  }
+  if (topSkills.length > 0) bits.push(`fundierten Kenntnissen in ${topSkills.join(", ")}`);
+  if (bits.length > 0) parts.push(`Mit ${bits.join(" und ")} bringe ich solide Voraussetzungen für diese Position mit.`);
 
+  // 3) education (verified)
   const edu = cv.education.find((e) => e.degree.trim());
   if (edu) {
-    parts.push(`Wesentlicher Abschluss: ${edu.degree.trim()}${edu.end.trim() ? ` (${edu.end.trim()})` : ""}.`);
+    parts.push(`Abschluss: ${edu.degree.trim()}${edu.end.trim() ? ` (${edu.end.trim()})` : ""}.`);
+  }
+
+  // 4) character + goal (fixed, non-factual)
+  if (target) {
+    parts.push(FALLBACK_TRAITS_SENTENCE);
+    parts.push(`Mein Ziel ist es, meine Fähigkeiten in ${what ? what.replace(/^eine /, "einer ") : "einem professionellen Arbeitsumfeld"} einzubringen und mich fachlich sowie persönlich weiterzuentwickeln.`);
   }
 
   return parts.join(" ");
@@ -557,7 +598,7 @@ export function mergeTailoredCvDocument(input: {
     if (!t) continue;
     const key = termDedupeKey(t);
     if (!key || addedKeys.has(key)) continue;
-    if (isTermCoveredInCv(t, merged)) continue; // already in the CV — no duplicate
+    if (isTermCoveredInCv(t, { ...merged, summary: merged.summary.split(FALLBACK_TRAITS_SENTENCE).join(" ") })) continue; // already in the CV — no duplicate
     merged.skills.push(t);
     addedFromAd.push(t);
     addedKeys.add(key);

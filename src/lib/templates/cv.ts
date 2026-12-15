@@ -34,6 +34,8 @@ export interface CvPersonal {
   nationality: string;
   dateOfBirth: string;
   availability: string;
+  /** Optional, user-chosen (never guessed) — only steers the wording of the PROFIL. */
+  gender?: "male" | "female";
   /**
    * The candidate's photograph, as ONE of:
    *  - a small inline data URL (legacy CV Builder documents), or
@@ -448,6 +450,7 @@ export function sanitizeCvDocument(raw: unknown): CvDocument | null {
       nationality: str(personal.nationality),
       dateOfBirth: str(personal.dateOfBirth),
       availability: str(personal.availability),
+      ...(personal.gender === "male" || personal.gender === "female" ? { gender: personal.gender } : {}),
       photo: normalizeCvPhotoValue(personal.photo),
     },
     summary: str(data.summary),
@@ -492,6 +495,7 @@ export function importCandidateProfileToCv(profile: CandidateProfile): CvDocumen
   cv.personal.phone = c.contact?.phone ?? "";
   cv.personal.linkedin = c.contact?.linkedin ?? "";
   cv.personal.professionalTitle = profile.target_roles?.[0]?.role ?? "";
+  if (c.gender === "male" || c.gender === "female") cv.personal.gender = c.gender;
 
   cv.education = (profile.education ?? []).map((e) => ({
     id: newEntryId(),

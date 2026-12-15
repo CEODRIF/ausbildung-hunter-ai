@@ -151,6 +151,7 @@ export async function POST(request: Request) {
     adRaw: bundle.company.ad_raw,
     profileText,
     templateId,
+    gender: profile.extracted.candidate?.gender ?? null,
   });
 
   const sfKey = `${user.id}\u0000${companyId}`;

@@ -227,8 +227,16 @@ export function buildAutoBewerbCvPrompt(input: {
   profileText: string;
   /** Presentation template (the model may not re-style it). */
   templateId: string;
+  /** User-chosen gender (never guessed) — steers the PROFIL wording only. */
+  gender?: "male" | "female" | null;
 }): string {
   const e = input.extract;
+  const genderLine =
+    input.gender === "male"
+      ? " Der Kandidat ist männlich: formuliere durchgehend in der männlichen Form (z. B. 'Bewerber', 'motivierter')."
+      : input.gender === "female"
+        ? " Die Kandidatin ist weiblich: formuliere durchgehend in der weiblichen Form (z. B. 'Bewerberin', 'motivierte')."
+        : " Das Geschlecht ist nicht angegeben: formuliere geschlechtsneutral (keine Bewerber/in-Schreibweise).";
 
   // --- the profile match report (the tailoring engine) ---------------------
   // NO per-category sample: every classified requirement of the ad reaches
@@ -275,7 +283,7 @@ export function buildAutoBewerbCvPrompt(input: {
      "1. Lies ZIELSTELLE, PROFIL-ABGLEICH und die VOLLSTÄNDIGE STELLENANZEIGE: Ausbildungsberuf, Anforderungen, Tätigkeiten, Erwartungen.",
      "2. skills (KENNTNISSE + EDV-KENNTNISSE): die für DIESER Stelle relevantesten vorhandenen Fähigkeiten VORAN (Reihenfolge = Relevanz für diese Anzeige); jede vorhandene Fähigkeit bleibt enthalten (nichts streichen). NUR Begriffe, die im KANDIDATENPROFIL vorkommen (auch in anderen Abschnitten, z. B. Tätigkeiten oder Ausbildung — relevante vorhandene Begriffe dort HERAUSZIEHEN ist erlaubt und erwünscht). Begriffe ohne Beleg im KANDIDATENPROFIL werden von der Plattform automatisch entfernt — erfinde keine.",
      "3. experience: die Plattform übernimmt experience (einschließlich aller Daten und Tätigkeitspunkte) 1:1 aus dem KANDIDATENPROFIL — die Zuschneidung konzentriert sich auf skills und summary. Gib experience trotzdem vollständig und korrekt aus (gleiche Fakten wie im Profil, nichts streichen, nichts erfinden).",
-     "4. summary (Kurzprofil): 3–4 Sätze. Nenne die EXAKTE Berufsbezeichnung und das Unternehmen AUS DIESER ANZEIGE (ZIELSTELLE — das ist erlaubt und erwartet: es sind Anzeigen-Fakten, keine Kandidaten-Fakten), beschreibe mit wem es zu tun hat (aus dem Profil, verifiziert) und welche vorhandenen Qualifikationen zu DIESER Stelle passen. Kandidaten-Fakten in der summary kommen ausschließlich aus dem KANDIDATENPROFIL (keine Anforderung der Anzeige als eigene Eigenschaft behaupten). Keine Superlative ohne Grundlage, keine leeren Floskeln.",
+     "4. summary (Kurzprofil): 3–4 Sätze. Nenne die EXAKTE Berufsbezeichnung und das Unternehmen AUS DIESER ANZEIGE (ZIELSTELLE — das ist erlaubt und erwartet: es sind Anzeigen-Fakten, keine Kandidaten-Fakten), beschreibe mit wem es zu tun hat (aus dem Profil, verifiziert) und welche vorhandenen Qualifikationen zu DIESER Stelle passen. Kandidaten-Fakten in der summary kommen ausschließlich aus dem KANDIDATENPROFIL (keine Anforderung der Anzeige als eigene Eigenschaft behaupten). Keine Superlative ohne Grundlage, keine leeren Floskeln. Stil: professionell, sachlich und bewerbungsreif (z. B. 'Zuverlässige/r und motivierte/r Bewerber/in mit schneller Auffassungsgabe und hoher Einsatzbereitschaft …'), ohne den Namen des Kandidaten, ohne Klammern und ohne \"Bewerber:in\"- oder \"/r\"-Schreibweisen. Schließe mit einem Zielsatz (Fähigkeiten in dieser Ausbildung/Stelle einbringen und sich fachlich und persönlich weiterentwickeln)." + genderLine,
      "5. professionalTitle: wird von der Plattform 1:1 aus dem KANDIDATENPROFIL übernommen (Zielerwartung) — gib die passende vorhandene Bezeichnung aus dem Profil aus.",
      "6. Nicht abgedeckte Anforderungen (missing): Du musst sie NICHT in skills schreiben — die PLATFORM fügt fehlende, skill-artige Anforderungen der Anzeige automatisch in den Lebenslauf ein (markiert als 'aus der Anzeige ergänzt'). Erfundene Kandidaten-Fakten bleiben trotzdem verboten: in der summary darfst du fehlende Anforderungen NUR als Lernbereitschaft erwähnen, niemals als vorhanden.",
      "7. interests (HOBBYS): NUR Hobbys/Interessen, die im KANDIDATENPROFIL ausdrücklich stehen; fehlt die Angabe → leeres Array (niemals erfinden — die Plattform entfernt Einträge ohne Profilbeleg automatisch).",

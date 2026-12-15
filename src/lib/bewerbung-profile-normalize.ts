@@ -484,6 +484,7 @@ export function normalizeProfile(
       current_location: strOrNull(candidate.current_location),
       target_location: strArray(candidate.target_location),
     };
+    if (candidate.gender === "male" || candidate.gender === "female") candidateOut.gender = candidate.gender;
     if (contact)
       candidateOut.contact = {
         email: strOrNull(contact.email),
