@@ -141,11 +141,40 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setWs((prev) => updater(prev));
   }, []);
 
-  // Page-load catch-up: due scheduled sends are processed server-side by the
-  // refresh action itself, so the first read shows an HONEST current status.
-  // The state update happens in the promise callback (not synchronously in
-  // the effect body); on error the server-rendered snapshot stays honest.
+  // Restore last active step across page reloads without SSR mismatch.
+  // The state update runs in a microtask callback (not synchronously in the
+  // effect body) to avoid cascading renders.
   useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      try {
+        const saved = Number(window.sessionStorage.getItem("auto-bewerb:active-step"));
+        if (Number.isInteger(saved) && saved >= 1 && saved <= 7) {
+          setStep(saved);
+        }
+      } catch {
+        /* sessionStorage unavailable */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Page-load catch-up: only hit the server immediately on mount when there
+  // are scheduled/sending companies or active batches that may have advanced
+  // while the page was closed (otherwise the SSR snapshot is already fresh).
+  const initialHasActiveSends = useMemo(
+    () =>
+      initial.companies.some(
+        (c) => c.company.status === "scheduled" || c.company.status === "sending",
+      ) ||
+      initial.batches.some((b) => b.status === "sending" || b.status === "waiting"),
+    [initial.batches, initial.companies],
+  );
+  useEffect(() => {
+    if (!initialHasActiveSends) return;
     let cancelled = false;
     void refreshWorkspaceAction()
       .then((res) => {
@@ -157,26 +186,29 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialHasActiveSends]);
 
   // Background sync: while the page is open, silently re-read the workspace.
-  // This is what makes a successfully sent company DISAPPEAR from the active
-  // list without a manual reload — and since refreshWorkspaceAction runs the
-  // server-side due-send catch-up first, an open tab also advances scheduled
-  // sends (the cron tick covers closed tabs). Safe: refresh() is the single
-  // sync path (silent = no toast), and drafts/inputs are separate state that
-  // a refresh never touches.
+  // Paused when the tab is hidden or on Step 7 (where Step 7 already runs its
+  // own lightweight 2-second /api/auto-bewerb/send-status poller).
   const wsReady = ws.ready;
   useEffect(() => {
-    if (!wsReady) return;
+    if (!wsReady || step === 7) return;
     const id = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void runRefresh(true, true);
     }, 15_000);
     return () => clearInterval(id);
-  }, [wsReady, runRefresh]);
+  }, [wsReady, step, runRefresh]);
 
   const goToStep = useCallback((n: number) => {
-    setStep(Math.min(7, Math.max(1, n)));
+    const next = Math.min(7, Math.max(1, n));
+    setStep(next);
+    try {
+      window.sessionStorage.setItem("auto-bewerb:active-step", String(next));
+    } catch {
+      /* sessionStorage unavailable */
+    }
   }, []);
 
   const selectCompany = useCallback((id: string | null) => {

@@ -2788,6 +2788,12 @@ const de = {
       "Ihr Tarif erlaubt {limit} Anschreiben pro Tag — das Kontingent ist aufgebraucht. Es wird am {reset} zurückgesetzt; danach lassen sich die übrigen Unternehmen erneut erstellen.",
     quotaStoppedBody:
       "{done} von {total} wurden erstellt, dann war das Limit erreicht (zurückgesetzt am {reset}). Bereits erstellte Dokumente bleiben erhalten.",
+    bulkStopButton: "Stoppen",
+    bulkStoppedNote:
+      "Vorgang gestoppt — {done} bereits erstellte Dokumente wurden sicher gespeichert.",
+    previewCompanyLabel: "Vorschau für Unternehmen",
+    unsavedEmailReminder: "Sie haben ungespeicherte Änderungen an der E-Mail-Vorlage.",
+    saveAndContinueStep7: "Speichern & weiter zum Versand",
     cvStatusNone: "Kein Lebenslauf erstellt",
     cvStatusGenerating: "Wird erstellt …",
     cvStatusReady: "Lebenslauf bereit",
@@ -5876,6 +5882,12 @@ const en: Dict = {
       "Your plan allows {limit} cover letters per day and the allowance is used up. It resets on {reset} — the remaining companies can then be generated again.",
     quotaStoppedBody:
       "{done} of {total} were created, then the limit was reached (resets on {reset}). Documents already created are kept.",
+    bulkStopButton: "Stop",
+    bulkStoppedNote:
+      "Stopped — {done} already created documents have been safely saved.",
+    previewCompanyLabel: "Preview for company",
+    unsavedEmailReminder: "You have unsaved changes to the e-mail template.",
+    saveAndContinueStep7: "Save & continue to send",
     cvStatusNone: "No CV created",
     cvStatusGenerating: "Generating …",
     cvStatusReady: "CV ready",
@@ -8978,6 +8990,12 @@ const fr: Dict = {
       "Votre offre autorise {limit} lettres de motivation par jour et le quota est épuisé. Il se réinitialise le {reset} — les autres entreprises pourront ensuite être traitées.",
     quotaStoppedBody:
       "{done} sur {total} ont été créés, puis la limite a été atteinte (réinitialisée le {reset}). Les documents déjà créés sont conservés.",
+    bulkStopButton: "Arrêter",
+    bulkStoppedNote:
+      "Arrêté — {done} documents déjà créés ont été enregistrés en toute sécurité.",
+    previewCompanyLabel: "Aperçu pour l'entreprise",
+    unsavedEmailReminder: "Vous avez des modifications non enregistrées dans le modèle d'e-mail.",
+    saveAndContinueStep7: "Enregistrer et passer à l'envoi",
     cvStatusNone: "Aucun CV créé",
     cvStatusGenerating: "Génération en cours …",
     cvStatusReady: "CV prêt",
@@ -11986,6 +12004,12 @@ const ar: Dict = {
       "يسمح باقتك بـ {limit} رسالة تحفيزية يوميًا، وقد استُنفدت. يتجدّد الحد في {reset}، وبعدها يمكن إنشاء بقية الشركات.",
     quotaStoppedBody:
       "أُنشئ {done} من {total} ثم وصلت للحدّ (يتجدّد في {reset}). المستندات التي أُنشئت محفوظة.",
+    bulkStopButton: "إيقاف",
+    bulkStoppedNote:
+      "تم إيقاف الإنشاء — المستندات التي أُنشئت ({done}) محفوظة بأمان.",
+    previewCompanyLabel: "معاينة لشركة",
+    unsavedEmailReminder: "لديك تعديلات غير محفوظة على قالب البريد الإلكتروني.",
+    saveAndContinueStep7: "حفظ والمتابعة للإرسال",
     
     cvStatusNone: "لم يتم إنشاء سيرة ذاتية",
     cvStatusGenerating: "جارٍ الإنشاء …",

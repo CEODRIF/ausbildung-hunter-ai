@@ -3042,28 +3042,42 @@ export async function getAutoBewerbSendStats(userId: string): Promise<AutoBewerb
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
     const todayIso = todayStart.toISOString();
-    const { data: atts } = await admin
-      .from("auto_bewerb_send_attempts")
-      .select("status, sent_at, created_at")
-      .eq("user_id", userId)
-      .limit(500);
-    let sentToday = 0;
-    let totalToday = 0;
-    for (const a of (atts ?? []) as Array<{ status: string; sent_at: string | null; created_at: string }>) {
-      if (a.status === "sent" && a.sent_at && a.sent_at >= todayIso) sentToday += 1;
-      if (a.created_at >= todayIso) totalToday += 1;
-    }
-    // Reserved companies → honest pipeline counts (sent/cancelled excluded by
-    // the status filter, exactly matching the global capacity model).
-    const { data: comps } = await admin
-      .from("auto_bewerb_companies")
-      .select("status")
-      .eq("user_id", userId)
-      .in("status", [...AUTO_BEWERB_RESERVED_STATUSES]);
+
+    // Count today's attempts directly in SQL (no .limit(500) cap that would
+    // silently freeze sentToday at 0 once a user exceeds 500 lifetime sends).
+    const [sentRes, totalRes, compsRes] = await Promise.all([
+      admin
+        .from("auto_bewerb_send_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("status", "sent")
+        .gte("sent_at", todayIso),
+      admin
+        .from("auto_bewerb_send_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("created_at", todayIso),
+      // Reserved companies → honest pipeline counts (sent/cancelled excluded by
+      // the status filter, exactly matching the global capacity model).
+      admin
+        .from("auto_bewerb_companies")
+        .select("status")
+        .eq("user_id", userId)
+        .in("status", [...AUTO_BEWERB_RESERVED_STATUSES]),
+    ]);
+
+    const sentToday =
+      typeof sentRes.count === "number"
+        ? sentRes.count
+        : ((sentRes.data as unknown[] | null)?.length ?? 0);
+    const totalToday =
+      typeof totalRes.count === "number"
+        ? totalRes.count
+        : ((totalRes.data as unknown[] | null)?.length ?? 0);
     let scheduled = 0;
     let processing = 0;
     let failed = 0;
-    for (const c of (comps ?? []) as Array<{ status: string }>) {
+    for (const c of (compsRes.data ?? []) as Array<{ status: string }>) {
       if (c.status === "scheduled") scheduled += 1;
       else if (c.status === "sending") processing += 1;
       else if (c.status === "failed") failed += 1;

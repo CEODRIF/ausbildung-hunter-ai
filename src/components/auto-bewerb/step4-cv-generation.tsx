@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, Download, Eye, FileText, Fullscreen, Loader2, Maximize, Minimize, RefreshCw, Sparkles, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, Download, Eye, FileText, Fullscreen, Loader2, Maximize, Minimize, RefreshCw, Sparkles, Square, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
@@ -21,14 +21,15 @@ import { companyLabel, Note, SectionCard, useAutoBewerb } from "./shared";
 
 const s2a = (s: string): string[] => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 const a2s = (a: string[]): string => a.join(", ");
+const CV_BATCH_SIZE = 5;
 
 /**
  * Step 4 — BULK tailored CV (Lebenslauf) for ALL companies.
  *
  * One action generates + SAVES a tailored CV for every company in the
- * workflow, sequentially (bounded: one AI call in flight at a time — the
- * existing per-company quota reservation and rate limits of the
- * generate-cv route apply to every call). Each CV is persisted via
+ * workflow, sending compact batches of up to 5 companies per AI call (only
+ * PROFIL + KENNTNISSE + EDV-KENNTNISSE are tailored per company; all other
+ * fields remain 1:1 from Step 1). Each CV is persisted via
  * saveCompanyDocumentAction BEFORE it counts as successful; a failure in
  * one company never stops the others and can be retried individually.
  *
@@ -37,7 +38,7 @@ const a2s = (a: string[]): string => a.join(", ");
  * PDF export renders that company's saved CV server-side.
  */
 export function Step4CvGeneration() {
-  const { ws, refresh, notify, drafts, setDraft, goToStep } = useAutoBewerb();
+  const { ws, refresh, patchWs, notify, drafts, setDraft, goToStep } = useAutoBewerb();
   const { t, lang } = useI18n();
 
   /** Per-company in-flight / failure state (saved CVs derive from ws).
@@ -51,6 +52,8 @@ export function Step4CvGeneration() {
   const [allowance, setAllowance] = useState<GenerationAllowance | null>(null);
   // Set when a run hit the plan limit and was stopped on purpose.
   const [quotaStop, setQuotaStop] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const stopRef = useRef(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"doc" | "edit">("doc");
   const [saving, setSaving] = useState(false);
@@ -90,6 +93,19 @@ export function Step4CvGeneration() {
     return <EmptyState title={t("autoBewerb.cvGenEmpty")} body={t("autoBewerb.cvGenEmptyBody")} illustration={<FileText size={34} strokeWidth={1.6} />} ctaIcon={<Button variant="primary" onClick={() => goToStep(2)}>{t("autoBewerb.goToCompanies")}</Button>} />;
   }
 
+  /** Patch a freshly saved CV straight into local workspace state so the UI
+   *  flips to "ready" in 0ms without a full workspace refetch after each row. */
+  const applySavedCv = (companyId: string, cv: CvDocument, version?: number) => {
+    patchWs?.((prev) => ({
+      ...prev,
+      companies: prev.companies.map((entry) =>
+        entry.company.id === companyId
+          ? { ...entry, cv, cvVersion: version ?? (entry.cvVersion || 1) }
+          : entry,
+      ),
+    }));
+  };
+
   /** Generate AND persist one company's CV. Resolves to `null` on success
    *  (only after the server confirmed the save) or the actual failure with
    *  its route CODE (quota_exhausted stops the batch). */
@@ -110,9 +126,68 @@ export function Step4CvGeneration() {
       if (!res.ok || !data.cv)
         return { code: data.code, message: data.error ?? t("autoBewerb.generateError") };
       const saveRes = await saveCompanyDocumentAction(view.company.id, "cv", data.cv);
-      return saveRes.ok ? null : { message: t("autoBewerb.saveError") };
+      if (saveRes.ok) {
+        applySavedCv(view.company.id, data.cv, saveRes.value.version);
+        return null;
+      }
+      return { message: t("autoBewerb.saveError") };
     } catch {
       return { message: t("autoBewerb.generateError") };
+    }
+  };
+
+  /** Generate AND persist a compact batch of up to 5 companies in ONE AI call. */
+  const generateBatch = async (
+    batch: AutoBewerbCompanyView[],
+  ): Promise<{
+    fatal?: { code?: string; message: string };
+    succeeded: string[];
+    failed: Record<string, string>;
+  }> => {
+    try {
+      const res = await fetch("/api/auto-bewerb/generate-cv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyIds: batch.map((v) => v.company.id) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+        items?: Array<{ companyId: string; cv: CvDocument }>;
+      };
+      if (!res.ok || !Array.isArray(data.items)) {
+        return {
+          fatal: { code: data.code, message: data.error ?? t("autoBewerb.generateError") },
+          succeeded: [],
+          failed: {},
+        };
+      }
+      const byId = new Map(data.items.map((it) => [it.companyId, it.cv]));
+      const succeeded: string[] = [];
+      const failed: Record<string, string> = {};
+      await Promise.all(
+        batch.map(async (view) => {
+          const cv = byId.get(view.company.id);
+          if (!cv) {
+            failed[view.company.id] = t("autoBewerb.generateError");
+            return;
+          }
+          const saveRes = await saveCompanyDocumentAction(view.company.id, "cv", cv);
+          if (saveRes.ok) {
+            applySavedCv(view.company.id, cv, saveRes.value.version);
+            succeeded.push(view.company.id);
+          } else {
+            failed[view.company.id] = t("autoBewerb.saveError");
+          }
+        }),
+      );
+      return { succeeded, failed };
+    } catch {
+      return {
+        fatal: { message: t("autoBewerb.generateError") },
+        succeeded: [],
+        failed: {},
+      };
     }
   };
 
@@ -123,32 +198,84 @@ export function Step4CvGeneration() {
       return next;
     });
 
-  /** The bulk operation — sequential, one AI call at a time, never stops
-   *  on a single failure, skips companies that already have a saved CV. */
+  /** The bulk operation — sends compact batches of up to 5 companies per AI
+   *  call (or 1 single call when only 1 target remains), updates UI instantly
+   *  via patchWs, supports clean Stop mid-run, and skips companies that
+   *  already have a saved CV. */
   const generateAll = async () => {
     if (running || targets.length === 0 || !ws.profile?.extracted) return;
+    stopRef.current = false;
+    setStopped(false);
     setBulk({ total: targets.length, done: 0, failed: 0, currentId: targets[0].company.id, finished: false });
     setQuotaStop(false);
-    for (const c of targets) {
-      setBulk((b) => (b ? { ...b, currentId: c.company.id } : b));
-      setPerCompany((p) => ({ ...p, [c.company.id]: "generating" }));
-      const failure = await generateOne(c);
-      // QUOTA: stop the whole run at the first exhausted unit — retrying the
-      // remaining companies would only paint an identical red row each.
-      if (failure?.code === "quota_exhausted" || failure?.code === "page_daily_limit") {
-        clearCompanyState(c.company.id);
-        setQuotaStop(true);
-        break;
+
+    if (targets.length === 1) {
+      for (const c of targets) {
+        if (stopRef.current) {
+          setStopped(true);
+          break;
+        }
+        setBulk((b) => (b ? { ...b, currentId: c.company.id } : b));
+        setPerCompany((p) => ({ ...p, [c.company.id]: "generating" }));
+        const failure = await generateOne(c);
+        // QUOTA: stop the whole run at the first exhausted unit — retrying the
+        // remaining companies would only paint an identical red row each.
+        if (failure?.code === "quota_exhausted" || failure?.code === "page_daily_limit") {
+          clearCompanyState(c.company.id);
+          setQuotaStop(true);
+          break;
+        }
+        if (failure === null) {
+          clearCompanyState(c.company.id);
+        } else {
+          setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }));
+        }
+        setBulk((b) => (b ? { ...b, done: b.done + 1, failed: b.failed + (failure === null ? 0 : 1), currentId: null } : b));
       }
-      if (failure === null) {
-        clearCompanyState(c.company.id);
-        await refresh(true); // server is the source of truth — the row now shows "ready"
-      } else {
-        setPerCompany((p) => ({ ...p, [c.company.id]: failure.message }));
+    } else {
+      for (let i = 0; i < targets.length; i += CV_BATCH_SIZE) {
+        if (stopRef.current) {
+          setStopped(true);
+          break;
+        }
+        const chunk = targets.slice(i, i + CV_BATCH_SIZE);
+        setBulk((b) => (b ? { ...b, currentId: chunk[0].company.id } : b));
+        setPerCompany((p) => {
+          const next = { ...p };
+          for (const c of chunk) next[c.company.id] = "generating";
+          return next;
+        });
+
+        const result = await generateBatch(chunk);
+        if (result.fatal?.code === "quota_exhausted" || result.fatal?.code === "page_daily_limit") {
+          for (const c of chunk) clearCompanyState(c.company.id);
+          setQuotaStop(true);
+          break;
+        }
+        if (result.fatal) {
+          const msg = result.fatal.message;
+          setPerCompany((p) => {
+            const next = { ...p };
+            for (const c of chunk) next[c.company.id] = msg;
+            return next;
+          });
+          setBulk((b) => (b ? { ...b, done: b.done + chunk.length, failed: b.failed + chunk.length, currentId: null } : b));
+          continue;
+        }
+        for (const id of result.succeeded) clearCompanyState(id);
+        const failedIds = Object.keys(result.failed);
+        if (failedIds.length > 0) {
+          setPerCompany((p) => ({ ...p, ...result.failed }));
+        }
+        setBulk((b) =>
+          b ? { ...b, done: b.done + chunk.length, failed: b.failed + failedIds.length, currentId: null } : b,
+        );
       }
-      setBulk((b) => (b ? { ...b, done: b.done + 1, failed: b.failed + (failure === null ? 0 : 1), currentId: null } : b));
     }
+
     setBulk((b) => (b ? { ...b, finished: true, currentId: null } : b));
+    // ONE silent reconciliation at the end instead of N full refreshes inside the loop.
+    void refresh(true);
     void loadAllowance();
   };
 
@@ -159,7 +286,7 @@ export function Step4CvGeneration() {
     const failure = await generateOne(c);
     if (failure === null) {
       clearCompanyState(c.company.id);
-      await refresh(true);
+      void refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
     } else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {
       clearCompanyState(c.company.id);
@@ -249,6 +376,18 @@ export function Step4CvGeneration() {
             {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
             {running ? t("autoBewerb.cvBulkRunning") : t("autoBewerb.cvBulkButton")}
           </Button>
+          {running && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                stopRef.current = true;
+              }}
+              className="w-full sm:w-auto"
+            >
+              <Square size={14} />
+              {t("autoBewerb.bulkStopButton")}
+            </Button>
+          )}
           <span className="text-sm font-medium text-muted">
             {targets.length > 0
               ? t("autoBewerb.cvBulkCount", { count: targets.length })
@@ -305,7 +444,9 @@ export function Step4CvGeneration() {
         {/* Completion summary */}
         {bulk?.finished && (
           <div className="mt-5">
-            {bulk.failed === 0 ? (
+            {stopped ? (
+              <Note kind="info">{t("autoBewerb.bulkStoppedNote", { done: bulk.done - bulk.failed })}</Note>
+            ) : bulk.failed === 0 ? (
               <Note kind="success">{t("autoBewerb.cvBulkOk", { count: bulk.done })}</Note>
             ) : (
               <Note kind="error">

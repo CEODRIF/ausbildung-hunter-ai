@@ -75,6 +75,7 @@ export function Step6Email() {
   const [savingAccount, setSavingAccount] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draftResult, setDraftResult] = useState<{ subject: string; body: string } | null>(null);
+  const [previewCompanyId, setPreviewCompanyId] = useState<string>("");
 
   const fallbackAccountId =
     ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect && a.provider === "gmail")?.id ??
@@ -112,7 +113,7 @@ export function Step6Email() {
   /** One Save — the complete global configuration (subject + body included).
    *  `recipient` is written back with its stored value (the shared-recipient
    *  override was removed from the UI; the engine never honors it). */
-  const saveSettings = async () => {
+  const saveSettings = async (continueToStep7 = false) => {
     setSaving(true);
     const res = await saveEmailSettingsAction({
       body: bodyDisplay,
@@ -127,6 +128,7 @@ export function Step6Email() {
       setTemplateDraft(null);
       await refresh();
       notify("success", t("autoBewerb.saved"));
+      if (continueToStep7) goToStep(7);
     } else notify("error", t("autoBewerb.saveError"));
   };
 
@@ -189,9 +191,11 @@ export function Step6Email() {
     if (supported) setSubject(d.subject);
   };
 
-  // Live preview: the SAME sanitized template, personalized for the first
-  // company (a representative recipient). Rendered as sanitized HTML only.
-  const previewCompany = ws.companies[0];
+  // Live preview: the SAME sanitized template, personalized for the selected
+  // company (defaults to the first company). Rendered as sanitized HTML only.
+  const previewCompany =
+    (previewCompanyId && ws.companies.find((c) => c.company.id === previewCompanyId)) ||
+    ws.companies[0];
   const previewValues = {
     candidate_name: ws.candidateName,
     contact_person: String(previewCompany?.company.ad_extracted?.contactPerson ?? "").trim(),
@@ -234,7 +238,7 @@ export function Step6Email() {
             </Button>
             {supported ? (
               globalDirty && (
-                <Button variant="primary" size="sm" onClick={() => void saveSettings()} disabled={saving || templateTooLong}>
+                <Button variant="primary" size="sm" onClick={() => void saveSettings(false)} disabled={saving || templateTooLong}>
                   <Save size={14} />
                   {t("autoBewerb.globalSaveButton")}
                 </Button>
@@ -291,6 +295,18 @@ export function Step6Email() {
               </label>
             </div>
 
+            {globalDirty && !templateTooLong && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/30 bg-accent-soft/30 px-3.5 py-2.5">
+                <span className="text-xs font-medium text-ink-soft">
+                  {t("autoBewerb.unsavedEmailReminder")}
+                </span>
+                <Button variant="primary" size="sm" onClick={() => void saveSettings(true)} disabled={saving}>
+                  <Save size={14} />
+                  {t("autoBewerb.saveAndContinueStep7")}
+                </Button>
+              </div>
+            )}
+
             {issues.length > 0 && (
               <div className="mt-3 rounded-2xl border border-warning/30 bg-warning-soft/50 p-3">
                 <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-warning">
@@ -308,9 +324,30 @@ export function Step6Email() {
 
         {/* Live preview (sanitized + personalized HTML) */}
         <div className="mt-4">
-          <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
-            <Eye size={14} /> {t("autoBewerb.previewTitle")}
-          </span>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
+              <Eye size={14} /> {t("autoBewerb.previewTitle")}
+            </span>
+            {ws.companies.length > 1 && (
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <span>{t("autoBewerb.previewCompanyLabel")}:</span>
+                <select
+                  value={previewCompany?.company.id ?? ""}
+                  onChange={(e) => setPreviewCompanyId(e.target.value)}
+                  className="max-w-[240px] rounded-xl border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-accent"
+                >
+                  {ws.companies.map((c) => {
+                    const lbl = companyLabel(c.company);
+                    return (
+                      <option key={c.company.id} value={c.company.id}>
+                        {lbl.name}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
+          </div>
           <div className="rounded-2xl border border-line bg-surface-2/30 p-4">
             <div className="space-y-1 border-b border-line pb-2 text-xs text-muted">
               <p>

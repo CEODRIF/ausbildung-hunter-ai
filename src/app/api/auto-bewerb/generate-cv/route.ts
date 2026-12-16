@@ -15,6 +15,7 @@ import { collectAddableSkillTerms, verifyCvAgainstAd } from "@/lib/auto-bewerb/c
 import { buildDeterministicTailoredCv, mergeTailoredCvDocument } from "@/lib/auto-bewerb/tailored-cv";
 import {
   AUTO_BEWERB_CV_SYSTEM_PROMPT,
+  buildAutoBewerbCvBatchPrompt,
   buildAutoBewerbCvPrompt,
 } from "@/lib/auto-bewerb/prompts";
 import {
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const CV_MAX_TOKENS = 1_200;
+const CV_BATCH_MAX = 5;
 const CV_RETRY_DELAY_MS = 600;
 
 function isRetryableProviderError(error: unknown): boolean {
@@ -37,7 +39,8 @@ function isRetryableProviderError(error: unknown): boolean {
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * AUTO BEWERB — Step 4: the tailored German CV (Lebenslauf) for ONE company.
+ * AUTO BEWERB — Step 4: the tailored German CV (Lebenslauf) for ONE company
+ * (or a compact batch of up to 5 companies in ONE AI call).
  *
  * Company-specific generation (the quality fix): the prompt is built from
  * the company's STORED, zod-validated ad context — full extraction +
@@ -51,12 +54,12 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  *     into the document after generation, the model never sees an image);
  *  2. `mergeTailoredCvDocument` — the CONTROLLED TRANSFORMATION: the
  *     candidate's original CV (deterministic import of the parsed upload)
- *     is the base, and ONLY the four tailored sections (PROFIL → summary,
- *     KENNTNISSE + EDV-KENNTNISSE → skills, HOBBYS → interests) are taken
- *     from the model output — grounded to the candidate's own facts,
- *     de-duplicated, complete. Every other field is copied 1:1 from the
- *     original, so the non-tailored sections are protected in CODE, not
- *     only by the prompt (see tailored-cv.ts).
+ *     is the base, and ONLY the tailored sections (PROFIL → summary,
+ *     KENNTNISSE + EDV-KENNTNISSE → skills) are taken from the model
+ *     output — grounded to the candidate's own facts, de-duplicated,
+ *     complete. Every other field is copied 1:1 from the original, so the
+ *     non-tailored sections are protected in CODE, not only by the prompt
+ *     (see tailored-cv.ts).
  * Provider/quota/network failures still surface their real error.
  *
  * SINGLE-FLIGHT per (user, company): identical concurrent requests
@@ -101,6 +104,224 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const templateId = resolveCvTemplateId(body.templateId);
+
+  // COMPACT MULTI-COMPANY BATCH PATH (up to 5 companies in ONE AI call):
+  // Sends the verified candidate profile once and asks the model ONLY for
+  // per-company `summary` (PROFIL) + `skills` (KENNTNISSE & EDV-KENNTNISSE);
+  // every other CV field stays 1:1 from Step 1.
+  if (Array.isArray(body.companyIds) && body.companyIds.length > 0) {
+    const ids = Array.from(
+      new Set(
+        body.companyIds
+          .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+          .map((x) => x.trim()),
+      ),
+    ).slice(0, CV_BATCH_MAX);
+
+    if (ids.length === 0) {
+      return NextResponse.json(
+        { error: "Bitte zuerst ein Unternehmen mit analysierter Anzeige hinzufügen.", code: "no_company" },
+        { status: 400 },
+      );
+    }
+
+    const profile = await getAutoBewerbProfile(user.id);
+    if (!profile?.extracted) {
+      return NextResponse.json(
+        { error: "Bitte zuerst Ihren Lebenslauf hochladen und prüfen (Schritt 1).", code: "profile_required" },
+        { status: 400 },
+      );
+    }
+
+    const [photoRef, bundles] = await Promise.all([
+      getAutoBewerbProfilePhotoRef(user.id),
+      Promise.all(ids.map((id) => getAutoBewerbCompany(user.id, id))),
+    ]);
+
+    const valid = bundles.filter(
+      (b): b is NonNullable<typeof b> & { company: { ad_extracted: NonNullable<NonNullable<typeof b>["company"]["ad_extracted"]> } } =>
+        Boolean(b && b.company.ad_extracted),
+    );
+    if (valid.length === 0) {
+      return NextResponse.json(
+        { error: "Keine Analyse der Anzeige vorhanden — erst die Anzeige analysieren.", code: "no_extract" },
+        { status: 400 },
+      );
+    }
+
+    const runId = crypto.randomUUID();
+    const reserved = await reserveFeatureOp(user.id, "resume_ai", runId);
+    if (reserved.outcome === "quota_exhausted") {
+      return NextResponse.json(
+        { error: "Ihr Lebenslauf-AI-Limit ist erreicht.", code: "quota_exhausted" },
+        { status: 429 },
+      );
+    }
+    if (reserved.outcome === "feature_disabled") {
+      return NextResponse.json(
+        { error: "Lebenslauf-Generierung ist mit Ihrem aktuellen Tarif nicht verfügbar.", code: "feature_disabled" },
+        { status: 403 },
+      );
+    }
+    if (reserved.outcome === "error") {
+      return NextResponse.json(
+        { error: reserved.message ?? "Quota service temporarily unavailable.", code: "quota_unavailable" },
+        { status: 503 },
+      );
+    }
+
+    const profileText = formatProfileForPrompt(profile.extracted);
+    const batchPrompt = buildAutoBewerbCvBatchPrompt({
+      profileText,
+      gender: profile.extracted.candidate?.gender ?? null,
+      companies: valid.map((b) => ({
+        companyId: b.company.id,
+        extract: b.company.ad_extracted,
+        analysis: b.company.ad_analysis,
+        adRaw: b.company.ad_raw,
+      })),
+    });
+
+    const buildFallbackFor = (b: (typeof valid)[number]) => {
+      const original = importCandidateProfileToCv(profile.extracted!);
+      const extract = b.company.ad_extracted;
+      const adTailoring = {
+        skillTerms: collectAddableSkillTerms(extract),
+        summaryContext: {
+          jobTitle: extract.jobTitle,
+          occupation: extract.occupation,
+          company: extract.company,
+          location: extract.location,
+          startDate: extract.startDate,
+        },
+      };
+      const fallbackDoc = buildDeterministicTailoredCv({
+        original,
+        profileText,
+        ad: adTailoring,
+        matchedRequirements: (b.company.ad_analysis?.matched ?? []).map((m) => m.requirement),
+      });
+      if (!fallbackDoc) return null;
+      fallbackDoc.templateId = templateId;
+      fallbackDoc.personal.photo = photoRef;
+      return {
+        companyId: b.company.id,
+        cv: fallbackDoc,
+        photo: photoRef,
+        verification: verifyCvAgainstAd({ cv: fallbackDoc, extract }),
+        source: "template" as const,
+      };
+    };
+
+    try {
+      const genOpts = {
+        temperature: 0,
+        maxTokens: Math.min(1_800, 320 * valid.length),
+        systemPrompt: AUTO_BEWERB_CV_SYSTEM_PROMPT,
+      };
+      let raw: string;
+      try {
+        raw = await provider().generateText(
+          [{ role: "user", content: batchPrompt }],
+          45_000,
+          genOpts,
+        );
+      } catch (firstError) {
+        if (!isRetryableProviderError(firstError)) throw firstError;
+        await wait(CV_RETRY_DELAY_MS);
+        raw = await provider().generateText(
+          [{ role: "user", content: batchPrompt }],
+          30_000,
+          genOpts,
+        );
+      }
+
+      const parsed = parseJsonObject(raw) as { items?: unknown } | null;
+      const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+      const byId = new Map<string, { summary?: unknown; skills?: unknown }>();
+      for (const entry of rawItems) {
+        if (!entry || typeof entry !== "object") continue;
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.companyId === "string" && rec.companyId.trim()) {
+          byId.set(rec.companyId.trim(), { summary: rec.summary, skills: rec.skills });
+        }
+      }
+
+      const items = valid
+        .map((b) => {
+          const extract = b.company.ad_extracted;
+          const original = importCandidateProfileToCv(profile.extracted!);
+          const adTailoring = {
+            skillTerms: collectAddableSkillTerms(extract),
+            summaryContext: {
+              jobTitle: extract.jobTitle,
+              occupation: extract.occupation,
+              company: extract.company,
+              location: extract.location,
+              startDate: extract.startDate,
+            },
+          };
+          const aiEntry = byId.get(b.company.id);
+          if (aiEntry && (typeof aiEntry.summary === "string" || Array.isArray(aiEntry.skills))) {
+            // Strictly tailor ONLY summary (PROFIL) and skills (KENNTNISSE + EDV-KENNTNISSE);
+            // interests and every other CV field stay 1:1 from the verified Step-1 profile.
+            const candidateGenerated = {
+              ...original,
+              summary: typeof aiEntry.summary === "string" ? aiEntry.summary : original.summary,
+              skills: Array.isArray(aiEntry.skills) ? aiEntry.skills : original.skills,
+              interests: original.interests,
+            };
+            const merged = mergeTailoredCvDocument({
+              original,
+              generated: candidateGenerated,
+              profileText,
+              ad: adTailoring,
+            });
+            if (merged) {
+              merged.templateId = templateId;
+              merged.personal.photo = photoRef;
+              return {
+                companyId: b.company.id,
+                cv: merged,
+                photo: photoRef,
+                verification: verifyCvAgainstAd({ cv: merged, extract }),
+                source: "ai" as const,
+              };
+            }
+          }
+          return buildFallbackFor(b);
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (items.length === 0) {
+        await releaseFeatureOp(user.id, "resume_ai", runId);
+        return NextResponse.json(
+          { error: "Lebenslauf konnte nicht ausgewertet werden. Bitte erneut versuchen.", code: "invalid_ai_output" },
+          { status: 502 },
+        );
+      }
+
+      await completeFeatureOp(user.id, "resume_ai", runId);
+      return NextResponse.json({ items }, { headers: rateLimitHeaders(limited) });
+    } catch (error) {
+      await releaseFeatureOp(user.id, "resume_ai", runId);
+      if (isRetryableProviderError(error)) {
+        const items = valid.map(buildFallbackFor).filter((x): x is NonNullable<typeof x> => x !== null);
+        if (items.length > 0) {
+          console.warn("[auto-bewerb-cv] transient AI outage in batch — served deterministic tailored CV fallbacks", {
+            code: (error as AIProviderError).code,
+            count: items.length,
+          });
+          return NextResponse.json({ items, source: "template" }, { headers: rateLimitHeaders(limited) });
+        }
+      }
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "AI request failed." },
+        { status: 400 },
+      );
+    }
+  }
+
   const companyId = typeof body.companyId === "string" ? body.companyId : "";
 
   const bundle = companyId ? await getAutoBewerbCompany(user.id, companyId) : null;

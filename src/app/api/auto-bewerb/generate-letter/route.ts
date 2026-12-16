@@ -11,10 +11,13 @@ import { formatProfileForPrompt } from "@/lib/templates/cover-letter";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  AUTO_BEWERB_LETTER_BATCH_SYSTEM_PROMPT,
+  AUTO_BEWERB_LETTER_SYSTEM_PROMPT,
+  buildAutoBewerbLetterBatchPrompt,
   buildAutoBewerbLetterPrompt,
   fenceAdText,
-  AUTO_BEWERB_LETTER_SYSTEM_PROMPT,
 } from "@/lib/auto-bewerb/prompts";
+import { parseJsonObject } from "@/lib/studio/prompts";
 import { autoBewerbLetterSchema } from "@/lib/auto-bewerb/schema";
 import { getAutoBewerbCompany, getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
 import { AIProviderError } from "@/lib/ai-provider";
@@ -31,6 +34,7 @@ export const maxDuration = 60;
  *  raw ads do not need to burn thousands of input tokens. */
 const LETTER_RAW_AD_MAX_CHARS = 2_200;
 const LETTER_MAX_TOKENS = 700;
+const LETTER_BATCH_MAX = 3;
 const LETTER_RETRY_DELAY_MS = 600;
 
 function compactAdRaw(raw: string): string {
@@ -46,8 +50,28 @@ function isRetryableProviderError(error: unknown): boolean {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Guard against cross-company contamination in multi-company batches:
+ *  if another distinct company's full name (len >= 5 and not part of this
+ *  company's own name) appears in the letter, reject and fall back cleanly. */
+function hasCrossCompanyLeak(
+  text: string,
+  ownCompany: string,
+  otherCompanies: readonly string[],
+): boolean {
+  const hay = text.toLowerCase();
+  const own = ownCompany.trim().toLowerCase();
+  for (const rawOther of otherCompanies) {
+    const other = rawOther.trim().toLowerCase();
+    if (other.length < 5) continue;
+    if (own && (own.includes(other) || other.includes(own))) continue;
+    if (hay.includes(other)) return true;
+  }
+  return false;
+}
+
 /**
- * AUTO BEWERB — Step 5: the individualized Anschreiben for ONE company.
+ * AUTO BEWERB — Step 5: the individualized Anschreiben for ONE company
+ * (or a compact batch of up to 3 companies in ONE AI call).
  *
  * Inputs: the analyzed + corrected profile (Step 1), the company's stored
  * ad extraction + the RAW ad text (Step 2, fenced as untrusted data), and
@@ -124,6 +148,221 @@ export async function POST(request: Request) {
   if (!limited.allowed) return tooManyRequests(limited);
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+
+  // COMPACT MULTI-COMPANY BATCH PATH (up to 3 cover letters in ONE AI call):
+  // Every letter stays strictly company-specific (names the company + cites
+  // concrete reasons/offerings from its ad), verified against cross-company
+  // leakage, with deterministic per-company template fallback.
+  if (Array.isArray(body.companyIds) && body.companyIds.length > 0) {
+    const ids = Array.from(
+      new Set(
+        body.companyIds
+          .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+          .map((x) => x.trim()),
+      ),
+    ).slice(0, LETTER_BATCH_MAX);
+
+    if (ids.length === 0) {
+      return NextResponse.json(
+        { error: "Bitte zuerst ein Unternehmen mit analysierter Anzeige hinzufügen.", code: "no_company" },
+        { status: 400 },
+      );
+    }
+
+    const profile = await getAutoBewerbProfile(user.id);
+    if (!profile?.extracted) {
+      return NextResponse.json(
+        { error: "Bitte zuerst Ihren Lebenslauf hochladen und prüfen (Schritt 1).", code: "profile_required" },
+        { status: 400 },
+      );
+    }
+
+    const bundles = await Promise.all(ids.map((id) => getAutoBewerbCompany(user.id, id)));
+    const valid = bundles.filter(
+      (b): b is NonNullable<typeof b> & { company: { ad_extracted: NonNullable<NonNullable<typeof b>["company"]["ad_extracted"]> } } =>
+        Boolean(b && b.company.ad_extracted),
+    );
+    if (valid.length === 0) {
+      return NextResponse.json(
+        { error: "Keine Analyse der Anzeige vorhanden — erst die Anzeige analysieren.", code: "no_extract" },
+        { status: 400 },
+      );
+    }
+
+    const runId = crypto.randomUUID();
+    const reserved = await reserveFeatureOp(user.id, "cover_letter", runId);
+    if (reserved.outcome === "quota_exhausted") {
+      return NextResponse.json(
+        { error: "Ihr Anschreiben-AI-Limit ist erreicht.", code: "quota_exhausted" },
+        { status: 429 },
+      );
+    }
+    if (reserved.outcome === "feature_disabled") {
+      return NextResponse.json(
+        { error: "Anschreiben-Generierung ist mit Ihrem aktuellen Tarif nicht verfügbar.", code: "feature_disabled" },
+        { status: 403 },
+      );
+    }
+    if (reserved.outcome === "error") {
+      return NextResponse.json(
+        { error: reserved.message ?? "Quota service temporarily unavailable.", code: "quota_unavailable" },
+        { status: 503 },
+      );
+    }
+
+    const profileName = profile.extracted.candidate?.full_name?.trim() ?? "";
+    let accountName = "";
+    if (!profileName) {
+      const { data: prof } = await createAdminClient()
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .maybeSingle();
+      accountName = String((prof as { full_name?: string } | null)?.full_name ?? "").trim();
+    }
+    const candidateName = profileName || accountName;
+    const hasInternship = (profile.extracted.experience ?? []).some((e) => e.type === "internship");
+
+    const prepared = valid.map((b) => {
+      const extract = b.company.ad_extracted;
+      const template = selectBestCoverLetterTemplate({
+        jobTitle: extract.jobTitle,
+        occupation: extract.occupation,
+        adRaw: b.company.ad_raw,
+        contactPerson: extract.contactPerson,
+        hasInternshipExperience: hasInternship,
+      }).template;
+      return { bundle: b, extract, template };
+    });
+
+    const batchPrompt = buildAutoBewerbLetterBatchPrompt({
+      profileText: formatProfileForPrompt(profile.extracted),
+      candidateName,
+      companies: prepared.map((p) => ({
+        companyId: p.bundle.company.id,
+        extract: p.extract,
+        analysis: p.bundle.company.ad_analysis,
+        adRaw: compactAdRaw(p.bundle.company.ad_raw),
+        template: p.template,
+      })),
+    });
+
+    const buildFallbackFor = (p: (typeof prepared)[number]) => {
+      const fallbackText = buildDeterministicTemplateLetter({
+        template: p.template,
+        extract: p.extract,
+        analysis: p.bundle.company.ad_analysis,
+        profile: profile.extracted!,
+        candidateName,
+      });
+      const checked = autoBewerbLetterSchema.safeParse({ text: fallbackText, tone: "professional" });
+      if (!checked.success) return null;
+      return {
+        companyId: p.bundle.company.id,
+        letter: {
+          ...checked.data,
+          templateId: p.template.id,
+          templatePage: p.template.page,
+          templateTitle: p.template.title,
+        },
+        source: "template" as const,
+      };
+    };
+
+    try {
+      const genOpts = {
+        temperature: 0.3,
+        maxTokens: Math.min(2_200, 720 * prepared.length),
+        systemPrompt: AUTO_BEWERB_LETTER_BATCH_SYSTEM_PROMPT,
+      };
+      let raw: string;
+      try {
+        raw = await provider().generateText(
+          [{ role: "user", content: batchPrompt }],
+          45_000,
+          genOpts,
+        );
+      } catch (firstError) {
+        if (!isRetryableProviderError(firstError)) throw firstError;
+        await wait(LETTER_RETRY_DELAY_MS);
+        raw = await provider().generateText(
+          [{ role: "user", content: batchPrompt }],
+          30_000,
+          genOpts,
+        );
+      }
+
+      const parsed = parseJsonObject(raw) as { items?: unknown } | null;
+      const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+      const byId = new Map<string, string>();
+      for (const entry of rawItems) {
+        if (!entry || typeof entry !== "object") continue;
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.companyId === "string" && typeof rec.text === "string") {
+          byId.set(rec.companyId.trim(), rec.text);
+        }
+      }
+
+      const items = prepared
+        .map((p) => {
+          const ownCompany = String(p.extract.company || p.bundle.company.company || "").trim();
+          const otherCompanies = prepared
+            .filter((o) => o.bundle.company.id !== p.bundle.company.id)
+            .map((o) => String(o.extract.company || o.bundle.company.company || "").trim());
+
+          const aiText = byId.get(p.bundle.company.id);
+          if (aiText) {
+            const normalized = normalizeLetterText(aiText);
+            const checked = autoBewerbLetterSchema.safeParse({
+              text: normalized,
+              tone: "professional",
+            });
+            if (checked.success && !hasCrossCompanyLeak(checked.data.text, ownCompany, otherCompanies)) {
+              return {
+                companyId: p.bundle.company.id,
+                letter: {
+                  ...checked.data,
+                  templateId: p.template.id,
+                  templatePage: p.template.page,
+                  templateTitle: p.template.title,
+                },
+                source: "ai" as const,
+              };
+            }
+          }
+          return buildFallbackFor(p);
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      if (items.length === 0) {
+        await releaseFeatureOp(user.id, "cover_letter", runId);
+        return NextResponse.json(
+          { error: "Das Anschreiben konnte nicht ausgewertet werden. Bitte erneut versuchen.", code: "invalid_ai_output" },
+          { status: 502 },
+        );
+      }
+
+      await completeFeatureOp(user.id, "cover_letter", runId);
+      return NextResponse.json({ items }, { headers: rateLimitHeaders(limited) });
+    } catch (error) {
+      await releaseFeatureOp(user.id, "cover_letter", runId);
+      if (isRetryableProviderError(error)) {
+        const items = prepared.map(buildFallbackFor).filter((x): x is NonNullable<typeof x> => x !== null);
+        if (items.length > 0) {
+          console.warn("[auto-bewerb-letter] transient AI outage in batch — served deterministic template fallbacks", {
+            code: (error as AIProviderError).code,
+            count: items.length,
+          });
+          return NextResponse.json({ items, source: "template" }, { headers: rateLimitHeaders(limited) });
+        }
+      }
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "AI request failed." },
+        { status: 400 },
+      );
+    }
+  }
+
   const companyId = typeof body.companyId === "string" ? body.companyId : "";
   const currentText = currentTextSchema.safeParse(typeof body.currentText === "string" ? body.currentText : "");
   const current = currentText.success && currentText.data ? currentText.data : undefined;
