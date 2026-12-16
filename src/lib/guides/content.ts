@@ -290,29 +290,29 @@ export const GUIDE_CONTENT: Record<GuidePageKey, GuideLocales> = {
     de: {
       heading: "Bewerbungs-Scanner",
       steps: [
-        { title: "Dokumente prüfen lassen", body: "Lade deine Bewerbungsunterlagen hoch — der Scanner prüft sie und sagt dir, was fehlt oder hinkt." },
-        { title: "Plan-Limit", body: "Die Dateigröße pro Upload hängt von deinem Plan ab — oben siehst du deinen echten Kontingent-Stand." },
+        { title: "Daten manuell eintragen", body: "Fülle alle Abschnitte deines Profils aus — der Scanner prüft deine Angaben und zeigt dir passende Berufe, Stärken und Lücken." },
+        { title: "Gespeichert & startklar", body: "Deine bereits gespeicherten Daten werden automatisch vorausgefüllt und dein Kontingent-Stand bleibt links immer sichtbar." },
       ],
     },
     en: {
       heading: "Application scanner",
       steps: [
-        { title: "Check your documents", body: "Upload your application documents — the scanner reviews them and tells you what is missing or weak." },
-        { title: "Plan limit", body: "The per-upload file size depends on your plan — at the top you see your true quota state." },
+        { title: "Fill in your profile manually", body: "Complete all sections of your profile — the scanner analyzes your details and highlights matching roles, strengths, and gaps." },
+        { title: "Saved & ready", body: "Your previously saved profile details are pre-filled automatically, and your live scan quota stays visible on the side." },
       ],
     },
     fr: {
       heading: "Scanneur de candidature",
       steps: [
-        { title: "Faire vérifier tes documents", body: "Téléverse tes pièces de candidature — le scanneur les examine et te dit ce qui manque ou faiblit." },
-        { title: "Limite du plan", body: "La taille de fichier par téléversement dépend de ton plan — en haut, tu vois ton état de quota réel." },
+        { title: "Remplir tes données manuellement", body: "Complète toutes les rubriques de ton profil — le scanneur analyse tes informations et t'indique les postes adaptés, points forts et lacunes." },
+        { title: "Enregistré et prêt", body: "Tes données déjà enregistrées sont pré-remplies automatiquement et ton quota de scans reste visible sur le côté." },
       ],
     },
     ar: {
       heading: "ماسح الطلبات",
       steps: [
-        { title: "افحص مستنداتك", body: "ارفع مستندات طلبك — يفحصها الماسح ويخبرك بما ينقص أو يضعف فيها." },
-        { title: "حد الخطة", body: "حجم الملف لكل رفع يعتمد على خطتك — وتظهر لك حالتك الحقيقية من الحصة في الأعلى." },
+        { title: "املأ بياناتك يدويًا", body: "أكمل جميع أقسام ملفك الشخصي — يفحص الماسح بياناتك ويعرض لك التخصصات المناسبة ونقاط القوة وما يحتاج إلى تحسين." },
+        { title: "بياناتك محفوظة وجاهزة", body: "تُعبَّأ بياناتك المحفوظة مسبقًا تلقائيًا لتوفير وقتك، مع إظهار رصيدك المتبقي من الفحوصات بوضوح." },
       ],
     },
   },

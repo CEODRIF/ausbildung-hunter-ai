@@ -1381,6 +1381,10 @@ const de = {
     unknownDate: "unbekanntem Datum",
     scannerIntro:
       "Laden Sie Ihre Dokumente hoch und bauen Sie ein strukturiertes Profil für Ihren nächsten Schritt in Deutschland.",
+    scannerManualIntro:
+      "Füllen Sie Ihre Bewerbungsdaten manuell aus und lassen Sie ein vollständiges, strukturiertes Profil für Ihren nächsten Schritt in Deutschland erstellen.",
+    scannerPrefilledNote:
+      "Ihre zuletzt gespeicherten Profildaten wurden automatisch geladen — Sie können sie vor dem Scan prüfen oder anpassen.",
     scannerGoalQuestion: "Worauf suchen Sie?",
     scannerGoalAusbildungBody: "Profil für Ausbildungsplätze aufbauen.",
     scannerGoalArbeitBody: "Profil für Arbeitsangebote aufbauen.",
@@ -4461,6 +4465,10 @@ const en: Dict = {
     unknownDate: "unknown date",
     scannerIntro:
       "Upload your documents and build a structured profile for your next step in Germany.",
+    scannerManualIntro:
+      "Fill in your application details manually to build a complete, structured profile for your next step in Germany.",
+    scannerPrefilledNote:
+      "Your previously saved profile details were loaded automatically — you can review or edit them before scanning.",
     scannerGoalQuestion: "What are you looking for?",
     scannerGoalAusbildungBody: "Build a profile for training opportunities.",
     scannerGoalArbeitBody: "Build a profile for work opportunities.",
@@ -7531,6 +7539,10 @@ const fr: Dict = {
     unknownDate: "date inconnue",
     scannerIntro:
       "Téléversez vos documents et construisez un profil structuré pour votre prochaine étape en Allemagne.",
+    scannerManualIntro:
+      "Remplissez vos données de candidature manuellement pour construire un profil complet et structuré pour votre prochaine étape en Allemagne.",
+    scannerPrefilledNote:
+      "Vos données de profil déjà enregistrées ont été chargées automatiquement — vous pouvez les vérifier ou les modifier avant le scan.",
     scannerGoalQuestion: "Que cherchez-vous ?",
     scannerGoalAusbildungBody: "Construire un profil pour des formations.",
     scannerGoalArbeitBody: "Construire un profil pour des emplois.",
@@ -10573,6 +10585,10 @@ const ar: Dict = {
     unknownDate: "تاريخ غير معروف",
     scannerIntro:
       "ارفع مستنداتك وابنِ ملفًا منظمًا لخطوتك التالية في ألمانيا.",
+    scannerManualIntro:
+      "املأ بيانات سيرتك الذاتية يدويًا لبناء ملف منظم وكامل لخطوتك التالية في ألمانيا بدون أخطاء الاستخراج التلقائي.",
+    scannerPrefilledNote:
+      "تم تحميل بياناتك المحفوظة تلقائيًا — يمكنك مراجعتها أو تعديلها ثم الضغط على مسح الطلب.",
     scannerGoalQuestion: "ماذا تبحث عنه؟",
     scannerGoalAusbildungBody: "بناء ملف للتدريبات.",
     scannerGoalArbeitBody: "بناء ملف لفرص العمل.",
