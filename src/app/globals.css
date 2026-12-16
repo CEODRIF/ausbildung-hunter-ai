@@ -360,53 +360,223 @@ textarea:focus-visible,
  * white copy readable.
  * ------------------------------------------------------------------------- */
 
-/* Base fill behind the canvas (also the fallback while it loads): calm
- * daylight blue by day, deep night navy by night. */
+/* Base fill behind the 3D scene (also the instant first-paint fallback):
+ * clear sky blue by day, deep night navy by night. */
 .sky-hero {
-  background-color: #5aa7dd;
-  transition: background-color 1.5s ease;
+  background-color: #2f7fd6;
+  transition: background-color 2s ease;
 }
 
 .dark .sky-hero {
-  background-color: #0b1830;
+  background-color: #060e20;
 }
 
-/* The WebGL canvas fades in once the first frame is rendered; the CSS sky
- * below is visible until then (and forever, when WebGL is unavailable). */
-.hero-flight-canvas {
+/* Synchronized Blender 3D Day & Night media layers — crossfade smoothly over
+ * 2000 ms while the aircraft continues landing at the exact same timestamp. */
+.hero-flight-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 2s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity;
+}
+
+.hero-flight-layer.is-active {
+  opacity: 1;
+  z-index: 3;
+}
+
+.hero-flight-layer.is-hidden {
+  opacity: 0;
+  z-index: 2;
+}
+
+.hero-flight-media {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 2;
-  opacity: 0;
-  transition: opacity 0.7s ease;
+  object-fit: cover;
+  /* Frame aircraft, AusbildungsWeg logo, German runway, and sky cleanly on desktop */
+  object-position: 50% 56%;
+  user-select: none;
 }
 
-.hero-flight-canvas.is-ready {
+.hero-flight-poster {
+  background-size: cover;
+  background-position: 50% 56%;
+  background-repeat: no-repeat;
+}
+
+/* Portrait phone framing: center-track the aircraft + German runway touchdown */
+@media (max-width: 640px) {
+  .hero-flight-media {
+    object-position: 52% 62%;
+  }
+
+  .hero-flight-poster {
+    background-position: 52% 62%;
+  }
+}
+
+.hero-flight-video {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.hero-flight-video.is-ready {
   opacity: 1;
 }
 
+/* Cinematic 2-second Day ↔ Night Twilight Transition Overlay:
+ * Sweeps a warm golden-amber/rose sunset or dawn band across the horizon and
+ * guides a glowing celestial orb across the upper sky as Day & Night crossfade. */
+.hero-twilight-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.hero-twilight-horizon {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+
+.hero-twilight-sweep--to-night .hero-twilight-horizon {
+  background:
+    radial-gradient(80% 42% at 72% 48%, rgba(255, 132, 64, 0.52) 0%, rgba(214, 72, 110, 0.26) 44%, rgba(18, 28, 66, 0) 78%),
+    linear-gradient(180deg, rgba(16, 26, 62, 0.35) 0%, rgba(235, 114, 68, 0.36) 54%, rgba(12, 22, 46, 0.22) 100%);
+  animation: hero-twilight-sunset 2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.hero-twilight-sweep--to-day .hero-twilight-horizon {
+  background:
+    radial-gradient(80% 44% at 74% 44%, rgba(255, 198, 108, 0.56) 0%, rgba(255, 146, 98, 0.28) 46%, rgba(112, 186, 248, 0) 78%),
+    linear-gradient(180deg, rgba(64, 142, 228, 0.28) 0%, rgba(255, 186, 112, 0.34) 55%, rgba(255, 224, 166, 0.14) 100%);
+  animation: hero-twilight-sunrise 2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.hero-twilight-orb {
+  position: absolute;
+  right: 11%;
+  top: 10%;
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: 9999px;
+  opacity: 0;
+  filter: blur(8px);
+}
+
+.hero-twilight-sweep--to-night .hero-twilight-orb {
+  background: radial-gradient(circle, rgba(255, 222, 156, 0.92) 0%, rgba(255, 134, 68, 0.48) 48%, rgba(255, 110, 80, 0) 75%);
+  animation: hero-orb-set 2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.hero-twilight-sweep--to-day .hero-twilight-orb {
+  background: radial-gradient(circle, rgba(255, 248, 212, 0.96) 0%, rgba(255, 206, 114, 0.52) 48%, rgba(255, 188, 92, 0) 75%);
+  animation: hero-orb-rise 2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes hero-twilight-sunset {
+  0% {
+    opacity: 0;
+    transform: translateY(-4%);
+  }
+  38% {
+    opacity: 0.92;
+    transform: translateY(0%);
+  }
+  72% {
+    opacity: 0.55;
+    transform: translateY(4%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8%);
+  }
+}
+
+@keyframes hero-twilight-sunrise {
+  0% {
+    opacity: 0;
+    transform: translateY(8%);
+  }
+  35% {
+    opacity: 0.88;
+    transform: translateY(2%);
+  }
+  70% {
+    opacity: 0.58;
+    transform: translateY(-2%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6%);
+  }
+}
+
+@keyframes hero-orb-set {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  25% {
+    opacity: 0.85;
+    transform: translate3d(-10px, 28px, 0) scale(1.18);
+  }
+  65% {
+    opacity: 0.45;
+    transform: translate3d(-24px, 78px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-34px, 115px, 0) scale(0.75);
+  }
+}
+
+@keyframes hero-orb-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 95px, 0) scale(0.8);
+  }
+  35% {
+    opacity: 0.88;
+    transform: translate3d(-12px, 42px, 0) scale(1.16);
+  }
+  75% {
+    opacity: 0.52;
+    transform: translate3d(0, 8px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(6px, -4px, 0) scale(1);
+  }
+}
+
 /* Manual play/pause (header button): freezes every CSS animation inside the
- * hero wrapper — the star twinkle and fallback-sky drift. The WebGL flight
- * loop is stopped in JS (hero-flight.tsx), which keeps the last frame on
- * screen, so the aircraft simply hangs motionless in the sky. */
+ * hero wrapper — the star twinkle, fallback-sky drift, and twilight transitions.
+ * The video element is paused in JS (hero-flight.tsx), holding the exact frame. */
 .hero-motion-paused,
 .hero-motion-paused * {
   animation-play-state: paused !important;
 }
 
-/* CSS fallback sky — a themed gradient standing in for the 3D dome. */
+/* CSS fallback sky — a themed gradient standing in for the 3D scene on byte 1. */
 .hero-fallback-sky {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(180deg, #2f7fd6 0%, #7db8e8 55%, #cfe9f8 100%);
-  transition: background 1.5s ease;
+  background: linear-gradient(180deg, #1b66c9 0%, #5ea8e8 55%, #b8ddf7 100%);
+  transition: background 2s ease;
 }
 
 .dark .hero-fallback-sky {
-  background: linear-gradient(180deg, #050b1c 0%, #0e1b33 60%, #182741 100%);
+  background: linear-gradient(180deg, #040a1a 0%, #0b1830 60%, #152542 100%);
 }
 
 /* Static cloud masses for the fallback sky (the 3D clouds are the animated
@@ -526,14 +696,14 @@ textarea:focus-visible,
   inset: 0;
   z-index: 9;
   background:
-    radial-gradient(62rem 26rem at 50% 44%, rgba(8, 22, 42, 0.5) 0%, rgba(8, 22, 42, 0) 70%),
-    linear-gradient(180deg, rgba(8, 22, 42, 0) 0%, rgba(8, 22, 42, 0) 19%, rgba(8, 22, 42, 0.08) 46%, rgba(8, 22, 42, 0.42) 100%);
-  opacity: 0.85;
-  transition: opacity 1.5s ease;
+    radial-gradient(58rem 24rem at 50% 40%, rgba(8, 22, 42, 0.44) 0%, rgba(8, 22, 42, 0) 70%),
+    linear-gradient(180deg, rgba(8, 22, 42, 0.08) 0%, rgba(8, 22, 42, 0) 20%, rgba(8, 22, 42, 0.06) 52%, rgba(8, 22, 42, 0.34) 100%);
+  opacity: 0.82;
+  transition: opacity 2s ease;
 }
 
 .dark .hero-scrim {
-  opacity: 0.5;
+  opacity: 0.46;
 }
 
 /* Reduced motion: keep a short, plain cross-fade (a deliberate,
@@ -545,12 +715,8 @@ textarea:focus-visible,
  * headline invisible for ~0.4 s — `animation: none` removes that).
  * Placed last so it wins the transform tie at equal specificity. */
 @media (prefers-reduced-motion: reduce) {
-  /* The 3D scene renders a single static frame in JS (hero-flight.tsx);
-   * this flattens the CSS fallback sky + scrim + star transitions to a short
-   * fade and keeps the entrance stagger from hiding the headline (the global
-   * kill-switch below leaves animation-delays behind — `animation: none`
-   * removes those). */
   .sky-hero,
+  .hero-flight-layer,
   .hero-scrim,
   .hero-stars,
   .hero-fallback-sky,

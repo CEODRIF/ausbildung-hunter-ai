@@ -5,17 +5,16 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Regression guards for the 3D flight hero (replaces the photo-based
- * cinematic hero).
+ * Regression guards for the Blender 3D German-landing hero.
  *
  * Pins:
- *   - the four static hero photos are GONE (files and every reference),
- *   - the hero is a real Three.js scene with a genuinely animated aircraft,
- *   - the theme `dark` class remains the single source of truth for
- *     day/night (MutationObserver, ~2 s tween),
- *   - performance/a11y wiring: WebGL detection + CSS fallback,
- *     prefers-reduced-motion, hidden-tab pause, off-screen pause,
- *     adaptive pixel ratio,
+ *   - the four old static hero photos remain GONE (files and every reference),
+ *   - the hero renders synchronized Day & Night Blender 3D landing animations
+ *     (HD for desktops + SD for mobile/weak/Save-Data devices + WebP posters),
+ *   - the theme `dark` class remains the single source of truth for day/night
+ *     (MutationObserver, 2000 ms sunset/sunrise transition animation),
+ *   - performance/a11y wiring: adaptive HD/SD quality tier, prefers-reduced-motion,
+ *     manual header play/pause, hidden-tab pause, off-screen pause,
  *   - the landing-page contract: headline, GET search form, scrim.
  */
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -80,8 +79,7 @@ describe("photo-based hero removal", () => {
     ]) {
       expect(css, gone).not.toContain(gone);
     }
-    // The shared sky primitives the fallback still uses stay.
-    for (const kept of [".sky-hero", ".hero-stars", ".hero-scrim"]) {
+    for (const kept of [".sky-hero", ".hero-stars", ".hero-scrim", ".hero-flight-layer", ".hero-twilight-sweep"]) {
       expect(css, kept).toContain(kept);
     }
   });
@@ -94,7 +92,7 @@ describe("photo-based hero removal", () => {
   });
 });
 
-describe("3D flight hero", () => {
+describe("Blender 3D German landing hero", () => {
   const flight = read("src/components/landing/hero-flight.tsx");
   const sky = read("src/components/landing/sky.tsx");
 
@@ -103,17 +101,11 @@ describe("3D flight hero", () => {
     const hero = read("src/components/landing/hero-search.tsx");
     expect(page).toContain('import { HeroFlight } from "@/components/landing/hero-flight";');
     expect(page).toContain("<HeroFlight />");
-    // The hero search is now a client island (live count preview + sign-in
-    // gate); the page hands it the real sign-in state.
-    expect(page).toContain('<HeroSearch signedIn={signedIn} />');
+    expect(page).toContain("<HeroSearch signedIn={signedIn} />");
     expect(page).toContain("supabase.auth.getUser()");
-    // The no-JS fallback stays a real GET form into the (gated) search page,
-    // and it uses the param the search page actually reads (`q` — the old
-    // `keyword` param was silently ignored by sanitizeSearchUrlState).
     expect(hero).toContain('action="/opportunities"');
     expect(hero).toContain('method="get"');
     expect(hero).toContain('name="q"');
-    // The offers themselves sit behind a sign-in:
     expect(hero).toContain("/login?returnTo=");
     expect(hero).toContain("/api/search-count");
     expect(page).toContain(
@@ -121,66 +113,52 @@ describe("3D flight hero", () => {
     );
   });
 
-  it("is a client component on a canvas layered over the CSS sky", () => {
+  it("is a client component layering Day & Night Blender 3D renders over HeroFallbackSky", () => {
     expect(flight).toContain('"use client"');
-    expect(flight).toContain("<canvas");
     expect(flight).toContain("<HeroFallbackSky />");
-    // The decorative wrapper keeps the overflow-guarded contract.
+    expect(flight).toContain("<video");
+    expect(flight).toContain("hero-flight-layer--day");
+    expect(flight).toContain("hero-flight-layer--night");
+    expect(flight).toContain("hero-twilight-sweep");
     expect(flight).toContain("pointer-events-none absolute inset-0 overflow-hidden");
-    // The fallback sky (read by premium-regressions) keeps its root too.
     expect(sky).toContain("pointer-events-none absolute inset-0 overflow-hidden");
   });
 
-  it("watches the theme system as the single source of truth", () => {
+  it("watches the theme system as the single source of truth with 2000ms day/night transition", () => {
     expect(flight).toContain("MutationObserver");
     expect(flight).toContain('attributeFilter: ["class"]');
-    expect(flight).toContain("classList.contains(\"dark\")");
-    // ~2 s day/night tween.
+    expect(flight).toContain('classList.contains("dark")');
     expect(flight).toContain("2000");
+    expect(flight).toContain("to-night");
+    expect(flight).toContain("to-day");
   });
 
-  it("ships the performance and accessibility wiring", () => {
-    // WebGL detection on a throwaway canvas + graceful CSS fallback.
-    expect(flight).toContain("getContext(\"webgl2\")");
-    expect(flight).toContain("document.createElement(\"canvas\")");
-    // Reduced motion: static frame, no flight loop, no blinking strobes.
+  it("ships adaptive quality, reduced motion, manual pause, and visibility/viewport pause", () => {
+    // Adaptive HD / SD selection for powerful vs weak/mobile devices
+    expect(flight).toContain("deviceMemory");
+    expect(flight).toContain("hardwareConcurrency");
+    expect(flight).toContain("saveData");
+    // Accessibility & motion preference
     expect(flight).toContain("prefers-reduced-motion");
-    expect(flight).toContain("setStaticPose");
-    expect(flight).toContain("setAnimated");
-    // Pause when hidden / off-screen.
+    expect(flight).toContain("subscribeMotionPreference");
+    expect(flight).toContain("hero-motion-paused");
+    // Pause when hidden or off-screen
     expect(flight).toContain("visibilitychange");
     expect(flight).toContain("IntersectionObserver");
-    // Adaptive pixel ratio.
-    expect(flight).toContain("setPixelRatio");
-    // Context loss degrades to the CSS sky, never a blank hero.
-    expect(flight).toContain("webglcontextlost");
   });
 
-  it("loads the licensed model from /models/", () => {
-    expect(flight).toContain("/models/airliner.glb");
-    const glb = readFileSync(resolve(root, "public/models/airliner.glb"));
-    expect(glb.length).toBeGreaterThan(1_000_000); // the full re-liveried model
-    const license = read("public/models/airliner-LICENSE.txt");
-    expect(license).toContain("NASA public domain");
-    expect(license).toContain("airbornescience.nasa.gov");
-  });
-
-  it("uses three.js as the only 3D dependency", () => {
-    const pkg = JSON.parse(read("package.json"));
-    expect(pkg.dependencies).toHaveProperty("three");
-    expect(pkg.devDependencies).toHaveProperty("@types/three");
-    const aircraft = read("src/lib/flight/aircraft.ts");
-    expect(aircraft).toContain("three/examples/jsm/loaders/GLTFLoader.js");
-    expect(aircraft).toContain("GERMANY"); // generic wordmark, no airline
-    expect(aircraft).toContain("GlassM"); // night cabin glow (777 airframe glass)
-    const env = read("src/lib/flight/environment.ts");
-    // The sun is a Preetham atmospheric sky, not a sprite.
-    expect(env).toContain("three/examples/jsm/objects/Sky.js");
-    // Four cloud depth bands — two in front of the aircraft (positive z),
-    // two behind (negative z).
-    expect(env).toMatch(/z: -48/);
-    expect(env).toMatch(/z: -18/);
-    expect(env).toMatch(/z: 9/);
-    expect(env).toMatch(/z: 16/);
+  it("ships all synchronized Blender 3D Day/Night HD, SD, and WebP poster assets in public/flight/", () => {
+    const expectedAssets = [
+      "public/flight/landing-day-hd.mp4",
+      "public/flight/landing-day-sd.mp4",
+      "public/flight/landing-night-hd.mp4",
+      "public/flight/landing-night-sd.mp4",
+      "public/flight/landing-day-poster.webp",
+      "public/flight/landing-night-poster.webp",
+    ];
+    for (const rel of expectedAssets) {
+      const buf = readFileSync(resolve(root, rel));
+      expect(buf.length, rel).toBeGreaterThan(20_000);
+    }
   });
 });

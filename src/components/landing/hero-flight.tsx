@@ -1,332 +1,347 @@
 "use client";
 
 /**
- * The 3D flight hero: a continuously animated passenger aircraft (NASA Boeing
- * 777, public domain — re-liveried to a generic German scheme in
- * src/lib/flight/aircraft.ts) crossing a physically-lit sky (Preetham
- * atmospheric sky + image-based lighting) — day or night.
+ * Photorealistic Blender 3D Landing Hero:
+ * An AusbildungsWeg Boeing 777-200ER descending and touching down at a German
+ * international airport (Frankfurt · Deutschland, Runway 07R) — rendered in
+ * Blender 4.0 as two frame-locked cinema passes:
+ *   - Light Mode (Day): vivid cobalt-blue sky, white cumulus clouds, glowing sun,
+ *     sunlit German airport & runway touchdown with tire smoke.
+ *   - Dark Mode (Night): velvety starry night sky, textured glowing 3D moon,
+ *     glowing cabin windows, landing headlights, PAPI & runway lights, and lit
+ *     German terminal.
  *
- * Layering (inside the .sky-hero wrapper):
- *   HeroFallbackSky (CSS)  — first paint, model load, and the complete
- *                            fallback when WebGL is unavailable
- *   <canvas>               — the Three.js scene, fades in once ready
- *   .hero-scrim            — readability veil (rendered by the page, above
- *                            this component)
- *
- * The theme system (the `dark` class on <html>, src/lib/theme.ts) is the
- * single source of truth: a MutationObserver tweens the scene over ~2 s
- * (sky darkens, sun sets, moon rises, stars in stages, clouds re-lit,
- * aircraft lights on) while the aircraft keeps flying.
- *
- * Performance / accessibility:
- *   - adaptive pixel ratio (steps down when frames run slow),
- *   - rendering pauses when the tab is hidden or the hero is off-screen,
- *   - prefers-reduced-motion: one static frame, no flight loop, no blinking
- *     strobes, theme changes apply near-instantly,
- *   - manual play/pause (header button, src/lib/motion-preference.ts): the
- *     loop stops on the current frame — the aircraft freezes in the sky and
- *     the CSS star twinkle pauses via the `hero-motion-paused` wrapper class,
- *   - no WebGL: the CSS sky stays visible — never a blank hero.
+ * Performance & universal device compatibility (weak phones → high-end desktops):
+ *   - Hardware-decoded H.264 MP4 replaces heavy real-time WebGL (~1% CPU/GPU),
+ *     paired with crisp 1920×1080 WebP posters for instant zero-flash paint.
+ *   - Adaptive quality tier: serves HD (1280×720) to capable desktops and
+ *     lightweight SD (854×480) to mobile, low-RAM (<=2 GB), low-core, or
+ *     Save-Data devices.
+ *   - Only the active theme video loads initially; the alternate theme loads
+ *     on demand when toggled and seeks to the exact same `currentTime` so the
+ *     aircraft continues landing seamlessly through a 2000 ms twilight
+ *     sunset/sunrise transition animation.
+ *   - Respects `prefers-reduced-motion` (static Full HD poster), manual header
+ *     play/pause (`src/lib/motion-preference.ts`), hidden tabs (`visibilitychange`),
+ *     and off-screen scrolling (`IntersectionObserver`).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isMotionPaused, subscribeMotionPreference } from "@/lib/motion-preference";
 import { HeroFallbackSky } from "./sky";
 
-const MODEL_URL = "/models/airliner.glb";
+type QualityTier = "hd" | "sd";
+type ThemeMode = "day" | "night";
+type TransitionKind = "idle" | "to-night" | "to-day";
 
-type MemoryWindow = Window & { deviceMemory?: number };
+interface NavigatorExtras extends Navigator {
+  deviceMemory?: number;
+  connection?: {
+    saveData?: boolean;
+    effectiveType?: string;
+  };
+}
 
-function easeInOutCubic(x: number): number {
-  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const TRANSITION_MS = 2000;
+
+export const FLIGHT_MEDIA = {
+  day: {
+    hd: "/flight/landing-day-hd.mp4",
+    sd: "/flight/landing-day-sd.mp4",
+    poster: "/flight/landing-day-poster.webp",
+  },
+  night: {
+    hd: "/flight/landing-night-hd.mp4",
+    sd: "/flight/landing-night-sd.mp4",
+    poster: "/flight/landing-night-poster.webp",
+  },
+} as const;
+
+function readDomTheme(): ThemeMode {
+  if (typeof document === "undefined") return "day";
+  return document.documentElement.classList.contains("dark") ? "night" : "day";
+}
+
+function subscribeDomTheme(callback: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+    return () => {};
+  }
+  const observer = new MutationObserver(callback);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+function detectQualityTier(): QualityTier {
+  if (typeof window === "undefined") return "hd";
+  const nav = navigator as NavigatorExtras;
+  const saveData = Boolean(nav.connection?.saveData);
+  const eff = nav.connection?.effectiveType;
+  const slowNet = eff === "slow-2g" || eff === "2g" || eff === "3g";
+  const lowRam = typeof nav.deviceMemory === "number" && nav.deviceMemory <= 2;
+  const lowCpu = typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency <= 4;
+  const narrowScreen = window.innerWidth <= 768;
+  return saveData || slowNet || lowRam || lowCpu || narrowScreen ? "sd" : "hd";
+}
+
+function subscribeResize(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("resize", callback, { passive: true });
+  return () => window.removeEventListener("resize", callback);
+}
+
+function readReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function subscribeReducedMotion(callback: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener?.("change", callback);
+  return () => mq.removeEventListener?.("change", callback);
+}
+
+function subscribeHydrated(): () => void {
+  return () => {};
+}
+
+function safePlay(video: HTMLVideoElement | null): void {
+  if (!video) return;
+  const promise = video.play();
+  if (promise && typeof promise.catch === "function") {
+    promise.catch(() => {
+      /* Autoplay policy or background-tab pause — poster stays crisp underneath. */
+    });
+  }
 }
 
 export function HeroFlight() {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [ready, setReady] = useState(false);
+  const dayVideoRef = useRef<HTMLVideoElement>(null);
+  const nightVideoRef = useRef<HTMLVideoElement>(null);
 
+  const hydrated = useSyncExternalStore(subscribeHydrated, () => true, () => false);
+  const mode = useSyncExternalStore<ThemeMode>(subscribeDomTheme, readDomTheme, () => "day");
+  const tier = useSyncExternalStore<QualityTier>(subscribeResize, detectQualityTier, () => "hd");
+  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
+  const motionPaused = useSyncExternalStore(
+    (cb) => subscribeMotionPreference(() => cb()),
+    isMotionPaused,
+    () => false,
+  );
+
+  // Lazy-mount each theme video only once it has been needed (saves 50% initial bandwidth)
+  const [activatedModes, setActivatedModes] = useState<{ day: boolean; night: boolean }>({
+    day: false,
+    night: false,
+  });
+  const [dayReady, setDayReady] = useState(false);
+  const [nightReady, setNightReady] = useState(false);
+  const [transition, setTransition] = useState<{ kind: TransitionKind; seq: number }>({
+    kind: "idle",
+    seq: 0,
+  });
+
+  const prevModeRef = useRef<ThemeMode | null>(null);
+  const inViewRef = useRef(true);
+  const transitionTimerRef = useRef<number | null>(null);
+
+  const dayShouldLoad = hydrated && !reducedMotion && (mode === "day" || activatedModes.day);
+  const nightShouldLoad = hydrated && !reducedMotion && (mode === "night" || activatedModes.night);
+
+  /* -- 1. Viewport visibility, hidden tab, and manual pause sync -- */
   useEffect(() => {
     const wrap = wrapRef.current;
-    const canvas = canvasRef.current;
-    if (!wrap || !canvas) return;
+    if (wrap) wrap.classList.toggle("hero-motion-paused", motionPaused);
 
-    // Capability probe on a THROWAWAY canvas: probing the real canvas would
-    // claim its WebGL context and block Three.js from getting its own.
-    const probe = document.createElement("canvas");
-    const gl = probe.getContext("webgl2") ?? probe.getContext("webgl");
-    if (!gl) return; // CSS fallback sky remains
+    const syncPlayback = () => {
+      const shouldRun = !reducedMotion && !motionPaused && inViewRef.current && !document.hidden;
+      const dayV = dayVideoRef.current;
+      const nightV = nightVideoRef.current;
+      const active = mode === "night" ? nightV : dayV;
+      const inactive = mode === "night" ? dayV : nightV;
 
-    let disposed = false;
-    let raf = 0;
-    let stop: () => void = () => {};
-    let disposeEngine: (() => void) | null = null;
-    let themeObserver: MutationObserver | null = null;
-    let resizeObserver: ResizeObserver | null = null;
-    let viewObserver: IntersectionObserver | null = null;
-    let onPointerMove: ((e: PointerEvent) => void) | null = null;
-    let onScroll: (() => void) | null = null;
-    let onVisibility: (() => void) | null = null;
-    let onContextLost: ((e: Event) => void) | null = null;
-    let unsubscribeMotion: (() => void) | null = null;
-    let parallaxOn = false;
-    let motionPaused = false;
-
-    (async () => {
-      try {
-        const THREE = await import("three");
-        const { createEnvironment } = await import("@/lib/flight/environment");
-        const { loadAircraft } = await import("@/lib/flight/aircraft");
-
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const finePointer = window.matchMedia("(pointer: fine)").matches;
-        const mem = (window as MemoryWindow).deviceMemory;
-        const memOk = mem === undefined || mem > 2;
-        parallaxOn = finePointer && !reduced && memOk;
-
-        const renderer = new THREE.WebGLRenderer({
-          canvas,
-          // No MSAA: at the adaptive pixel ratios (up to 2x) the supersample
-          // already resolves edges, and MSAA is a pure software cost without
-          // a GPU (SwiftShader) — the scene is soft (sky gradient, fuzzy
-          // cloud sprites) so aliasing would read on the aircraft only.
-          antialias: false,
-          alpha: false,
-          powerPreference: "high-performance",
-        });
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.0;
-
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
-        // Chase-plane composition: nearly level with the fuselage, offset to
-        // the nose side for a subtle 3/4 angle — the port wing sweeps towards
-        // the camera like a real in-flight photograph, while the fin +
-        // GERMANY wordmark stay fully readable. Pulled to 42 m so the full
-        // 777 airframe (fin top ~16 m) fits with header clearance.
-        const camBase = new THREE.Vector3(7, 3.6, 42);
-        const lookBase = new THREE.Vector3(0, 6.4, 0);
-        camera.position.copy(camBase);
-        camera.lookAt(lookBase);
-
-        const env = createEnvironment(scene, renderer);
-        const aircraft = await loadAircraft(scene, MODEL_URL);
-        if (disposed) {
-          aircraft.dispose();
-          env.dispose();
-          renderer.dispose();
-          return;
-        }
-
-        /* -- day/night state (driven by the `dark` class) -------------- */
-        const tweenMs = reduced ? 450 : 2000;
-        let dayNight = document.documentElement.classList.contains("dark") ? 1 : 0;
-        let tweenFrom = dayNight;
-        let tweenTo = dayNight;
-        let tweenStart = -1;
-
-        /* -- parallax state (gated) ------------------------------------- */
-        let px = 0;
-        let py = 0;
-        let sy = 0;
-        let targetX = 0;
-        let targetY = 0;
-        let targetS = 0;
-        let heroHeight = wrap.offsetHeight || 1;
-        onPointerMove = (e: PointerEvent) => {
-          targetX = (e.clientX / window.innerWidth - 0.5) * 2;
-          targetY = (e.clientY / window.innerHeight - 0.5) * 2;
-        };
-        onScroll = () => {
-          targetS = Math.min(1, Math.max(0, window.scrollY / heroHeight));
-        };
-
-        /* -- sizing + adaptive pixel ratio -------------------------------- */
-        const maxDpr = Math.min(window.devicePixelRatio || 1, 2);
-        let dpr = maxDpr;
-        const resize = () => {
-          const w = wrap.clientWidth || 1;
-          const h = wrap.clientHeight || 1;
-          heroHeight = wrap.offsetHeight || 1;
-          renderer.setPixelRatio(dpr);
-          renderer.setSize(w, h, false);
-          camera.aspect = w / h;
-          // Portrait gets a wider frame: the airframe reads a size smaller
-          // and sits in the gap between headline and subtitle.
-          camera.fov = camera.aspect < 1 ? 54 : 42;
-          camera.updateProjectionMatrix();
-        };
-        resizeObserver = new ResizeObserver(resize);
-        resizeObserver.observe(wrap);
-        resize();
-
-        /* -- loop bookkeeping (declared before renderFrame) ---------------- */
-        let inView = true;
-        let last = 0;
-        let elapsed = 0; // flight time (frozen under reduced motion)
-        let emaMs = 16;
-        let frames = 0;
-
-        /* -- frame render --------------------------------------------------- */
-        const renderFrame = (dt: number) => {
-          if (tweenStart >= 0) {
-            const k = Math.min(1, (performance.now() - tweenStart) / tweenMs);
-            dayNight = THREE.MathUtils.lerp(tweenFrom, tweenTo, easeInOutCubic(k));
-            if (k >= 1) tweenStart = -1;
-          }
-
-          if (parallaxOn) {
-            px += (targetX - px) * 0.06;
-            py += (targetY - py) * 0.06;
-            sy += (targetS - sy) * 0.08;
-            camera.position.set(camBase.x + px * 1.8, camBase.y - py * 1.0 - sy * 0.6, camBase.z);
-            camera.lookAt(lookBase.x + px * 2.6, lookBase.y - py * 1.4, lookBase.z);
-          } else {
-            camera.position.copy(camBase);
-            camera.lookAt(lookBase);
-          }
-
-          if (reduced) aircraft.setStaticPose();
-          else {
-            elapsed += dt;
-            aircraft.setFlightPose(elapsed);
-          }
-          aircraft.update(reduced ? 0 : dt, dayNight);
-          env.update(reduced ? 0 : dt, dayNight, performance.now() / 1000);
-          renderer.render(scene, camera);
-        };
-
-        /* -- theme watcher -------------------------------------------------- */
-        const onThemeChange = () => {
-          const target = document.documentElement.classList.contains("dark") ? 1 : 0;
-          if (target === tweenTo) return;
-          tweenFrom = dayNight;
-          tweenTo = target;
-          if (reduced || motionPaused) {
-            // No tween machinery (reduced motion, or the manual pause froze
-            // the loop): jump and render one frame so the theme still applies.
-            dayNight = target;
-            renderFrame(0);
-          } else {
-            tweenStart = performance.now();
-          }
-        };
-        themeObserver = new MutationObserver(onThemeChange);
-        themeObserver.observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: ["class"],
-        });
-
-        /* -- pause: hidden tab + hero off-screen ----------------------------- */
-        stop = () => {
-          if (raf) {
-            cancelAnimationFrame(raf);
-            raf = 0;
-          }
-        };
-        const start = () => {
-          if (raf || reduced || motionPaused) return;
-          last = 0;
-          raf = requestAnimationFrame(loop);
-        };
-        const loop = (now: number) => {
-          raf = 0;
-          if (document.hidden || !inView) return;
-          const raw = last ? now - last : 16;
-          last = now;
-          renderFrame(Math.min(0.05, raw / 1000));
-
-          // Adaptive quality: sustained slow frames -> lower the pixel ratio.
-          emaMs = emaMs * 0.95 + raw * 0.05;
-          if (++frames % 60 === 0 && emaMs > 45 && dpr > 1) {
-            dpr = Math.max(1, dpr - 0.25);
-            resize();
-          }
-          raf = requestAnimationFrame(loop);
-        };
-
-        viewObserver = new IntersectionObserver(
-          (entries) => {
-            inView = entries.some((e) => e.isIntersecting);
-            if (!reduced) {
-              if (inView && !document.hidden) start();
-              else stop();
-            }
-          },
-          { threshold: 0.02 },
-        );
-        viewObserver.observe(wrap);
-
-        if (parallaxOn) {
-          window.addEventListener("pointermove", onPointerMove, { passive: true });
-          window.addEventListener("scroll", onScroll, { passive: true });
-        }
-
-        onVisibility = () => {
-          if (document.hidden) stop();
-          else start();
-        };
-        document.addEventListener("visibilitychange", onVisibility);
-
-        onContextLost = (e: Event) => {
-          e.preventDefault();
-          stop();
-          canvas.style.opacity = "0"; // the CSS fallback sky stays visible
-        };
-        canvas.addEventListener("webglcontextlost", onContextLost);
-
-        /* -- manual play/pause (header button) --------------------------------- */
-        unsubscribeMotion = subscribeMotionPreference((next) => {
-          if (next === motionPaused) return;
-          motionPaused = next;
-          // Also freezes the CSS star twinkle / fallback-sky animations that
-          // live in this wrapper (see .hero-motion-paused in globals.css).
-          wrap.classList.toggle("hero-motion-paused", next);
-          if (next) stop(); // the last rendered frame stays on screen
-          else if (inView && !document.hidden) start();
-        });
-        motionPaused = isMotionPaused();
-        wrap.classList.toggle("hero-motion-paused", motionPaused);
-
-        /* -- first frame ------------------------------------------------------ */
-        aircraft.setAnimated(!reduced);
-        env.apply(dayNight);
-        renderFrame(0);
-        if (!disposed) setReady(true);
-        start();
-
-        disposeEngine = () => {
-          aircraft.dispose();
-          env.dispose();
-          renderer.dispose();
-        };
-      } catch (err) {
-        // Model or engine failure: the CSS sky remains — never a blank hero.
-        // Surface the cause to the console for diagnosis (no visual change).
-        console.error("[hero-init] failed, CSS fallback stays:", err);
+      if (shouldRun) {
+        safePlay(active);
+      } else {
+        dayV?.pause();
+        nightV?.pause();
       }
-    })();
-
-    return () => {
-      disposed = true;
-      stop();
-      disposeEngine?.();
-      themeObserver?.disconnect();
-      resizeObserver?.disconnect();
-      viewObserver?.disconnect();
-      if (onVisibility) document.removeEventListener("visibilitychange", onVisibility);
-      if (onContextLost) canvas.removeEventListener("webglcontextlost", onContextLost);
-      if (unsubscribeMotion) unsubscribeMotion();
-      if (parallaxOn) {
-        if (onPointerMove) window.removeEventListener("pointermove", onPointerMove);
-        if (onScroll) window.removeEventListener("scroll", onScroll);
+      if (!transitionTimerRef.current && inactive && !inactive.paused) {
+        inactive.pause();
       }
     };
-  }, []);
+
+    syncPlayback();
+    document.addEventListener("visibilitychange", syncPlayback);
+
+    let viewObserver: IntersectionObserver | null = null;
+    if (wrap && typeof IntersectionObserver !== "undefined") {
+      viewObserver = new IntersectionObserver(
+        (entries) => {
+          inViewRef.current = entries.some((e) => e.isIntersecting);
+          syncPlayback();
+        },
+        { threshold: 0.02 },
+      );
+      viewObserver.observe(wrap);
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", syncPlayback);
+      viewObserver?.disconnect();
+    };
+  }, [mode, reducedMotion, motionPaused]);
+
+  /* -- 2. Day ↔ Night 2000ms sunset/sunrise transition & frame-locked timestamp sync -- */
+  useEffect(() => {
+    if (!hydrated) return;
+    const prev = prevModeRef.current;
+    prevModeRef.current = mode;
+
+    if (prev === null || prev === mode) return;
+
+    const kind: TransitionKind = mode === "night" ? "to-night" : "to-day";
+    const fromV = prev === "night" ? nightVideoRef.current : dayVideoRef.current;
+    const toV = mode === "night" ? nightVideoRef.current : dayVideoRef.current;
+
+    // Schedule state updates via microtask so React never flags synchronous effect setState
+    queueMicrotask(() => {
+      setActivatedModes((cur) =>
+        cur[prev] && cur[mode] ? cur : { ...cur, [prev]: true, [mode]: true },
+      );
+      if (!reducedMotion && !motionPaused) {
+        setTransition((cur) => ({ kind, seq: cur.seq + 1 }));
+      }
+    });
+
+    if (!reducedMotion && !motionPaused) {
+      if (fromV && toV) {
+        const syncAndPlay = () => {
+          try {
+            if (Number.isFinite(fromV.currentTime) && fromV.currentTime > 0) {
+              toV.currentTime = fromV.currentTime % (toV.duration || 5.5);
+            }
+          } catch {
+            /* Ignore seek before metadata — retried on loadeddata */
+          }
+          if (!document.hidden && inViewRef.current) {
+            safePlay(toV);
+          }
+        };
+        if (toV.readyState >= 2) {
+          syncAndPlay();
+        } else {
+          toV.addEventListener("loadeddata", syncAndPlay, { once: true });
+        }
+      }
+
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      transitionTimerRef.current = window.setTimeout(() => {
+        transitionTimerRef.current = null;
+        setTransition((cur) => ({ ...cur, kind: "idle" }));
+        const hiddenV = mode === "night" ? dayVideoRef.current : nightVideoRef.current;
+        hiddenV?.pause();
+      }, TRANSITION_MS + 120);
+    }
+
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+    };
+  }, [hydrated, mode, reducedMotion, motionPaused]);
+
+  const isNight = mode === "night";
 
   return (
-    <div ref={wrapRef} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+    <div
+      ref={wrapRef}
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      aria-hidden="true"
+      data-hero-mode={mode}
+      data-hero-tier={tier}
+    >
+      {/* Layer 1: Instant zero-JS CSS sky fallback (renders on first byte). */}
       <HeroFallbackSky />
-      <canvas ref={canvasRef} className={`hero-flight-canvas${ready ? " is-ready" : ""}`} />
+
+      {/* Layer 2: Photorealistic Blender 3D Day Landing (Blue Sky, White Clouds, Sun, German Airport) */}
+      <div
+        className={`hero-flight-layer hero-flight-layer--day${isNight ? " is-hidden" : " is-active"}`}
+      >
+        <div
+          className="hero-flight-media hero-flight-poster"
+          style={{ backgroundImage: `url("${FLIGHT_MEDIA.day.poster}")` }}
+        />
+        {dayShouldLoad && (
+          <video
+            ref={dayVideoRef}
+            className={`hero-flight-media hero-flight-video${dayReady ? " is-ready" : ""}`}
+            src={FLIGHT_MEDIA.day[tier]}
+            poster={FLIGHT_MEDIA.day.poster}
+            muted
+            loop
+            playsInline
+            autoPlay={!isNight && !motionPaused}
+            preload="auto"
+            disablePictureInPicture
+            disableRemotePlayback
+            onCanPlay={() => {
+              setDayReady(true);
+              if (!reducedMotion && !motionPaused && !isNight && inViewRef.current) {
+                safePlay(dayVideoRef.current);
+              }
+            }}
+          />
+        )}
+      </div>
+
+      {/* Layer 3: Photorealistic Blender 3D Night Landing (Starry Sky, Moon, Runway & Terminal Lights) */}
+      <div
+        className={`hero-flight-layer hero-flight-layer--night${isNight ? " is-active" : " is-hidden"}`}
+      >
+        <div
+          className="hero-flight-media hero-flight-poster"
+          style={{ backgroundImage: `url("${FLIGHT_MEDIA.night.poster}")` }}
+        />
+        {nightShouldLoad && (
+          <video
+            ref={nightVideoRef}
+            className={`hero-flight-media hero-flight-video${nightReady ? " is-ready" : ""}`}
+            src={FLIGHT_MEDIA.night[tier]}
+            poster={FLIGHT_MEDIA.night.poster}
+            muted
+            loop
+            playsInline
+            autoPlay={isNight && !motionPaused}
+            preload="auto"
+            disablePictureInPicture
+            disableRemotePlayback
+            onCanPlay={() => {
+              setNightReady(true);
+              if (!reducedMotion && !motionPaused && isNight && inViewRef.current) {
+                safePlay(nightVideoRef.current);
+              }
+            }}
+          />
+        )}
+      </div>
+
+      {/* Layer 4: Animated Day ↔ Night Sunset / Sunrise Atmospheric Sweep (runs during 2000ms theme switch) */}
+      {transition.kind !== "idle" && (
+        <div
+          key={transition.seq}
+          className={`hero-twilight-sweep hero-twilight-sweep--${transition.kind}`}
+        >
+          <div className="hero-twilight-horizon" />
+          <div className="hero-twilight-orb" />
+        </div>
+      )}
     </div>
   );
 }
