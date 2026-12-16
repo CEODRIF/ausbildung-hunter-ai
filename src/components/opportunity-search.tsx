@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -39,6 +40,11 @@ import {
   saveRecentSearches,
   subscribeRecentSearches,
 } from "@/lib/opportunities/recent-searches";
+import {
+  isOpportunityAlreadySent,
+  toSentOpportunityMatcherSets,
+  type SentOpportunityMatchers,
+} from "@/lib/opportunities/sent-status";
 import { useI18n } from "@/lib/i18n";
 import { localeForLang } from "@/lib/i18n/core";
 import {
@@ -93,6 +99,9 @@ interface OpportunitySearchProps {
   returnToId?: string | null;
   /** Optional signed-in user id to scope recent search history in localStorage. */
   userId?: string | null;
+  /** Completed Application Center submissions (CV + cover letter + sent)
+   *  used to render a red already-sent banner above matching opportunity cards. */
+  sentOpportunities?: SentOpportunityMatchers | null;
 }
 
 const PAGE_SIZE = 20;
@@ -245,11 +254,16 @@ export function OpportunitySearch({
   searchEntitlement,
   returnToId,
   userId,
+  sentOpportunities,
 }: OpportunitySearchProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { t, lang } = useI18n();
   const locale = localeForLang(lang);
+  const sentMatcherSets = useMemo(
+    () => toSentOpportunityMatcherSets(sentOpportunities),
+    [sentOpportunities],
+  );
   const [state, setState] = useState<SearchUrlState>(() =>
     parseSearchUrlState(initialUrlState, defaultGoal),
   );
@@ -1661,6 +1675,10 @@ export function OpportunitySearch({
               visibleResults?.map((opportunity) => {
               const company = opportunity.company_name || t("search.companyNotListed");
               const isSaved = savedIds.has(opportunity.id);
+              const alreadySent = isOpportunityAlreadySent(
+                opportunity,
+                sentMatcherSets,
+              );
               const meta = [
                 formatDay(opportunity.posted_at, locale)
                   ? t("search.posted", { date: formatDay(opportunity.posted_at, locale) ?? "" })
@@ -1676,10 +1694,13 @@ export function OpportunitySearch({
               <article
                 key={opportunity.id}
                 data-opportunity-id={opportunity.id}
+                data-already-sent={alreadySent ? "true" : undefined}
                  className={`group relative min-w-0 w-full rounded-3xl border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5 ${
                   returnHighlightId === opportunity.id
                     ? "border-accent ring-2 ring-accent/40"
-                    : "border-line"
+                    : alreadySent
+                      ? "border-danger/40"
+                      : "border-line"
                 }`}
               >
                   {/* Bookmark floats in the corner so the company row and the
@@ -1692,6 +1713,17 @@ export function OpportunitySearch({
                       onSavedChange={markSaved(opportunity.id)}
                     />
                   </div>
+                  {alreadySent && (
+                    <div className="mb-3 pe-12">
+                      <p
+                        role="status"
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3 py-1 text-xs font-bold leading-snug text-danger"
+                      >
+                        <Icon name="check" size={13} className="shrink-0" />
+                        <span>{t("search.alreadySentBefore")}</span>
+                      </p>
+                    </div>
+                  )}
                   {/* Avatar: company initials — turns into the saved-state
                       brand gradient with a bookmark icon (reference look). */}
                   <div className="flex min-w-0 items-center gap-3.5 pe-12">

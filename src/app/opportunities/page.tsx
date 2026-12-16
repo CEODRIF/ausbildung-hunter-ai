@@ -6,6 +6,7 @@ import { PageGuide } from "@/components/page-guide";
 import { sanitizeSearchUrlState } from "@/lib/opportunities/types";
 import { getServerT } from "@/lib/i18n/server";
 import { checkFeature } from "@/lib/billing/entitlement-service";
+import { getCompletedSentOpportunityMatchers } from "@/lib/opportunities/sent-status-server";
 import { RETURN_TO_MAX_LENGTH } from "@/lib/return-to";
 
 export const dynamic = "force-dynamic";
@@ -41,12 +42,15 @@ export default async function OpportunitiesPage({
     );
   }
   // Independent server reads run together (one round trip, not two).
-  const [t, searchEntitlement] = await Promise.all([
+  const [t, searchEntitlement, sentOpportunities] = await Promise.all([
     getServerT(),
     // Canonical search entitlement for the shared quota indicator (P0 quota
     // audit): server-derived; a failed read surfaces as the indicator's
     // honest unknown state.
     checkFeature(user.id, "opportunity_search"),
+    // Completed Auto-Bewerb applications (CV + cover letter + sent) to flag
+    // already-sent offers cleanly on the opportunities list.
+    getCompletedSentOpportunityMatchers(user.id),
   ]);
   const entries = Object.entries(raw)
     .filter(([, value]) => value !== undefined)
@@ -93,6 +97,7 @@ export default async function OpportunitiesPage({
             searchEntitlement={searchEntitlement}
             returnToId={returnToId}
             userId={user.id}
+            sentOpportunities={sentOpportunities}
           />
         </div>
       </div>
