@@ -413,7 +413,10 @@ describe("Step 4 viewer — pdf.js canvas rendering; preview never downloads", (
     // pdf.js API + canvas rendering of the verified bytes.
     expect(step4).toContain('import("pdfjs-dist/build/pdf.worker.min.mjs")');
     expect(step4).toContain('import("pdfjs-dist")');
-    expect(step4).toContain("getDocument({ data: bytes, isEvalSupported: false })");
+    expect(step4).toContain("isEvalSupported: false");
+    expect(step4).toContain('standardFontDataUrl: "/pdfjs/standard_fonts/"');
+    expect(step4).toContain("useSystemFonts: false");
+    expect(step4).toContain('ctx.direction = "ltr"');
     expect(step4).toContain("page.render({");
     expect(step4).toContain("canvas,");
     // The broken-iframe class of failure is gone by construction: no

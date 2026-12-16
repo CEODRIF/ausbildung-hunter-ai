@@ -906,7 +906,12 @@ export function CvPdfPreview({ companyId, version, name }: { companyId: string; 
         await import("pdfjs-dist/build/pdf.worker.min.mjs");
         const pdfjs = await import("pdfjs-dist");
         if (controller.signal.aborted) return;
-        pdf = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+        pdf = await pdfjs.getDocument({
+          data: bytes,
+          isEvalSupported: false,
+          standardFontDataUrl: "/pdfjs/standard_fonts/",
+          useSystemFonts: false,
+        }).promise;
         if (controller.signal.aborted) {
           void pdf.destroy().catch(() => undefined);
           return;
@@ -1084,6 +1089,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
         {/* Integrated toolbar: page position + zoom controls with high contrast in both themes */}
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 text-slate-800 backdrop-blur dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100">
           <span
+            dir="ltr"
             className="flex shrink-0 items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             aria-label={t("autoBewerb.cvPreviewPageLabel", { page: currentPage, count: doc.numPages })}
           >
@@ -1207,6 +1213,11 @@ function CvPdfPage({
         const page = await doc.getPage(pageNumber);
         if (cancelled) return;
         const viewport = page.getViewport({ scale });
+        // Always enforce LTR on the 2D canvas context: in Arabic (dir="rtl"),
+        // canvas inherits direction="rtl" from <html>, which makes pdf.js's
+        // per-glyph fillText() collide and scramble Latin letters/punctuation.
+        const ctx = canvas.getContext("2d");
+        if (ctx) ctx.direction = "ltr";
         // pdf.js v5: pass the canvas element (it acquires the 2d context
         // itself); `transform` applies the devicePixelRatio upscaling.
         task = page.render({
@@ -1233,9 +1244,10 @@ function CvPdfPage({
   }, [doc, pageNumber, scale, dpr, attempt]);
 
   return (
-    <div className="relative shrink-0" style={{ width: Math.floor(width), height: Math.floor(height) }}>
+    <div dir="ltr" className="relative shrink-0" style={{ width: Math.floor(width), height: Math.floor(height) }}>
       <canvas
         ref={canvasRef}
+        dir="ltr"
         width={Math.max(1, Math.floor(width * dpr))}
         height={Math.max(1, Math.floor(height * dpr))}
         style={{ width: Math.floor(width), height: Math.floor(height) }}

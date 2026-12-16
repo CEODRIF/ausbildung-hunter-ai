@@ -98,7 +98,10 @@ describe("bulk cover-letter generation contract (Step 5)", () => {
     // …and renders the verified bytes itself (no native viewer).
     expect(PREVIEW).toContain('import("pdfjs-dist/build/pdf.worker.min.mjs")');
     expect(PREVIEW).toContain('import("pdfjs-dist")');
-    expect(PREVIEW).toContain("getDocument({ data: bytes, isEvalSupported: false })");
+    expect(PREVIEW).toContain("isEvalSupported: false");
+    expect(PREVIEW).toContain('standardFontDataUrl: "/pdfjs/standard_fonts/"');
+    expect(PREVIEW).toContain("useSystemFonts: false");
+    expect(PREVIEW).toContain('ctx.direction = "ltr"');
     expect(PREVIEW).toContain("page.render({");
     expect(PREVIEW).not.toContain("<iframe");
     expect(PREVIEW).not.toContain("URL.createObjectURL");
