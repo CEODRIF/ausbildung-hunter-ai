@@ -104,6 +104,7 @@ function ClSection({
   summary,
   open,
   onToggle,
+  onSectionRef,
   children,
 }: {
   section: ClSectionKey;
@@ -111,38 +112,62 @@ function ClSection({
   summary: string;
   open: boolean;
   onToggle: () => void;
+  onSectionRef?: (el: HTMLDivElement | null) => void;
   children: React.ReactNode;
 }) {
   const { t } = useI18n();
+  const filled = Boolean(summary);
   return (
-    <Card className="overflow-hidden">
+    <Card
+      className={`overflow-hidden rounded-2xl border bg-surface p-0 shadow-[var(--shadow-card)] transition-all duration-200 ${
+        open
+          ? "border-accent/45 shadow-[var(--shadow-float)]"
+          : "border-line hover:border-line-strong/80"
+      }`}
+    >
+      <div ref={onSectionRef} className="scroll-mt-24" />
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-3 p-4 text-start transition-colors hover:bg-surface-2/50 sm:px-5"
+        className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-start transition-colors sm:px-5 ${
+          open ? "bg-surface-2/35" : "hover:bg-surface-2/45"
+        }`}
       >
         <span className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Icon name={SECTION_ICONS[section]} size={16} />
+            {filled && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -end-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-surface"
+              >
+                <Icon name="check" size={8} strokeWidth={3.5} />
+              </span>
+            )}
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-bold text-ink">{title}</span>
+            <span className="block text-sm font-bold tracking-tight text-ink">
+              {title}
+            </span>
             <span
-              className={`mt-0.5 block truncate text-xs ${summary ? "text-ink-soft" : "text-faint"}`}
+              className={`mt-0.5 block truncate text-xs ${filled ? "text-ink-soft" : "text-faint"}`}
             >
               {summary || t("coverLetter.notAdded")}
             </span>
           </span>
         </span>
         <Icon
-          name="chevronRight"
-          size={16}
-          className={`shrink-0 text-faint transition-transform ${open ? "rotate-90" : ""}`}
+          name="chevron"
+          size={15}
+          strokeWidth={2.2}
+          className={`shrink-0 text-faint transition-transform duration-200 ${
+            open ? "rotate-180 text-accent" : ""
+          }`}
         />
       </button>
       {open && (
-        <div className="border-t border-line p-4 sm:p-5">
+        <div className="border-t border-line/70 p-4 sm:p-5">
           {children}
           <Button className="mt-4 w-full" onClick={onToggle}>
             <Icon name="check" size={15} strokeWidth={2.5} />
@@ -361,6 +386,36 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
   const [importNotice, setImportNotice] = useState<"" | "notfound" | "error" | "cvenotfound">("");
   const [sigError, setSigError] = useState<"" | "large" | "invalid">("");
 
+  const hasContent = clHasContent(doc);
+  const showWorkspace = ready && (started || hasContent);
+
+  const sectionEls = useRef<Record<ClSectionKey, HTMLDivElement | null>>({
+    sender: null,
+    date: null,
+    recipient: null,
+    subject: null,
+    greeting: null,
+    body: null,
+    closing: null,
+    signature: null,
+  });
+  const bindSection = useCallback(
+    (key: ClSectionKey) => (el: HTMLDivElement | null) => {
+      sectionEls.current[key] = el;
+    },
+    [],
+  );
+  const jumpToSection = useCallback((key: ClSectionKey) => {
+    setMobileView("edit");
+    setOpenSection(key);
+    window.setTimeout(() => {
+      sectionEls.current[key]?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 40);
+  }, []);
+
   const previewOuterRef = useRef<HTMLDivElement | null>(null);
   const previewSheetRef = useRef<HTMLDivElement | null>(null);
   const signatureFileRef = useRef<HTMLInputElement | null>(null);
@@ -368,6 +423,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
     sheetWidth: CL_SHEET_WIDTH,
     sheetMinHeight: CL_SHEET_MIN_HEIGHT,
     active: mobileView === "preview",
+    remountKey: `${ready}:${showWorkspace}`,
   });
 
   // ---- Load persisted document (post-hydration; server render stays empty) --
@@ -417,9 +473,6 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
     document.body.classList.add("cl-builder-active");
     return () => document.body.classList.remove("cl-builder-active");
   }, []);
-
-  const hasContent = clHasContent(doc);
-  const showWorkspace = ready && (started || hasContent);
 
   // ---- Update helpers --------------------------------------------------------
   const setSender = useCallback(
@@ -664,84 +717,151 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
   }
 
   const paragraphs = doc.body.length ? doc.body : [""];
+  const sectionOrder: ClSectionKey[] = [
+    "sender",
+    "date",
+    "recipient",
+    "subject",
+    "greeting",
+    "body",
+    "closing",
+    "signature",
+  ];
+  const completedCount = sectionOrder.filter((key) => Boolean(summaryFor(key))).length;
+  const previewScalePct = Math.max(10, Math.min(100, Math.round(preview.scale * 100)));
 
   return (
-    <div>
-      {/* ============================== Top bar ============================== */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h2 className="text-xl font-bold tracking-tight text-ink">
-            {t("coverLetter.builderTitle")}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            {t("coverLetter.builderSubtitle")}
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto sm:justify-end">
-          {saveState !== "idle" && started && (
-            <span
-              role="status"
-              className="hidden items-center gap-1.5 text-xs font-semibold text-muted sm:inline-flex"
-            >
-              <Icon name={saveState === "saved" ? "check" : "clock"} size={13} />
-              {saveState === "saved"
-                ? t("coverLetter.saved")
-                : t("coverLetter.saving")}
+    <div className="space-y-5">
+      {/* ============================ Studio Header ===========================
+          Unified command bar: title + live autosave badge + mobile Edit/Preview
+          pill + PDF download button, plus an integrated section progress &
+          quick-jump strip when the workspace is open. */}
+      <div className="rounded-2xl border border-line bg-surface/95 p-3.5 shadow-[var(--shadow-card)] sm:px-5 sm:py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Icon name="send" size={18} />
             </span>
-          )}
-          {started && (
-            <div className="flex w-full rounded-full border border-line bg-surface p-1 shadow-sm sm:w-auto lg:hidden">
-              <button
-                type="button"
-                aria-pressed={mobileView === "edit"}
-                onClick={() => setMobileView("edit")}
-                className={`flex flex-1 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
-                  mobileView === "edit"
-                    ? "bg-navy text-white"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                {t("coverLetter.tabEdit")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={mobileView === "preview"}
-                onClick={() => setMobileView("preview")}
-                className={`flex flex-1 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
-                  mobileView === "preview"
-                    ? "bg-navy text-white"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                {t("coverLetter.tabPreview")}
-              </button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-base font-bold tracking-tight text-ink sm:text-lg">
+                  {t("coverLetter.builderTitle")}
+                </h2>
+                {showWorkspace && (
+                  <span className="inline-flex items-center rounded-full border border-line bg-surface-2/70 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-muted">
+                    {completedCount} / {sectionOrder.length}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-xs text-muted sm:text-sm">
+                {t("coverLetter.builderSubtitle")}
+              </p>
             </div>
-          )}
-          <Button
-            variant="dark"
-            onClick={handlePrint}
-            disabled={!hasContent}
-            className="w-full whitespace-nowrap sm:w-auto"
-          >
-            <Icon name="download" size={15} />
-            {t("coverLetter.downloadPdf")}
-          </Button>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto sm:justify-end">
+            {saveState !== "idle" && started && (
+              <span
+                role="status"
+                className="hidden items-center gap-1.5 rounded-full border border-line/80 bg-surface-2/60 px-3 py-1 text-xs font-semibold text-muted sm:inline-flex"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    saveState === "saved" ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+                  }`}
+                />
+                {saveState === "saved"
+                  ? t("coverLetter.saved")
+                  : t("coverLetter.saving")}
+              </span>
+            )}
+            {started && (
+              <div className="flex w-full rounded-full border border-line bg-surface p-1 shadow-sm sm:w-auto lg:hidden">
+                <button
+                  type="button"
+                  aria-pressed={mobileView === "edit"}
+                  onClick={() => setMobileView("edit")}
+                  className={`flex flex-1 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
+                    mobileView === "edit"
+                      ? "bg-navy text-white"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {t("coverLetter.tabEdit")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mobileView === "preview"}
+                  onClick={() => setMobileView("preview")}
+                  className={`flex flex-1 items-center justify-center rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
+                    mobileView === "preview"
+                      ? "bg-navy text-white"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {t("coverLetter.tabPreview")}
+                </button>
+              </div>
+            )}
+            <Button
+              variant="dark"
+              onClick={handlePrint}
+              disabled={!hasContent}
+              className="w-full whitespace-nowrap sm:w-auto"
+            >
+              <Icon name="download" size={15} />
+              {t("coverLetter.downloadPdf")}
+            </Button>
+          </div>
         </div>
+
+        {showWorkspace && (
+          <nav
+            aria-label={t("coverLetter.builderTitle")}
+            className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-line/70 pt-3 pb-0.5"
+          >
+            {sectionOrder.map((key) => {
+              const isOpen = openSection === key;
+              const isFilled = Boolean(summaryFor(key));
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => jumpToSection(key)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    isOpen
+                      ? "border-accent/40 bg-accent-soft text-accent"
+                      : "border-line bg-surface-2/50 text-muted hover:border-line-strong hover:text-ink"
+                  }`}
+                >
+                  <Icon name={SECTION_ICONS[key]} size={11} />
+                  <span>{titleFor(key)}</span>
+                  {isFilled && (
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {/* ============================= Empty state ============================ */}
       {!showWorkspace ? (
-        <Card className="mx-auto mt-8 flex min-h-[55vh] max-w-xl flex-col items-center justify-center p-8 text-center sm:mt-12">
-          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+        <Card className="mx-auto flex min-h-[52vh] max-w-xl flex-col items-center justify-center rounded-3xl border border-line bg-surface p-8 text-center shadow-[var(--shadow-card)] sm:p-10">
+          <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent shadow-xs">
             <Icon name="send" size={28} />
           </span>
-          <h3 className="mt-6 text-2xl font-bold text-ink">
+          <h3 className="mt-6 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {t("coverLetter.emptyTitle")}
           </h3>
           <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
             {t("coverLetter.emptyText")}
           </p>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-7 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
             <Button size="lg" onClick={handleCreate}>
               {t("coverLetter.createLetter")}
             </Button>
@@ -767,10 +887,10 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
         </Card>
       ) : (
         /* ============================ Workspace ============================ */
-        <div className="mt-6 grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
           {/* ------------------------------ Editor ----------------------------- */}
           <div className={`min-w-0 w-full ${mobileView === "edit" ? "" : "hidden lg:block"}`}>
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               {/* Absender */}
               <ClSection
                 section="sender"
@@ -778,8 +898,9 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("sender")}
                 open={openSection === "sender"}
                 onToggle={() => toggleSection("sender")}
+                onSectionRef={bindSection("sender")}
               >
-                <div className="mb-4 flex flex-wrap gap-2">
+                <div className="mb-4 flex flex-wrap gap-2 rounded-xl border border-line/80 bg-surface-2/40 p-2.5">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -824,7 +945,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                     value={doc.sender.street}
                     onChange={(e) => setSender({ street: e.target.value })}
                   />
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <Input
                       label={t("coverLetter.postalCode")}
                       value={doc.sender.postalCode}
@@ -859,12 +980,14 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                     value={doc.sender.linkedin}
                     onChange={(e) => setSender({ linkedin: e.target.value })}
                   />
-                  <Input
-                    label={t("coverLetter.website")}
-                    labelSuffix={t("coverLetter.optional")}
-                    value={doc.sender.website}
-                    onChange={(e) => setSender({ website: e.target.value })}
-                  />
+                  <div className="sm:col-span-2">
+                    <Input
+                      label={t("coverLetter.website")}
+                      labelSuffix={t("coverLetter.optional")}
+                      value={doc.sender.website}
+                      onChange={(e) => setSender({ website: e.target.value })}
+                    />
+                  </div>
                 </div>
               </ClSection>
 
@@ -875,10 +998,11 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("date")}
                 open={openSection === "date"}
                 onToggle={() => toggleSection("date")}
+                onSectionRef={bindSection("date")}
               >
-                <div className="flex flex-wrap items-end gap-4">
-                  <div className="min-w-52 flex-1">
-                    <span className="mb-2 block text-sm font-semibold text-ink-soft">
+                <div className="grid gap-3.5 sm:grid-cols-2 sm:items-end">
+                  <div>
+                    <span className="mb-1.5 block text-sm font-semibold text-ink-soft">
                       {t("coverLetter.sectionDate")}
                     </span>
                     <input
@@ -886,12 +1010,12 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                       value={doc.date}
                       onChange={(e) => setDate(e.target.value)}
                       aria-label={t("coverLetter.sectionDate")}
-                      className="h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/10"
+                      className="h-10 w-full rounded-2xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/10"
                     />
                   </div>
-                  <div className="pb-3">
-                    <p className="text-xs text-muted">{t("coverLetter.dateHint")}</p>
-                    <p className="mt-1 text-sm font-bold text-ink">
+                  <div className="rounded-xl border border-line/80 bg-surface-2/40 px-3.5 py-2.5">
+                    <p className="text-[11px] font-medium text-muted">{t("coverLetter.dateHint")}</p>
+                    <p className="mt-0.5 text-sm font-bold text-ink">
                       {formatGermanDate(doc.date)}
                     </p>
                   </div>
@@ -905,6 +1029,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("recipient")}
                 open={openSection === "recipient"}
                 onToggle={() => toggleSection("recipient")}
+                onSectionRef={bindSection("recipient")}
               >
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
@@ -931,7 +1056,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                     value={doc.recipient.street}
                     onChange={(e) => setRecipient({ street: e.target.value })}
                   />
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <Input
                       label={t("coverLetter.postalCode")}
                       value={doc.recipient.postalCode}
@@ -943,11 +1068,13 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                       onChange={(e) => setRecipient({ city: e.target.value })}
                     />
                   </div>
-                  <Input
-                    label={t("coverLetter.country")}
-                    value={doc.recipient.country}
-                    onChange={(e) => setRecipient({ country: e.target.value })}
-                  />
+                  <div className="sm:col-span-2">
+                    <Input
+                      label={t("coverLetter.country")}
+                      value={doc.recipient.country}
+                      onChange={(e) => setRecipient({ country: e.target.value })}
+                    />
+                  </div>
                 </div>
               </ClSection>
 
@@ -958,6 +1085,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("subject")}
                 open={openSection === "subject"}
                 onToggle={() => toggleSection("subject")}
+                onSectionRef={bindSection("subject")}
               >
                 <Input
                   label={t("coverLetter.sectionSubject")}
@@ -974,10 +1102,11 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("greeting")}
                 open={openSection === "greeting"}
                 onToggle={() => toggleSection("greeting")}
+                onSectionRef={bindSection("greeting")}
               >
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   <div>
-                    <span className="mb-2 block text-sm font-semibold text-ink-soft">
+                    <span className="mb-1.5 block text-sm font-semibold text-ink-soft">
                       {t("coverLetter.greetingSelect")}
                     </span>
                     <select
@@ -987,7 +1116,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                         if (value !== "__custom__") setField("greeting")(value);
                       }}
                       aria-label={t("coverLetter.greetingSelect")}
-                      className="h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/10"
+                      className="h-10 w-full rounded-2xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition focus:border-accent focus:ring-4 focus:ring-accent/10"
                     >
                       {GREETING_PRESETS.map((preset) => (
                         <option key={preset} value={preset}>
@@ -1013,8 +1142,9 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("body")}
                 open={openSection === "body"}
                 onToggle={() => toggleSection("body")}
+                onSectionRef={bindSection("body")}
               >
-                <div className="mb-4 flex flex-wrap gap-2">
+                <div className="mb-4 flex flex-wrap gap-2 rounded-xl border border-accent/25 bg-accent-soft/35 p-2.5">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -1043,39 +1173,45 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                     {aiError}
                   </p>
                 )}
-                <p className="mb-3 text-xs text-muted">{t("coverLetter.bodyHint")}</p>
+                <p className="mb-3 text-xs leading-5 text-muted">{t("coverLetter.bodyHint")}</p>
                 <div className="space-y-3">
                   {paragraphs.map((paragraph, index) => (
-                    <div key={index} className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Textarea
-                          value={paragraph}
-                          onChange={(e) => setParagraph(index, e.target.value)}
-                          placeholder={
-                            index === 0
-                              ? t("coverLetter.bodyPlaceholder")
-                              : ""
-                          }
-                          aria-label={`${t("coverLetter.sectionBody")} ${index + 1}`}
-                        />
+                    <div
+                      key={index}
+                      className="rounded-xl border border-line bg-surface-2/35 p-3"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-line bg-surface px-1.5 text-[11px] font-bold tabular-nums text-muted">
+                          {index + 1}
+                        </span>
+                        {paragraphs.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeParagraph(index)}
+                            aria-label={`${t("coverLetter.removeParagraph")} ${index + 1}`}
+                            className="rounded-lg p-1 text-faint transition-colors hover:bg-surface hover:text-danger"
+                          >
+                            <Icon name="x" size={14} strokeWidth={2} />
+                          </button>
+                        )}
                       </div>
-                      {paragraphs.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => removeParagraph(index)}
-                          aria-label={`${t("coverLetter.removeParagraph")} ${index + 1}`}
-                          className="mt-2.5 rounded-lg p-2 text-faint transition-colors hover:bg-surface-2 hover:text-danger"
-                        >
-                          <Icon name="x" size={14} strokeWidth={2} />
-                        </button>
-                      )}
+                      <Textarea
+                        value={paragraph}
+                        onChange={(e) => setParagraph(index, e.target.value)}
+                        placeholder={
+                          index === 0
+                            ? t("coverLetter.bodyPlaceholder")
+                            : ""
+                        }
+                        aria-label={`${t("coverLetter.sectionBody")} ${index + 1}`}
+                      />
                     </div>
                   ))}
                 </div>
                 <button
                   type="button"
                   onClick={addParagraph}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-1 py-0.5 text-xs font-bold text-accent transition-colors hover:text-accent-deep"
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-soft/50 hover:text-accent-deep"
                 >
                   <Icon name="plus" size={13} strokeWidth={2.5} />
                   {t("coverLetter.addParagraph")}
@@ -1089,6 +1225,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("closing")}
                 open={openSection === "closing"}
                 onToggle={() => toggleSection("closing")}
+                onSectionRef={bindSection("closing")}
               >
                 <Input
                   label={t("coverLetter.sectionClosing")}
@@ -1105,6 +1242,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                 summary={summaryFor("signature")}
                 open={openSection === "signature"}
                 onToggle={() => toggleSection("signature")}
+                onSectionRef={bindSection("signature")}
               >
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("coverLetter.sectionSignature")}>
@@ -1151,24 +1289,24 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                   )}
 
                   {doc.signature.kind === "image" && (
-                    <div>
-                      <span className="mb-2 block text-sm font-semibold text-ink-soft">
+                    <div className="rounded-xl border border-dashed border-line-strong/80 bg-surface-2/40 p-3.5">
+                      <span className="mb-2.5 block text-xs font-bold text-ink-soft">
                         {t("coverLetter.signatureImage")}
                       </span>
-                      <div className="flex items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-3.5">
                         {doc.signature.image ? (
                           // eslint-disable-next-line @next/next/no-img-element -- user signature data URL, bounded size
                           <img
                             src={doc.signature.image}
                             alt={t("coverLetter.signatureImage")}
-                            className="h-20 max-w-56 rounded-lg border border-line bg-surface object-contain p-1.5"
+                            className="h-20 max-w-52 rounded-xl border border-line bg-surface object-contain p-1.5 shadow-xs"
                           />
                         ) : (
-                          <div className="flex h-20 w-44 items-center justify-center rounded-lg border border-dashed border-line-strong text-xs text-faint">
+                          <div className="flex h-20 w-44 items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface/60 px-2 text-center text-xs text-faint">
                             {t("coverLetter.signatureHint")}
                           </div>
                         )}
-                        <div className="flex flex-col gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button
                             variant="secondary"
                             size="sm"
@@ -1198,7 +1336,7 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
                             : t("coverLetter.signatureInvalid")}
                         </p>
                       ) : (
-                        <p className="mt-2 text-xs text-muted">{t("coverLetter.signatureHint")}</p>
+                        <p className="mt-2 text-[11px] text-muted">{t("coverLetter.signatureHint")}</p>
                       )}
                       <input
                         ref={signatureFileRef}
@@ -1223,33 +1361,54 @@ export function CoverLetterBuilder({ userId }: CoverLetterBuilderProps) {
           <div
             className={`min-w-0 ${mobileView === "preview" ? "" : "hidden lg:block"}`}
           >
-            {/* Same direction-independent preview geometry as the CV
-                builder (see the shared block there): clip-guarded outer →
-                flex centering layer → tight scaled frame with
-                DIRECTION: LTR (the verified RTL fix — the frame is the
-                containing block that anchors the 794px sheet; its
-                direction must be direction-neutral) → uniform transform
-                of the true 794px sheet. */}
-            <div ref={previewOuterRef} className="w-full overflow-x-clip">
-              <div className="flex w-full justify-center">
-                <div
-                  className="overflow-hidden rounded-[6px]"
-                  style={{
-                    direction: "ltr",
-                    width: CL_SHEET_WIDTH * preview.scale,
-                    height: preview.sheetHeight * preview.scale,
-                  }}
-                >
-                  <div
-                    ref={previewSheetRef}
-                    className="shadow-[0_16px_48px_rgba(16,32,59,0.16)] dark:shadow-[0_16px_48px_rgba(0,0,0,0.5)]"
-                    style={{
-                      width: CL_SHEET_WIDTH,
-                      transform: `scale(${preview.scale})`,
-                      transformOrigin: "top left",
-                    }}
-                  >
-                    <CoverLetterDocument doc={doc} />
+            <div className="overflow-hidden rounded-3xl border border-line bg-surface-2/60 shadow-[var(--shadow-card)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-surface/90 px-3.5 py-2.5 sm:px-4">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                  />
+                  <span className="truncate text-xs font-bold text-ink">
+                    {t("coverLetter.tabPreview")}
+                  </span>
+                  <span className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-muted">
+                    DIN 5008 · A4
+                  </span>
+                </div>
+                <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted">
+                  {previewScalePct}%
+                </span>
+              </div>
+              <div className="p-3 sm:p-4 lg:p-5">
+                {/* Same direction-independent preview geometry as the CV
+                    builder (see the shared block there): clip-guarded outer →
+                    flex centering layer → tight scaled frame with
+                    DIRECTION: LTR (the verified RTL fix — the frame is the
+                    containing block that anchors the 794px sheet; its
+                    direction must be direction-neutral) → uniform transform
+                    of the true 794px sheet. */}
+                <div ref={previewOuterRef} className="w-full overflow-x-clip">
+                  <div className="flex w-full justify-center">
+                    <div
+                      className="overflow-hidden rounded-[6px] ring-1 ring-black/10 dark:ring-white/15"
+                      style={{
+                        direction: "ltr",
+                        width: CL_SHEET_WIDTH * preview.scale,
+                        height: preview.sheetHeight * preview.scale,
+                      }}
+                    >
+                      <div
+                        ref={previewSheetRef}
+                        className="shadow-[0_18px_50px_rgba(16,32,59,0.18)] dark:shadow-[0_20px_56px_rgba(0,0,0,0.65)]"
+                        style={{
+                          width: CL_SHEET_WIDTH,
+                          transform: `scale(${preview.scale})`,
+                          transformOrigin: "top left",
+                        }}
+                      >
+                        <CoverLetterDocument doc={doc} />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
