@@ -51,13 +51,62 @@ export type UsageSnapshot = {
   remaining: number;
 };
 
-export async function getUsageSnapshot(userId: string) {
+/** Maximum daily application emails shown and counted across the dashboard
+ *  and usage surfaces, matching the Application Center (مركز طلبات التوظيف)
+ *  daily sending capacity of 100 emails/day. */
+export const DAILY_EMAIL_SENDING_LIMIT = 100;
+
+async function countAutoBewerbSentToday(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+  todayIso: string,
+): Promise<number> {
+  try {
+    const query = admin
+      .from("auto_bewerb_send_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("status", "sent")
+      .gte("sent_at", todayIso);
+    const { count, error } = await query;
+    if (error || typeof count !== "number" || !Number.isFinite(count)) {
+      return 0;
+    }
+    return Math.max(0, count);
+  } catch {
+    return 0;
+  }
+}
+
+export async function getUsageSnapshot(userId: string): Promise<UsageSnapshot> {
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("get_daily_usage_snapshot", {
-    target_user_id: userId,
-  });
-  if (error) throw new Error("Unable to load quota.");
-  return data as UsageSnapshot;
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  const todayIso = todayStart.toISOString();
+
+  const [rpcResult, autoBewerbSentToday] = await Promise.all([
+    admin.rpc("get_daily_usage_snapshot", {
+      target_user_id: userId,
+    }),
+    countAutoBewerbSentToday(admin, userId, todayIso),
+  ]);
+
+  if (rpcResult.error) throw new Error("Unable to load quota.");
+  const raw = rpcResult.data as UsageSnapshot;
+  const rawLimit = Math.max(0, Number(raw?.daily_limit ?? 0));
+  const dailyLimit = Math.min(rawLimit, DAILY_EMAIL_SENDING_LIMIT);
+  const legacySent = Math.max(0, Number(raw?.emails_sent ?? 0));
+  const legacyReserved = Math.max(0, Number(raw?.emails_reserved ?? 0));
+  const emailsSent = legacySent + autoBewerbSentToday;
+  const remaining = Math.max(0, dailyLimit - emailsSent - legacyReserved);
+
+  return {
+    date: raw?.date ?? todayIso.slice(0, 10),
+    emails_sent: emailsSent,
+    emails_reserved: legacyReserved,
+    daily_limit: dailyLimit,
+    remaining,
+  };
 }
 
 export async function activateQuotaCode(code: string) {

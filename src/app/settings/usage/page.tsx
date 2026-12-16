@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui";
+import { Icon } from "@/components/icon";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { getUsageSnapshot } from "@/lib/email-campaigns";
 import { getServerT } from "@/lib/i18n/server";
@@ -61,6 +62,16 @@ export default async function UsageSettingsPage() {
               value={String(usage.remaining)}
               suffix={t("account.emailsUnit")}
             />
+          </div>
+          <div className="mt-5 flex items-center justify-end border-t border-line pt-4">
+            <Link
+              href="/auto-bewerb"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent-soft px-3.5 py-2 text-xs font-bold text-accent transition-colors hover:bg-accent hover:text-white"
+            >
+              <Icon name="send" size={14} />
+              <span>{t("nav.autoBewerb")}</span>
+              <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />
+            </Link>
           </div>
         </Card>
       </div>

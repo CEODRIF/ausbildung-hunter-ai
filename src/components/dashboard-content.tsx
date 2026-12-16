@@ -152,6 +152,12 @@ export async function DashboardContent({ data }: { data: DashboardData }) {
       label: t("workflow.find.label", { goal: goalLabel }),
     },
     {
+      key: "autoBewerb",
+      icon: "send",
+      href: "/auto-bewerb",
+      label: t("nav.autoBewerb"),
+    },
+    {
       key: "scan",
       icon: "scan",
       href: "/bewerbung-scanner",
@@ -254,6 +260,8 @@ export async function DashboardContent({ data }: { data: DashboardData }) {
             usageSnapshot ? ` / ${usageSnapshot.daily_limit}` : undefined
           }
           label={t("dash.metrics.emailsSent")}
+          href="/auto-bewerb"
+          hrefLabel={t("nav.autoBewerb")}
           footer={
             <QuotaIndicator
               data={
