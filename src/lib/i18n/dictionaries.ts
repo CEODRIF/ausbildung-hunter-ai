@@ -1148,6 +1148,11 @@ const de = {
       "Alle Angaben wurden übertragen — die KI-Analyse läuft im Hintergrund fort.",
     alreadySentBefore:
       "Du hast dich bereits auf dieses Angebot beworben (E-Mail erfolgreich gesendet)",
+    hideSentToggle: "Bereits gesendete ausblenden",
+    addAllToCenter: "Alle hinzufügen ({count})",
+    addingAllToCenter: "Wird hinzugefügt ({done}/{total})…",
+    scanMoreEmailOffers: "Weitere {count} Angebote prüfen",
+    scanningMoreEmailOffers: "Weitere Angebote werden geprüft…",
     addToCenterErrors: {
       no_contact_email:
         "Diese Anzeige enthält keine Bewerbungs-E-Mail — eine automatische Bewerbung ist nicht möglich.",
@@ -4247,6 +4252,11 @@ const en: Dict = {
       "All details were transferred — the AI analysis continues in the background.",
     alreadySentBefore:
       "You already sent an application email for this offer",
+    hideSentToggle: "Hide already sent",
+    addAllToCenter: "Add all ({count})",
+    addingAllToCenter: "Adding ({done}/{total})…",
+    scanMoreEmailOffers: "Scan {count} more offers",
+    scanningMoreEmailOffers: "Scanning more offers…",
     addToCenterErrors: {
       no_contact_email:
         "This posting has no application e-mail — automatic application is not possible.",
@@ -7332,6 +7342,11 @@ const fr: Dict = {
       "Toutes les informations ont été transférées — l'analyse IA continue en arrière-plan.",
     alreadySentBefore:
       "Vous avez déjà envoyé une candidature par e-mail pour cette offre",
+    hideSentToggle: "Masquer déjà envoyés",
+    addAllToCenter: "Tout ajouter ({count})",
+    addingAllToCenter: "Ajout ({done}/{total})…",
+    scanMoreEmailOffers: "Analyser {count} offres supplémentaires",
+    scanningMoreEmailOffers: "Analyse d'offres supplémentaires…",
     addToCenterErrors: {
       no_contact_email:
         "Cette offre ne contient pas d'e-mail de candidature — la candidature automatique est impossible.",
@@ -10402,6 +10417,11 @@ const ar: Dict = {
     addedToCenterNote:
       "نُقلت كل البيانات إلى مركز الطلبات — التحليل الذكي يكمل في الخلفية.",
     alreadySentBefore: "تم إرسال طلبك إلى هذا العرض مسبقًا",
+    hideSentToggle: "إخفاء المُرسَل لها مسبقًا",
+    addAllToCenter: "إضافة الكل للتقديم ({count})",
+    addingAllToCenter: "جارٍ الإضافة ({done}/{total})…",
+    scanMoreEmailOffers: "فحص {count} عرض إضافي",
+    scanningMoreEmailOffers: "جارٍ فحص عروض إضافية…",
     addToCenterErrors: {
       no_contact_email:
         "هذا العرض لا يحتوي على بريد إلكتروني للتقديم — لا يمكن التقديم تلقائيًا.",

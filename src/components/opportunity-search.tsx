@@ -102,6 +102,12 @@ interface OpportunitySearchProps {
   /** Completed Application Center submissions (CV + cover letter + sent)
    *  used to render a red already-sent banner above matching opportunity cards. */
   sentOpportunities?: SentOpportunityMatchers | null;
+  /** Currently active/reserved Application Center companies so cards keep
+   *  their "Added ✓" state across refreshes and filter changes. */
+  activeCenterOpportunities?: SentOpportunityMatchers | null;
+  /** Initial saved opportunity keys so SaveOpportunityButton reflects real
+   *  saved state immediately on load. */
+  initialSavedKeys?: readonly string[] | null;
 }
 
 const PAGE_SIZE = 20;
@@ -255,6 +261,8 @@ export function OpportunitySearch({
   returnToId,
   userId,
   sentOpportunities,
+  activeCenterOpportunities,
+  initialSavedKeys,
 }: OpportunitySearchProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -264,6 +272,14 @@ export function OpportunitySearch({
     () => toSentOpportunityMatcherSets(sentOpportunities),
     [sentOpportunities],
   );
+  const activeCenterSets = useMemo(
+    () => toSentOpportunityMatcherSets(activeCenterOpportunities),
+    [activeCenterOpportunities],
+  );
+  const hasAnySentHistory =
+    sentMatcherSets.sourceUrls.size > 0 ||
+    sentMatcherSets.companyTitleKeys.size > 0 ||
+    sentMatcherSets.emailTitleKeys.size > 0;
   const [state, setState] = useState<SearchUrlState>(() =>
     parseSearchUrlState(initialUrlState, defaultGoal),
   );
@@ -341,16 +357,21 @@ export function OpportunitySearch({
     scanned: number;
     total: number;
     exhausted: boolean;
+    nextOffset: number | null;
   } | null>(null);
+  const [scanningMore, setScanningMore] = useState(false);
+  const [hideSent, setHideSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Non-blocking source-status notice (degraded window) or retryable
    *  failure context (source_status from a structured 502). */
   const [sourceStatus, setSourceStatus] = useState<SourceStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  /** Saved-state mirror per card (fed by SaveOpportunityButton's
-   *  onSavedChange) — the card's avatar reflects the real saved state. */
-  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set());
+  /** Saved-state mirror per card (hydrated from server initialSavedKeys and
+   *  fed by SaveOpportunityButton's onSavedChange). */
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(
+    () => new Set(initialSavedKeys ?? []),
+  );
   const markSaved = useCallback(
     (opportunityId: string) => (saved: boolean) => {
       setSavedIds((prev) => {
@@ -362,20 +383,33 @@ export function OpportunitySearch({
     },
     [],
   );
-  // "Add to application center" (e-mail offers only): one in-flight add at a
-  // time; per-card stable error code (localized inline on that card).
-  const [addingId, setAddingId] = useState<string | null>(null);
-  const [addError, setAddError] = useState<{ id: string; code: string } | null>(null);
+  // "Add to application center" (e-mail offers only): non-blocking per-card
+  // tracking so users can click multiple offers rapidly without waiting.
+  const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const addingIdsRef = useRef<Set<string>>(new Set());
+  const [addError, setAddError] = useState<{ id: string; code: string } | null>(
+    null,
+  );
+  const [bulkProgress, setBulkProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   // Successfully transferred offers: their button flips to the inline success
   // state (no navigation — the user keeps reading exactly where they were).
   const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(() => new Set());
   const addToCenter = useCallback(
-    async (opportunityId: string) => {
-      if (addingId) return;
-      setAddingId(opportunityId);
-      setAddError(null);
+    async (
+      opportunityId: string,
+    ): Promise<"ok" | "workflow_full" | "error"> => {
+      if (addingIdsRef.current.has(opportunityId)) return "ok";
+      addingIdsRef.current.add(opportunityId);
+      setAddingIds(new Set(addingIdsRef.current));
+      setAddError((prev) => (prev?.id === opportunityId ? null : prev));
       try {
-        const result = await addOpportunityToApplicationCenterAction(opportunityId);
+        const result =
+          await addOpportunityToApplicationCenterAction(opportunityId);
         if (result.ok) {
           // Everything was transferred — stay on the page and say so inline.
           setAddedIds((prev) => {
@@ -415,16 +449,62 @@ export function OpportunitySearch({
               }
             })();
           }
+          return "ok";
         } else {
+          if (result.code === "company_duplicate") {
+            setAddedIds((prev) => {
+              const next = new Set(prev);
+              next.add(opportunityId);
+              return next;
+            });
+            return "ok";
+          }
           setAddError({ id: opportunityId, code: result.code });
+          return result.code === "workflow_full" ? "workflow_full" : "error";
         }
       } catch {
         setAddError({ id: opportunityId, code: "add_failed" });
+        return "error";
       } finally {
-        setAddingId(null);
+        addingIdsRef.current.delete(opportunityId);
+        setAddingIds(new Set(addingIdsRef.current));
       }
     },
-    [addingId],
+    [],
+  );
+
+  const addAllToCenter = useCallback(
+    async (ids: readonly string[]) => {
+      if (bulkProgress || ids.length === 0) return;
+      setBulkProgress({ done: 0, total: ids.length });
+      let cursor = 0;
+      let done = 0;
+      let stopAll = false;
+      const concurrency = 3;
+      const worker = async () => {
+        while (!stopAll && cursor < ids.length) {
+          const id = ids[cursor];
+          cursor += 1;
+          const outcome = await addToCenter(id);
+          done += 1;
+          setBulkProgress({ done, total: ids.length });
+          if (outcome === "workflow_full") {
+            stopAll = true;
+            return;
+          }
+        }
+      };
+      try {
+        await Promise.all(
+          Array.from({ length: Math.min(concurrency, ids.length) }, () =>
+            worker(),
+          ),
+        );
+      } finally {
+        setBulkProgress(null);
+      }
+    },
+    [addToCenter, bulkProgress],
   );
   // View Details double-click guard: the id currently opening (any row
   // stays disabled while one is).
@@ -564,21 +644,30 @@ export function OpportunitySearch({
       if (emailScan) {
         // The scan returns ONLY the real e-mail offers of this search (the
         // found count IS the headline number) plus the honest bound it was
-        // computed over — no paging: the list is complete for the window.
+        // computed over — users can also load the next 200-offer batch via
+        // `nextOffset`.
         const scan = data as EmailScanResponse & {
           error?: string;
           source_status?: SourceStatus;
         };
+        const computedNextOffset =
+          typeof scan.next_offset === "number"
+            ? scan.next_offset
+            : !scan.exhausted && scan.scanned < Math.min(scan.total, SEARCH_SOURCE_LIMIT)
+              ? scan.scanned
+              : null;
         setResults(scan.results);
         setTotal(scan.results.length);
         setScanTruncated(false);
         setMode("scan");
         setMatchAvailable(scan.match_available);
         setFilterCounts(null);
+        setScanningMore(false);
         setScanMeta({
           scanned: scan.scanned,
           total: scan.total,
           exhausted: scan.exhausted,
+          nextOffset: computedNextOffset,
         });
         return;
       }
@@ -734,12 +823,128 @@ export function OpportunitySearch({
   // condition as a client-side safety net (never render a card without the
   // button while this view is on).
   const emailOnly = state.contact_email === "available";
+  const scanMoreEmailOffers = useCallback(async () => {
+    if (!emailOnly || scanningMore || loading) return;
+    const nextOffset = scanMeta?.nextOffset ?? null;
+    if (nextOffset === null || nextOffset <= 0) return;
+    const current = stateRef.current;
+    const seq = searchSeqRef.current;
+    setScanningMore(true);
+    setError(null);
+    try {
+      const query = new URLSearchParams({
+        goal: current.goal,
+        match: current.match ? "1" : "0",
+        offset: String(nextOffset),
+      });
+      if (current.keyword) query.set("q", current.keyword);
+      if (current.role) query.set("role", current.role);
+      if (current.company) query.set("company", current.company);
+      if (current.cities.length > 0) query.set("cities", current.cities.join(","));
+      if (current.location && current.cities.length === 0)
+        query.set("location", current.location);
+      if (current.radius !== null) query.set("radius", String(current.radius));
+      if (current.beginn !== "any") query.set("beginn", current.beginn);
+      if (current.freshness !== "any") query.set("freshness", current.freshness);
+      if (current.sort !== "relevance") query.set("sort", current.sort);
+      if (current.employment !== "any") query.set("employment", current.employment);
+      if (current.training_type !== "any")
+        query.set("training_type", current.training_type);
+      if (current.home_office !== "any")
+        query.set("home_office", current.home_office);
+      if (current.salary !== "any") query.set("salary", current.salary);
+      if (current.distance_max !== null)
+        query.set("distance_max", String(current.distance_max));
+
+      const response = await fetch(
+        `/api/opportunities/email-scan?${query.toString()}`,
+      );
+      const data = (await response.json().catch(() => null)) as
+        | (EmailScanResponse & { error?: string; source_status?: SourceStatus })
+        | null;
+      if (seq !== searchSeqRef.current) return;
+      if (!response.ok || !data) {
+        if (data?.source_status) {
+          setSourceStatus(data.source_status);
+          setError(t("search.sourceUnavailable"));
+          return;
+        }
+        throw new Error(data?.error || t("search.error"));
+      }
+      setResults((prev) => {
+        const base = prev ?? [];
+        const existing = new Set(base.map((o) => o.id));
+        const merged = [...base];
+        for (const item of data.results) {
+          if (!existing.has(item.id)) {
+            existing.add(item.id);
+            merged.push(item);
+          }
+        }
+        setTotal(merged.length);
+        return merged;
+      });
+      setScanMeta((prev) => {
+        const scannedSoFar = (prev?.scanned ?? nextOffset) + data.scanned;
+        const computedNext =
+          typeof data.next_offset === "number"
+            ? data.next_offset
+            : !data.exhausted &&
+                scannedSoFar < Math.min(data.total, SEARCH_SOURCE_LIMIT)
+              ? scannedSoFar
+              : null;
+        return {
+          scanned: scannedSoFar,
+          total: data.total,
+          exhausted: data.exhausted || computedNext === null,
+          nextOffset: computedNext,
+        };
+      });
+    } catch (err) {
+      if (seq !== searchSeqRef.current) return;
+      setError(err instanceof Error ? err.message : t("search.error"));
+    } finally {
+      setScanningMore(false);
+    }
+  }, [emailOnly, loading, scanMeta, scanningMore, t]);
+
+  const baseVisibleResults = useMemo(() => {
+    if (results === null) return null;
+    return emailOnly ? results.filter(cardHasApplicationEmail) : results;
+  }, [emailOnly, results]);
+
   const applicableCount =
     results !== null ? results.filter(cardHasApplicationEmail).length : null;
-  const visibleResults =
-    emailOnly && results !== null
-      ? results.filter(cardHasApplicationEmail)
-      : results;
+
+  const sentVisibleCount = useMemo(() => {
+    if (!baseVisibleResults || !hasAnySentHistory) return 0;
+    let count = 0;
+    for (const opp of baseVisibleResults) {
+      if (isOpportunityAlreadySent(opp, sentMatcherSets)) count += 1;
+    }
+    return count;
+  }, [baseVisibleResults, hasAnySentHistory, sentMatcherSets]);
+
+  const visibleResults = useMemo(() => {
+    if (baseVisibleResults === null) return null;
+    if (!hideSent || !hasAnySentHistory) return baseVisibleResults;
+    return baseVisibleResults.filter(
+      (opp) => !isOpportunityAlreadySent(opp, sentMatcherSets),
+    );
+  }, [baseVisibleResults, hasAnySentHistory, hideSent, sentMatcherSets]);
+
+  const addableOfferIds = useMemo(() => {
+    if (!visibleResults) return [];
+    const ids: string[] = [];
+    for (const opp of visibleResults) {
+      if (!cardHasApplicationEmail(opp)) continue;
+      if (addedIds.has(opp.id)) continue;
+      if (isOpportunityAlreadySent(opp, activeCenterSets)) continue;
+      if (isOpportunityAlreadySent(opp, sentMatcherSets)) continue;
+      ids.push(opp.id);
+    }
+    return ids;
+  }, [activeCenterSets, addedIds, sentMatcherSets, visibleResults]);
 
   // --- View Details: half-screen drawer, no page navigation ---------------
   // Opening an offer must NOT leave the search page (no new tab, no route
@@ -1536,9 +1741,6 @@ export function OpportunitySearch({
                       >
                         <Icon name={tab.icon} size={13} />
                         {tab.label}
-                        {/* The badge carries the REAL current total — no
-                            per-type counts exist in the response, so no
-                            fabricated number is shown on the Email tab. */}
                         {tab.value === "any" && total !== null && (
                           <span
                             className={`num rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
@@ -1550,6 +1752,19 @@ export function OpportunitySearch({
                             {compactCount(total, locale)}
                           </span>
                         )}
+                        {tab.value === "available" &&
+                          applicableCount !== null &&
+                          (emailOnly || applicableCount > 0) && (
+                            <span
+                              className={`num rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                active
+                                  ? "bg-white/20 text-white"
+                                  : "bg-surface-2 text-faint"
+                              }`}
+                            >
+                              {applicableCount.toLocaleString(locale)}
+                            </span>
+                          )}
                       </button>
                     );
                   })}
@@ -1607,6 +1822,44 @@ export function OpportunitySearch({
                   />
                   {t("search.matchToggle")}
                 </label>
+
+                {hasAnySentHistory && (sentVisibleCount > 0 || hideSent) && (
+                  <label className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-danger/30 bg-danger/5 px-3 text-xs font-semibold text-danger">
+                    <input
+                      type="checkbox"
+                      checked={hideSent}
+                      onChange={(event) => setHideSent(event.target.checked)}
+                      className="h-3.5 w-3.5 accent-danger"
+                    />
+                    <span>{t("search.hideSentToggle")}</span>
+                    {sentVisibleCount > 0 && (
+                      <span className="num rounded-full bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                        {sentVisibleCount}
+                      </span>
+                    )}
+                  </label>
+                )}
+
+                {(addableOfferIds.length >= 2 || bulkProgress !== null) && (
+                  <button
+                    type="button"
+                    disabled={bulkProgress !== null || loading}
+                    onClick={() => void addAllToCenter(addableOfferIds)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Icon name="send" size={13} />
+                    <span>
+                      {bulkProgress
+                        ? t("search.addingAllToCenter", {
+                            done: bulkProgress.done,
+                            total: bulkProgress.total,
+                          })
+                        : t("search.addAllToCenter", {
+                            count: addableOfferIds.length,
+                          })}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1679,6 +1932,10 @@ export function OpportunitySearch({
                 opportunity,
                 sentMatcherSets,
               );
+              const isInCenter =
+                addedIds.has(opportunity.id) ||
+                isOpportunityAlreadySent(opportunity, activeCenterSets);
+              const isAddingThis = addingIds.has(opportunity.id);
               const meta = [
                 formatDay(opportunity.posted_at, locale)
                   ? t("search.posted", { date: formatDay(opportunity.posted_at, locale) ?? "" })
@@ -1708,7 +1965,7 @@ export function OpportunitySearch({
                   <div className="absolute end-3 top-3 z-10">
                     <SaveOpportunityButton
                       opportunityKey={opportunity.id}
-                      initialSaved={false}
+                      initialSaved={isSaved}
                       compact
                       onSavedChange={markSaved(opportunity.id)}
                     />
@@ -1817,10 +2074,9 @@ export function OpportunitySearch({
                           server re-checks on every add; the e-mail gate is
                           the feature's contract). */}
                       {cardHasApplicationEmail(opportunity) &&
-                        (addedIds.has(opportunity.id) ? (
-                          // Transferred: the button flips to the inline success
-                          // state and becomes a link to the center (the user
-                          // stays on the search — no automatic navigation).
+                        (isInCenter ? (
+                          // Transferred (or already active in center): flips to
+                          // the inline success state and links to the center.
                           <Link
                             href="/auto-bewerb"
                             className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-2 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
@@ -1831,13 +2087,13 @@ export function OpportunitySearch({
                         ) : (
                           <button
                             type="button"
-                            disabled={addingId !== null}
-                            aria-busy={addingId === opportunity.id}
+                            disabled={isAddingThis}
+                            aria-busy={isAddingThis}
                             onClick={() => void addToCenter(opportunity.id)}
                              className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-2 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
                           >
                             <Icon name="send" size={12} />
-                            {addingId === opportunity.id
+                            {isAddingThis
                               ? t("search.addingToCenter")
                               : t("search.addToCenter")}
                           </button>
@@ -1904,6 +2160,36 @@ export function OpportunitySearch({
               );
             })}
           </div>
+
+          {/* Email-only mode: allow scanning the next 200-offer batch when more results exist */}
+          {emailOnly &&
+            !loading &&
+            scanMeta &&
+            !scanMeta.exhausted &&
+            scanMeta.nextOffset !== null &&
+            scanMeta.nextOffset < Math.min(scanMeta.total, SEARCH_SOURCE_LIMIT) && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  disabled={scanningMore}
+                  onClick={() => void scanMoreEmailOffers()}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-accent/40 bg-accent-soft px-5 text-sm font-bold text-accent transition-colors hover:bg-accent hover:text-white disabled:cursor-wait disabled:opacity-60"
+                >
+                  <Icon name="mail" size={15} />
+                  <span>
+                    {scanningMore
+                      ? t("search.scanningMoreEmailOffers")
+                      : t("search.scanMoreEmailOffers", {
+                          count: Math.min(
+                            EMAIL_SCAN_LIMIT,
+                            Math.min(scanMeta.total, SEARCH_SOURCE_LIMIT) -
+                              scanMeta.nextOffset,
+                          ).toLocaleString(locale),
+                        })}
+                  </span>
+                </button>
+              </div>
+            )}
 
           {/* Pagination (hidden in email-only scan mode, which returns all collected offers at once) */}
           {!emailOnly && results !== null && results.length > 0 && (

@@ -39,9 +39,12 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 /** Degraded (partially failed) windows are cached much shorter so the cache
  *  self-heals as soon as the upstream recovers. */
 const DEGRADED_CACHE_TTL_MS = 60 * 1000;
-/** Short-lived details cache: keeps exports, saved-opportunity views and
- *  prefill from re-hitting BA per opportunity. */
-const DETAILS_CACHE_TTL_MS = 15 * 60 * 1000;
+/** Details cache (2 h): job contact emails rarely change within hours, so
+ *  re-scanning specialties and flipping pages becomes near-instant. */
+const DETAILS_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
+/** Email-scan cache (15 min): switching back to a specialty or toggling the
+ *  filter returns immediately from the shared cache. */
+const EMAIL_SCAN_CACHE_TTL_MS = 15 * 60 * 1000;
 export const BA_SOURCE_ID = "bundesagentur";
 
 /**
@@ -95,6 +98,8 @@ const emailScanCacheSchema = z.object({
   scanned: z.number().int().min(0),
   total: z.number().int().min(0),
   exhausted: z.boolean(),
+  offset: z.number().int().min(0).default(0),
+  next_offset: z.number().int().min(0).nullable().default(null),
   generated_at: z.string(),
 });
 type EmailScanCachePayload = z.infer<typeof emailScanCacheSchema>;
@@ -143,11 +148,15 @@ export function buildCacheKey(params: OpportunitySearchParams): string {
 }
 
 /** User-independent cache key for a specialty's "Add to application only" scan. */
-export function buildEmailScanCacheKey(params: OpportunitySearchParams): string {
-  return `v${OPPORTUNITY_SCHEMA_VERSION}:email-scan:${providerQueryHash(
+export function buildEmailScanCacheKey(
+  params: OpportunitySearchParams,
+  offset = 0,
+): string {
+  const base = `v${OPPORTUNITY_SCHEMA_VERSION}:email-scan:${providerQueryHash(
     { ...params, pageSize: EMAIL_SCAN_PAGE_SIZE },
     false,
   )}`;
+  return offset > 0 ? `${base}:off${offset}` : base;
 }
 
 async function readCachedPayload(key: string): Promise<CachePayload | null> {
@@ -174,24 +183,26 @@ async function writeCachedPayload(
   const admin = createAdminClient();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
-  // Opportunistic cleanup: expired rows and rows from older schema versions
-  // (their payloads no longer match the current format and are refreshable).
-  await admin
-    .from("opportunity_cache")
-    .delete()
-    .or(
-      `expires_at.lt.${now.toISOString()},schema_version.lt.${OPPORTUNITY_SCHEMA_VERSION}`,
-    );
-  const { error } = await admin.from("opportunity_cache").upsert({
-    cache_key: key,
-    provider: "arbeitsagentur",
-    normalized_query: key,
-    results: payload,
-    expires_at: expiresAt,
-    schema_version: OPPORTUNITY_SCHEMA_VERSION,
-  });
-  if (error)
-    console.error("[opportunities] cache write failed:", error.message);
+  // Run opportunistic expired-row cleanup in parallel with the upsert so it
+  // never adds a second sequential round-trip to uncached searches.
+  const [, upsertResult] = await Promise.all([
+    admin
+      .from("opportunity_cache")
+      .delete()
+      .or(
+        `expires_at.lt.${now.toISOString()},schema_version.lt.${OPPORTUNITY_SCHEMA_VERSION}`,
+      ),
+    admin.from("opportunity_cache").upsert({
+      cache_key: key,
+      provider: "arbeitsagentur",
+      normalized_query: key,
+      results: payload,
+      expires_at: expiresAt,
+      schema_version: OPPORTUNITY_SCHEMA_VERSION,
+    }),
+  ]);
+  if (upsertResult.error)
+    console.error("[opportunities] cache write failed:", upsertResult.error.message);
 }
 
 /** Fetch (or read from the shared cache) the user-independent window. */
@@ -279,8 +290,15 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
 
 /** Bounded contact enrichment for the CURRENT page only. */
 const CONTACT_ENRICH_MAX_ITEMS = 20;
-const CONTACT_ENRICH_CONCURRENCY = 6;
-const EMAIL_SCAN_ENRICH_CONCURRENCY = 10;
+const CONTACT_ENRICH_CONCURRENCY = 8;
+const EMAIL_SCAN_ENRICH_CONCURRENCY = 12;
+const BATCH_DETAIL_FETCH_OPTIONS = {
+  timeoutMs: 5500,
+  maxAttempts: 2,
+  deadlineMs: 9000,
+  backoffBaseMs: 300,
+  label: "details",
+} as const;
 
 async function readCachedDetailsBatch(
   ids: readonly string[],
@@ -340,12 +358,17 @@ async function writeCachedDetailsBatch(
   }
 }
 
-async function resolveOpportunityDeduped(key: string): Promise<Opportunity> {
+async function resolveOpportunityDeduped(
+  key: string,
+  batchFast = false,
+): Promise<Opportunity> {
   const inFlight = inFlightDetails.get(key);
   if (inFlight) return inFlight;
   const pending = (async () => {
     try {
-      return await resolveOpportunity(key);
+      return batchFast
+        ? await resolveOpportunity(key, BATCH_DETAIL_FETCH_OPTIONS)
+        : await resolveOpportunity(key);
     } finally {
       inFlightDetails.delete(key);
     }
@@ -365,7 +388,7 @@ async function resolveOpportunityDeduped(key: string): Promise<Opportunity> {
  */
 async function enrichContactBatch(
   results: Opportunity[],
-  opts: { concurrency: number; deadline?: number },
+  opts: { concurrency: number; deadline?: number; batchFast?: boolean },
 ): Promise<{ items: Opportunity[]; checkedCount: number; stoppedByDeadline: boolean }> {
   if (results.length === 0) {
     return { items: results, checkedCount: 0, stoppedByDeadline: false };
@@ -398,7 +421,7 @@ async function enrichContactBatch(
       const item = missing[next];
       next += 1;
       try {
-        const details = await resolveOpportunityDeduped(item.id);
+        const details = await resolveOpportunityDeduped(item.id, opts.batchFast);
         checkedCount += 1;
         freshWrites.push({ id: item.id, opportunity: details });
         if (details.contact) contacts.set(item.id, details.contact);
@@ -444,6 +467,7 @@ async function enrichContactForPage(
   if (targets.length === 0) return results;
   const { items } = await enrichContactBatch(targets, {
     concurrency: CONTACT_ENRICH_CONCURRENCY,
+    batchFast: true,
   });
   if (results.length <= CONTACT_ENRICH_MAX_ITEMS) return items;
   return [...items, ...results.slice(CONTACT_ENRICH_MAX_ITEMS)];
@@ -568,7 +592,7 @@ async function readCachedEmailScan(
 async function writeCachedEmailScan(
   key: string,
   payload: EmailScanCachePayload,
-  ttlMs: number = CACHE_TTL_MS,
+  ttlMs: number = EMAIL_SCAN_CACHE_TTL_MS,
 ): Promise<void> {
   try {
     const admin = createAdminClient();
@@ -599,14 +623,15 @@ async function writeCachedEmailScan(
  * button.
  *
  * Performance & reliability:
- * - user-independent scan results are cached for 5 min (switching back to a
- *   specialty or toggling the filter is an instant cache hit);
- * - batch details cache reads/writes cut Supabase round-trips by ~20×;
- * - soft 24 s deadline (well inside the route's 60 s maxDuration) always
- *   returns real found offers instead of timing out with a 504;
- * - transient failures on later pages keep all offers already collected.
+ * - uses BA's native 50-item listing pages (4 requests per 200 offers instead
+ *   of 10), cutting search HTTP overhead by 60%;
+ * - supports optional `offset` pagination (0, 200, 400, …) so users can click
+ *   "Scan 200 more" to fetch additional batches without losing earlier results;
+ * - user-independent scan results are cached for 15 min & details for 2 h;
+ * - crisp batch detail timeouts (5.5 s) + soft 24 s deadline prevent slow
+ *   stragglers from timing out the scan.
  */
-export const EMAIL_SCAN_PAGE_SIZE = 20;
+export const EMAIL_SCAN_PAGE_SIZE = 50;
 export const EMAIL_SCAN_MAX_PAGES = EMAIL_SCAN_LIMIT / EMAIL_SCAN_PAGE_SIZE;
 const EMAIL_SCAN_DEADLINE_MS = 24_000;
 const EMAIL_SCAN_PAGE_WAVE = 2;
@@ -614,14 +639,17 @@ const EMAIL_SCAN_PAGE_WAVE = 2;
 export async function scanEmailOffers(
   params: OpportunitySearchParams,
   auth: { userId: string } | null,
+  options: { offset?: number } = {},
 ): Promise<EmailScanResponse> {
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const startPageNumber = Math.floor(offset / EMAIL_SCAN_PAGE_SIZE) + 1;
   const scanParams: OpportunitySearchParams = {
     ...params,
-    page: 1,
+    page: startPageNumber,
     pageSize: EMAIL_SCAN_PAGE_SIZE,
     contact_email: "any",
   };
-  const cacheKey = buildEmailScanCacheKey(scanParams);
+  const cacheKey = buildEmailScanCacheKey(scanParams, offset);
   const [cachedScan, candidate] = await Promise.all([
     readCachedEmailScan(cacheKey),
     params.match && auth ? getCandidateProfile(auth.userId) : Promise.resolve(null),
@@ -633,6 +661,8 @@ export async function scanEmailOffers(
     scanned: number;
     total: number;
     exhausted: boolean;
+    offset: number;
+    next_offset: number | null;
   }): EmailScanResponse => {
     if (!candidate) {
       return {
@@ -641,6 +671,8 @@ export async function scanEmailOffers(
         total: raw.total,
         exhausted: raw.exhausted,
         match_available: false,
+        offset: raw.offset,
+        next_offset: raw.next_offset,
       };
     }
     const matched = raw.results.map((item) => applyMatch(candidate, item));
@@ -651,6 +683,8 @@ export async function scanEmailOffers(
       total: raw.total,
       exhausted: raw.exhausted,
       match_available: matchAvailable,
+      offset: raw.offset,
+      next_offset: raw.next_offset,
     };
   };
 
@@ -676,7 +710,7 @@ export async function scanEmailOffers(
     if (fresh.length === 0) return false;
     const { items, checkedCount, stoppedByDeadline } = await enrichContactBatch(
       fresh,
-      { concurrency: EMAIL_SCAN_ENRICH_CONCURRENCY, deadline },
+      { concurrency: EMAIL_SCAN_ENRICH_CONCURRENCY, deadline, batchFast: true },
     );
     scanned += checkedCount;
     for (const item of items) {
@@ -693,8 +727,8 @@ export async function scanEmailOffers(
 
   if (firstPayload.mode === "scan") {
     // Scan mode already fetched & filtered the entire specialty window once.
-    const candidates = firstPayload.window.slice(0, EMAIL_SCAN_LIMIT);
-    const chunkSize = EMAIL_SCAN_PAGE_SIZE * EMAIL_SCAN_PAGE_WAVE;
+    const candidates = firstPayload.window.slice(offset, offset + EMAIL_SCAN_LIMIT);
+    const chunkSize = EMAIL_SCAN_PAGE_SIZE;
     for (let i = 0; i < candidates.length; i += chunkSize) {
       if (Date.now() >= deadline) {
         incomplete = true;
@@ -703,29 +737,37 @@ export async function scanEmailOffers(
       const stopped = await collectBatch(candidates.slice(i, i + chunkSize));
       if (stopped) break;
     }
-    exhausted = !incomplete && scanned >= candidates.length && firstPayload.window.length <= EMAIL_SCAN_LIMIT;
+    exhausted =
+      !incomplete &&
+      scanned >= candidates.length &&
+      offset + candidates.length >= firstPayload.window.length;
   } else {
-    // Upstream mode: collect page 1 first, then remaining pages in waves of 2.
+    // Upstream mode: collect first page of this batch, then remaining pages in waves of 2.
     const stoppedFirst = await collectBatch(firstPayload.window);
     if (
       !stoppedFirst &&
-      (firstPayload.window.length < EMAIL_SCAN_PAGE_SIZE || scanned >= total)
+      (firstPayload.window.length < EMAIL_SCAN_PAGE_SIZE || offset + scanned >= total)
     ) {
       exhausted = true;
     } else if (!stoppedFirst) {
-      const targetPages = Math.min(
-        EMAIL_SCAN_MAX_PAGES,
-        Math.max(1, Math.ceil(total / EMAIL_SCAN_PAGE_SIZE)),
+      const totalPages = Math.max(1, Math.ceil(total / EMAIL_SCAN_PAGE_SIZE));
+      const endPage = Math.min(
+        startPageNumber + EMAIL_SCAN_MAX_PAGES - 1,
+        totalPages,
       );
-      for (let startPage = 2; startPage <= targetPages; startPage += EMAIL_SCAN_PAGE_WAVE) {
+      for (
+        let waveStart = startPageNumber + 1;
+        waveStart <= endPage;
+        waveStart += EMAIL_SCAN_PAGE_WAVE
+      ) {
         if (Date.now() >= deadline) {
           incomplete = true;
           break;
         }
         const wavePages: number[] = [];
         for (
-          let p = startPage;
-          p < startPage + EMAIL_SCAN_PAGE_WAVE && p <= targetPages;
+          let p = waveStart;
+          p < waveStart + EMAIL_SCAN_PAGE_WAVE && p <= endPage;
           p++
         ) {
           wavePages.push(p);
@@ -759,7 +801,7 @@ export async function scanEmailOffers(
           }
         }
         if (waveStopped) break;
-        if (hitShortPage || scanned >= total) {
+        if (hitShortPage || offset + scanned >= total) {
           exhausted = true;
           break;
         }
@@ -767,17 +809,24 @@ export async function scanEmailOffers(
     }
   }
 
+  const nextOffset =
+    !exhausted && offset + scanned < total && offset + scanned < 10_000
+      ? offset + scanned
+      : null;
+
   const cacheable: EmailScanCachePayload = {
     results: found,
     scanned,
     total,
     exhausted,
+    offset,
+    next_offset: nextOffset,
     generated_at: new Date().toISOString(),
   };
   await writeCachedEmailScan(
     cacheKey,
     cacheable,
-    incomplete ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
+    incomplete ? DEGRADED_CACHE_TTL_MS : EMAIL_SCAN_CACHE_TTL_MS,
   );
   return finalize(cacheable);
 }

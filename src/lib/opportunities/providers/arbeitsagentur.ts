@@ -279,21 +279,163 @@ function parseDescriptionSections(description: string): {
   return { tasks, requirements };
 }
 
-function extractEmail(description: string): string | null {
-  const matches = description.match(EMAIL_RE) ?? [];
-  for (const email of matches) {
-    const lower = email.toLowerCase();
-    if (
-      lower.includes("noreply") ||
-      lower.includes("no-reply") ||
-      lower.includes("arbeitsagentur.de") ||
-      lower.includes("example.") ||
-      lower.startsWith("test@")
-    )
-      continue;
-    return email.slice(0, 254);
+const OBFUSCATED_EMAIL_RE =
+  /\b([A-Za-z0-9][A-Za-z0-9._%+-]*)\s*(?:\(|\[)\s*(?:at|ät)\s*(?:\)|\])\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/gi;
+const MAILTO_RE =
+  /mailto:\s*([A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi;
+
+const REJECTED_EMAIL_LOCALS = [
+  "noreply",
+  "no-reply",
+  "donotreply",
+  "do-not-reply",
+  "datenschutz",
+  "privacy",
+  "dsgvo",
+  "impressum",
+  "widerruf",
+  "abmeldung",
+  "postmaster",
+  "webmaster",
+];
+
+const PRIORITY_EMAIL_RE =
+  /^(?:bewerb|ausbildung|karriere|career|jobs?|recruit|talent|azubi|stellen|personal|hr(?:$|[._-])|human[-_.]?resources)/i;
+const GENERIC_EMAIL_RE = /^(?:info|kontakt|contact|mail|hello|hallo|service|office|zentrale)@/i;
+
+function isUsableApplicationEmail(raw: string): boolean {
+  const email = raw.trim().toLowerCase();
+  if (!email || email.length > 254 || !email.includes("@")) return false;
+  const [local, domain] = email.split("@");
+  if (!local || !domain || !domain.includes(".")) return false;
+  if (
+    domain.includes("arbeitsagentur.de") ||
+    domain.includes("example.") ||
+    local.startsWith("test") && local === "test"
+  ) {
+    return false;
   }
-  return null;
+  for (const blocked of REJECTED_EMAIL_LOCALS) {
+    if (local === blocked || local.includes(blocked)) return false;
+  }
+  return true;
+}
+
+function rankApplicationEmail(email: string): number {
+  const lower = email.toLowerCase();
+  if (PRIORITY_EMAIL_RE.test(lower)) return 3;
+  if (GENERIC_EMAIL_RE.test(lower)) return 1;
+  return 2;
+}
+
+function collectEmailsFromText(input: string, out: string[]) {
+  if (!input) return;
+  for (const m of input.matchAll(MAILTO_RE)) {
+    if (m[1]) out.push(m[1]);
+  }
+  for (const email of input.match(EMAIL_RE) ?? []) {
+    out.push(email);
+  }
+  for (const m of input.matchAll(OBFUSCATED_EMAIL_RE)) {
+    if (m[1] && m[2]) out.push(`${m[1]}@${m[2]}`);
+  }
+}
+
+function collectStructuredContactInfo(
+  value: RawRecord,
+): { emails: string[]; phone: string | null; person: string | null } {
+  const emails: string[] = [];
+  let phone: string | null = null;
+  let person: string | null = null;
+
+  const visit = (node: unknown, depth: number) => {
+    if (depth > 4 || node === null || node === undefined) return;
+    if (typeof node === "string") {
+      collectEmailsFromText(node, emails);
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    if (typeof node !== "object") return;
+    const obj = node as RawRecord;
+    for (const [k, v] of Object.entries(obj)) {
+      const key = k.toLowerCase();
+      if (typeof v === "string") {
+        const trimmed = v.trim();
+        if (!trimmed) continue;
+        if (
+          key.includes("mail") ||
+          key.includes("bewerb") ||
+          key.includes("kontakt") ||
+          trimmed.includes("@") ||
+          trimmed.toLowerCase().includes("mailto:")
+        ) {
+          collectEmailsFromText(trimmed, emails);
+        }
+        if (!phone && (key.includes("telefon") || key.includes("phone") || key === "tel")) {
+          phone = trimmed.slice(0, 64);
+        }
+        if (
+          !person &&
+          (key === "name" || key === "ansprechpartner" || key === "vorname" || key === "nachname")
+        ) {
+          if (key === "vorname" && typeof obj.nachname === "string" && obj.nachname.trim()) {
+            person = `${trimmed} ${obj.nachname.trim()}`.slice(0, 160);
+          } else if (key !== "vorname" && key !== "nachname") {
+            person = trimmed.slice(0, 160);
+          }
+        }
+      } else if (v && typeof v === "object") {
+        visit(v, depth + 1);
+      }
+    }
+  };
+
+  for (const field of [
+    "bewerbung",
+    "kontakt",
+    "ansprechpartner",
+    "arbeitgeberKontakt",
+    "bewerbungsadresse",
+    "kontaktadresse",
+    "email",
+    "eMail",
+    "bewerbungsEmail",
+    "kontaktEmail",
+  ]) {
+    if (field in value) visit(value[field], 0);
+  }
+
+  return { emails, phone, person };
+}
+
+export function extractBestEmail(
+  candidates: readonly string[],
+): string | null {
+  let best: string | null = null;
+  let bestScore = -1;
+  const seen = new Set<string>();
+  for (const raw of candidates) {
+    const clean = raw.trim().replace(/[.,;:!?)]+$/, "");
+    const lower = clean.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    if (!isUsableApplicationEmail(clean)) continue;
+    const score = rankApplicationEmail(clean);
+    if (score > bestScore) {
+      bestScore = score;
+      best = clean.slice(0, 254);
+    }
+  }
+  return best;
+}
+
+export function extractEmail(description: string): string | null {
+  const candidates: string[] = [];
+  collectEmailsFromText(description, candidates);
+  return extractBestEmail(candidates);
 }
 
 function extractPhone(description: string): string | null {
@@ -475,9 +617,15 @@ function normalizeSearchItem(
     text(value.stellenbeschreibung) ||
     null;
   const sections = description ? parseDescriptionSections(description) : null;
-  const email = description ? extractEmail(description) : null;
-  const phone = description ? extractPhone(description) : null;
-  const person = description ? extractPerson(description, email, phone) : null;
+  const structured = collectStructuredContactInfo(value);
+  const emailCandidates: string[] = [...structured.emails];
+  if (description) collectEmailsFromText(description, emailCandidates);
+  const email = extractBestEmail(emailCandidates);
+  const phone =
+    (description ? extractPhone(description) : null) ?? structured.phone;
+  const person =
+    (description ? extractPerson(description, email, phone) : null) ??
+    structured.person;
   const applicationUrl = description
     ? extractApplicationUrl(description)
     : null;
@@ -1312,11 +1460,13 @@ export async function fetchOpportunityWindow(
 
 export async function getArbeitsagenturDetails(
   ref: string,
+  fetchOptions?: BaFetchOptions,
 ): Promise<Opportunity> {
   if (!isArbeitsagenturRef(ref))
     throw new OpportunityProviderError("Invalid opportunity reference.");
   const raw = await fetchBaJson(`${DETAILS_URL}/${base64Ref(ref)}`, {
     label: "details",
+    ...fetchOptions,
   });
   if (Array.isArray(raw.messages)) {
     const codes = (raw.messages as Array<RawRecord>)
@@ -1353,10 +1503,13 @@ export function parseOpportunityKey(key: string): {
 }
 
 /** Resolve the canonical opportunity from the authoritative source. */
-export async function resolveOpportunity(key: string): Promise<Opportunity> {
+export async function resolveOpportunity(
+  key: string,
+  fetchOptions?: BaFetchOptions,
+): Promise<Opportunity> {
   const { provider, externalId } = parseOpportunityKey(key);
   if (provider === ARBEITSAGENTUR_PROVIDER)
-    return getArbeitsagenturDetails(externalId);
+    return getArbeitsagenturDetails(externalId, fetchOptions);
   throw new OpportunityProviderError(
     `Unsupported opportunity source: ${provider}`,
   );

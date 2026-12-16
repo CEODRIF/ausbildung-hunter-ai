@@ -1,13 +1,21 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { AUTO_BEWERB_RESERVED_STATUSES } from "@/lib/auto-bewerb/schema";
 import {
   EMPTY_SENT_OPPORTUNITY_MATCHERS,
+  buildActiveCompanyMatchers,
   buildSentOpportunityMatchers,
   type AutoBewerbDocTypeRow,
   type CompletedSentCompanyInput,
   type SentOpportunityMatchers,
 } from "@/lib/opportunities/sent-status";
+
+export interface OpportunityUserContext {
+  sentOpportunities: SentOpportunityMatchers;
+  activeCenterOpportunities: SentOpportunityMatchers;
+  savedOpportunityKeys: string[];
+}
 
 /**
  * Loads the signed-in user's completed Application Center submissions
@@ -47,5 +55,64 @@ export async function getCompletedSentOpportunityMatchers(
     return buildSentOpportunityMatchers(sentCompanies, documents);
   } catch {
     return EMPTY_SENT_OPPORTUNITY_MATCHERS;
+  }
+}
+
+/**
+ * Loads all lightweight per-user opportunity states in ONE parallel server
+ * round-trip for `/opportunities`:
+ *   1. Completed sent offers (CV + cover letter + sent) → red banner,
+ *   2. Active/reserved Application Center companies → persistent "Added ✓" state,
+ *   3. Saved opportunity keys → accurate initial bookmark state on every card.
+ *
+ * Strictly fail-safe per query: any error degrades gracefully to empty data.
+ */
+export async function getOpportunityUserContext(
+  userId: string,
+): Promise<OpportunityUserContext> {
+  try {
+    const admin = createAdminClient();
+    const [sentOpportunities, activeResult, savedResult] = await Promise.all([
+      getCompletedSentOpportunityMatchers(userId),
+      admin
+        .from("auto_bewerb_companies")
+        .select("id, company, recipient_email, ad_raw, ad_extracted")
+        .eq("user_id", userId)
+        .in("status", [...AUTO_BEWERB_RESERVED_STATUSES]),
+      admin
+        .from("saved_opportunities")
+        .select("opportunity_key")
+        .eq("user_id", userId),
+    ]);
+
+    const activeCenterOpportunities = activeResult.error
+      ? EMPTY_SENT_OPPORTUNITY_MATCHERS
+      : buildActiveCompanyMatchers(
+          (activeResult.data ?? []) as Omit<
+            CompletedSentCompanyInput,
+            "sent_at"
+          >[],
+        );
+
+    const savedOpportunityKeys =
+      savedResult.error || !Array.isArray(savedResult.data)
+        ? []
+        : (savedResult.data as Array<{ opportunity_key?: unknown }>)
+            .map((r) =>
+              typeof r.opportunity_key === "string" ? r.opportunity_key : null,
+            )
+            .filter((k): k is string => Boolean(k));
+
+    return {
+      sentOpportunities,
+      activeCenterOpportunities,
+      savedOpportunityKeys,
+    };
+  } catch {
+    return {
+      sentOpportunities: EMPTY_SENT_OPPORTUNITY_MATCHERS,
+      activeCenterOpportunities: EMPTY_SENT_OPPORTUNITY_MATCHERS,
+      savedOpportunityKeys: [],
+    };
   }
 }

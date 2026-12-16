@@ -302,8 +302,10 @@ describe("opportunities UI wiring & 4-language parity", () => {
       "utf8",
     );
 
-    expect(page).toContain("getCompletedSentOpportunityMatchers");
+    expect(page).toContain("getOpportunityUserContext");
     expect(page).toContain("sentOpportunities={sentOpportunities}");
+    expect(page).toContain("activeCenterOpportunities={activeCenterOpportunities}");
+    expect(page).toContain("initialSavedKeys={savedOpportunityKeys}");
     expect(search).toContain("isOpportunityAlreadySent");
     expect(search).toContain('t("search.alreadySentBefore")');
     expect(search).toContain("text-danger");

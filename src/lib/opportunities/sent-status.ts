@@ -131,6 +131,41 @@ export function buildSentOpportunityMatchers(
   };
 }
 
+/**
+ * Builds serializable matchers for companies currently ACTIVE (reserved) in
+ * the Application Center (`draft` / `ready` / `scheduled` / `sending` / `failed`),
+ * so cards keep their "Added ✓" state across page reloads and filter changes.
+ */
+export function buildActiveCompanyMatchers(
+  activeCompanies: readonly Omit<CompletedSentCompanyInput, "sent_at">[],
+): SentOpportunityMatchers {
+  if (activeCompanies.length === 0) return EMPTY_SENT_OPPORTUNITY_MATCHERS;
+
+  const sourceUrls = new Set<string>();
+  const companyTitleKeys = new Set<string>();
+  const emailTitleKeys = new Set<string>();
+
+  for (const row of activeCompanies) {
+    const sourceUrl = extractSourceUrlFromAdRaw(row.ad_raw);
+    if (sourceUrl) sourceUrls.add(sourceUrl);
+
+    const jobTitle = row.ad_extracted?.jobTitle ?? null;
+    const companyName = row.company || row.ad_extracted?.company || null;
+    const companyTitleKey = buildCompositeKey(companyName, jobTitle);
+    if (companyTitleKey) companyTitleKeys.add(companyTitleKey);
+
+    const email = row.recipient_email || row.ad_extracted?.applicationEmail || null;
+    const emailTitleKey = buildCompositeKey(email, jobTitle);
+    if (emailTitleKey) emailTitleKeys.add(emailTitleKey);
+  }
+
+  return {
+    sourceUrls: [...sourceUrls],
+    companyTitleKeys: [...companyTitleKeys],
+    emailTitleKeys: [...emailTitleKeys],
+  };
+}
+
 export function toSentOpportunityMatcherSets(
   matchers: SentOpportunityMatchers | null | undefined,
 ): SentOpportunityMatcherSets {

@@ -89,8 +89,24 @@ export async function GET(request: Request) {
     );
   }
 
+  const rawOffset = raw.get("offset");
+  let offset = 0;
+  if (rawOffset !== null && rawOffset.trim() !== "") {
+    const parsedOffset = Number(rawOffset);
+    if (!Number.isInteger(parsedOffset) || parsedOffset < 0 || parsedOffset >= 10_000) {
+      return NextResponse.json(
+        { error: "Invalid offset parameter." },
+        { status: 400 },
+      );
+    }
+    offset = parsedOffset;
+  }
+
   try {
-    const result = await scanEmailOffers(params, { userId: user.id });
+    const result =
+      offset > 0
+        ? await scanEmailOffers(params, { userId: user.id }, { offset })
+        : await scanEmailOffers(params, { userId: user.id });
     // Success: the reservation becomes a consumed operation.
     await completeFeatureOp(user.id, "opportunity_search", runId);
     return NextResponse.json(result, { headers: rateLimitHeaders(limited) });

@@ -56,13 +56,17 @@ export const EMAIL_SCAN_LIMIT = 200;
 export interface EmailScanResponse {
   /** Offers carrying the "Add to application" button, in search order. */
   results: Opportunity[];
-  /** How many results of the user's search were actually checked. */
+  /** How many results of the user's search were actually checked in this batch. */
   scanned: number;
   /** The underlying search total (the scan never claims to cover more). */
   total: number;
-  /** True when the WHOLE result set was checked (≤ EMAIL_SCAN_LIMIT). */
+  /** True when the WHOLE result set was checked (no more batches remain). */
   exhausted: boolean;
   match_available: boolean;
+  /** 0-based start offset of this batch (0 for the initial scan). */
+  offset?: number;
+  /** Next 0-based offset to scan more results, or null when exhausted. */
+  next_offset?: number | null;
 }
 
 export type OpportunitySort =
