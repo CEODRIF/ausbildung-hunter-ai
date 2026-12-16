@@ -1,202 +1,673 @@
 /**
- * AUTO BEWERB — Step 5: the 50 ORIGINAL cover-letter templates.
+ * AUTO BEWERB — Step 5: 20 modern, recruiter-grade German cover-letter templates.
  *
- * Source: the user-provided „Bewerbungsvorlagen_50 (1).pdf“ — ONE letter per
- * page. `page` is the ORIGINAL PDF page number (1:1); `raw` is the verbatim
- * original text; `text` is the same text with ONLY the generic example
- * placeholders replaced by structured {{variables}}. The letters are the
- * structural + writing foundation of every generated cover letter (the AI
- * never generates from scratch).
- *
- * Fidelity of the import is pinned by tests (count = 50, pages 1..50
- * unique, raw texts equal to the canonical source file in
- * src/data/auto-bewerb/cover-letter-templates.raw.txt).
+ * Designed for high employer acceptance across ALL German Ausbildung and career
+ * fields (16 Ausbildung + 4 Berufserfahrung):
+ * - Modern DIN-5008 German (natural, active, respectful — zero outdated clichés
+ *   such as "bewerbe mich hiermit", "Schon als Kind…", or "Ich bin X Jahre alt").
+ * - Built-in company-reference slots (`{{company_reference}}` / `{{company_reputation}}`)
+ *   so every letter connects the candidate's genuine motivation to what THAT
+ *   specific employer offers in its job advertisement.
+ * - Compact 7-paragraph structure (~170–210 words) that always renders cleanly
+ *   on ONE A4 page in the DIN-5008 PDF folio renderer.
+ * - `raw` matches the canonical source file in
+ *   `src/data/auto-bewerb/cover-letter-templates.raw.txt` 1:1; `text` replaces
+ *   only the bracketed placeholders with structured `{{variables}}`.
  */
 
 export type LetterContext = "ausbildung" | "erfahrung";
 export type SalutationStyle = "neutral" | "named";
 
 export interface CoverLetterTemplate {
-  /** Stable id (page + profession slug). */
+  /** Stable id (number + profession/field slug). */
   id: string;
-  /** ORIGINAL PDF page number (1-based, 1:1 with the source PDF). */
+  /** Template index (1..20, unique, maps 1:1 to canonical source file). */
   page: number;
   title: string;
-  /** Profession the original letter was written for. */
+  /** Primary profession the template is written for. */
   profession: string;
-  /** Occupational field (used by the matcher). */
+  /** Occupational field keywords (used by the deterministic matcher). */
   field: string;
-  /** ausbildung (1–40): school-based applicant · erfahrung (41–50): work experience. */
+  /** ausbildung (1–16): Ausbildung/Berufseinstieg · erfahrung (17–20): Berufserfahrung. */
   context: LetterContext;
   salutationStyle: SalutationStyle;
   introStyle: string;
   motivationStyle: string;
   strengthStyle: string;
   closingStyle: string;
-  /** The letter contains a verified internship reference ([Name des Betriebs]). */
+  /** The template includes a verified internship paragraph ([Name des Betriebs]). */
   hasInternship: boolean;
   /** Closing paragraph mentions the attached documents. */
   hasDocumentsLine: boolean;
-  /** Closing paragraph offers an interview/availability. */
+  /** Closing paragraph offers a personal interview / availability. */
   hasAvailabilityLine: boolean;
-  /** VERBATIM original text (page-faithful, incl. [placeholders]). */
+  /** VERBATIM canonical template text (incl. [placeholders]). */
   raw: string;
-  /** Original text with generic placeholders → structured {{variables}}. */
+  /** Application-ready template with bracketed placeholders → {{variables}}. */
   text: string;
 }
 
-export const COVER_LETTER_TEMPLATES: CoverLetterTemplate[] = [
-  { id: "tpl-01-gartner", page: 1, title: "Bewerbung um einen Ausbildungsplatz als Gärtner – Garten- und Landschaftsbau", profession: "Gärtner", field: "Garten- und Landschaftsbau", context: "ausbildung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "fachleute_gespraech", strengthStyle: "geduld_ausdauer", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nDurch Gespräche mit Fachleuten aus dem Bereich Garten- und Landschaftsbau habe ich einen guten Einblick in den Alltag bekommen. Dieser Eindruck hat meinen Wunsch bestärkt, den Beruf Gärtner zu erlernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nDie Vielfalt Ihrer Aufgaben und Kunden spricht mich sehr an. Ich möchte Teil eines Teams sein, in dem jeder Tag etwas Neues bringt.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nDurch Gespräche mit Fachleuten aus dem Bereich Garten- und Landschaftsbau habe ich einen guten Einblick in den Alltag bekommen. Dieser Eindruck hat meinen Wunsch bestärkt, den Beruf Gärtner zu erlernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nDie Vielfalt Ihrer Aufgaben und Kunden spricht mich sehr an. Ich möchte Teil eines Teams sein, in dem jeder Tag etwas Neues bringt.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-02-kfz-mechatroniker", page: 2, title: "Bewerbung für eine Ausbildung als Kfz-Mechatroniker – Fahrzeugtechnik", profession: "Kfz-Mechatroniker", field: "Fahrzeugtechnik", context: "ausbildung", salutationStyle: "neutral", introStyle: "agentur", motivationStyle: "intensiv_informiert", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Kfz-Mechatroniker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Fahrzeugtechnik hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Kfz-Mechatroniker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Fahrzeugtechnik hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-03-elektroniker-fur-betriebstechnik", page: 3, title: "Ausbildungsbewerbung als Elektroniker für Betriebstechnik – Elektrotechnik", profession: "Elektroniker für Betriebstechnik", field: "Elektrotechnik", context: "ausbildung", salutationStyle: "neutral", introStyle: "ausdruck", motivationStyle: "begeistert_fachwissen", strengthStyle: "geduld_ausdauer", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit dieser Bewerbung möchte ich mein Interesse an einer Ausbildung in Ihrem Betrieb zum Ausdruck bringen.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nMich begeistert der Bereich Elektrotechnik, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Elektroniker für Betriebstechnik lernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nMit dieser Bewerbung möchte ich mein Interesse an einer Ausbildung in Ihrem Betrieb zum Ausdruck bringen.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nMich begeistert der Bereich Elektrotechnik, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Elektroniker für Betriebstechnik lernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-04-industriemechaniker", page: 4, title: "Bewerbung um die Ausbildungsstelle als Industriemechaniker – Metall- und Anlagentechnik", profession: "Industriemechaniker", field: "Metall- und Anlagentechnik", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "kombination_team", strengthStyle: "neugierig_feedback", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Industriemechaniker bietet mir genau diese Kombination.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Industriemechaniker bietet mir genau diese Kombination.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße" },
-  { id: "tpl-05-tischler", page: 5, title: "Bewerbung um einen Ausbildungsplatz im Ausbildungsberuf Tischler – Holzverarbeitung", profession: "Tischler", field: "Holzverarbeitung", context: "ausbildung", salutationStyle: "named", introStyle: "agentur", motivationStyle: "begeistert_fachwissen", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nMich begeistert der Bereich Holzverarbeitung, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Tischler lernen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nMich begeistert der Bereich Holzverarbeitung, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Tischler lernen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-06-maler-und-lackierer", page: 6, title: "Ihre Ausbildungsanzeige als Maler und Lackierer: Bewerbung – Gestaltung und Oberflächentechnik", profession: "Maler und Lackierer", field: "Gestaltung und Oberflächentechnik", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "kind_angepackt", strengthStyle: "geduld_ausdauer", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Gestaltung und Oberflächentechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Gestaltung und Oberflächentechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-07-anlagenmechaniker-fur-sanitar-heizungs-und-klimatechnik", page: 7, title: "Bewerbung um eine Ausbildung als Anlagenmechaniker für Sanitär-, Heizungs- und Klimatechnik – Haustechnik", profession: "Anlagenmechaniker für Sanitär-, Heizungs- und Klimatechnik", field: "Haustechnik", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "kind_angepackt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Haustechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Haustechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-08-koch", page: 8, title: "Bewerbung um einen Ausbildungsplatz (Ausbildungsberuf Koch) – Gastronomie", profession: "Koch", field: "Gastronomie", context: "ausbildung", salutationStyle: "neutral", introStyle: "agentur", motivationStyle: "begeistert_fachwissen", strengthStyle: "aufgabe_zu_ende", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nMich begeistert der Bereich Gastronomie, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Koch lernen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nMich begeistert der Bereich Gastronomie, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Koch lernen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-09-restaurantfachmann", page: 9, title: "Bewerbung um einen Ausbildungsplatz als Restaurantfachmann (Ausbildungsbeginn [Monat Jahr])", profession: "Restaurantfachmann", field: "Gastronomie", context: "ausbildung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "schulzeit_fasziniert", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nSchon während meiner Schulzeit hat mich der Bereich Gastronomie fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nSchon während meiner Schulzeit hat mich der Bereich Gastronomie fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-10-backer", page: 10, title: "Bewerbung für eine Ausbildung als Bäcker (Ausbildungsbeginn [Monat Jahr])", profession: "Bäcker", field: "Bäckerhandwerk", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "praktikum_gezeigt", strengthStyle: "stress_klarer_kopf", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nEin Praktikum im Bereich Bäckerhandwerk hat mir gezeigt, wie abwechslungsreich dieser Beruf ist. Seitdem weiß ich, dass ich meine berufliche Zukunft in diesem Feld sehen möchte.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nEin Praktikum im Bereich Bäckerhandwerk hat mir gezeigt, wie abwechslungsreich dieser Beruf ist. Seitdem weiß ich, dass ich meine berufliche Zukunft in diesem Feld sehen möchte.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-11-fleischer", page: 11, title: "Ausbildungsbewerbung als Fleischer (Ausbildungsbeginn [Monat Jahr])", profession: "Fleischer", field: "Fleischerhandwerk", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "schulzeit_fasziniert", strengthStyle: "neugierig_feedback", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nSchon während meiner Schulzeit hat mich der Bereich Fleischerhandwerk fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nSchon während meiner Schulzeit hat mich der Bereich Fleischerhandwerk fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-12-friseur", page: 12, title: "Bewerbung um die Ausbildungsstelle als Friseur (Ausbildungsbeginn [Monat Jahr])", profession: "Friseur", field: "Friseurhandwerk", context: "ausbildung", salutationStyle: "named", introStyle: "suche_grundlage", motivationStyle: "schulzeit_fasziniert", strengthStyle: "geduld_ausdauer", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Friseurhandwerk fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Friseurhandwerk fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-13-kaufmann-fur-buromanagement", page: 13, title: "Bewerbung um einen Ausbildungsplatz im Ausbildungsberuf Kaufmann für Büromanagement (Ausbildungsbeginn [Monat Jahr])", profession: "Kaufmann für Büromanagement", field: "Verwaltung", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "kind_angepackt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Verwaltung sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIhr Unternehmen ist in der Region für [Qualität oder Leistungsspektrum] bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Verwaltung sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIhr Unternehmen ist in der Region für {{company_reputation}} bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-14-kaufmann-im-einzelhandel", page: 14, title: "Ihre Ausbildungsanzeige als Kaufmann im Einzelhandel: Bewerbung (Ausbildungsbeginn [Monat Jahr])", profession: "Kaufmann im Einzelhandel", field: "Einzelhandel", context: "ausbildung", salutationStyle: "neutral", introStyle: "quelle", motivationStyle: "logischer_schritt", strengthStyle: "geduld_ausdauer", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nDurch [Quelle, z. B. eine Empfehlung oder Ihre Homepage] bin ich auf Ihren Betrieb aufmerksam geworden und möchte mich dort um einen Ausbildungsplatz bewerben.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nEine Ausbildung im Bereich Einzelhandel ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nDurch {{application_source}} bin ich auf Ihren Betrieb aufmerksam geworden und möchte mich dort um einen Ausbildungsplatz bewerben.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nEine Ausbildung im Bereich Einzelhandel ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nFreundliche Grüße" },
-  { id: "tpl-15-verkaufer", page: 15, title: "Bewerbung um eine Ausbildung als Verkäufer (Ausbildungsbeginn [Monat Jahr])", profession: "Verkäufer", field: "Einzelhandel", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "praktikum_gezeigt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nEin Praktikum im Bereich Einzelhandel hat mir gezeigt, wie abwechslungsreich dieser Beruf ist. Seitdem weiß ich, dass ich meine berufliche Zukunft in diesem Feld sehen möchte.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nEin Praktikum im Bereich Einzelhandel hat mir gezeigt, wie abwechslungsreich dieser Beruf ist. Seitdem weiß ich, dass ich meine berufliche Zukunft in diesem Feld sehen möchte.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-16-fachlagerist", page: 16, title: "Bewerbung um einen Ausbildungsplatz (Ausbildungsberuf Fachlagerist) (Ausbildungsbeginn [Monat Jahr])", profession: "Fachlagerist", field: "Lagerlogistik", context: "ausbildung", salutationStyle: "named", introStyle: "website", motivationStyle: "schulzeit_fasziniert", strengthStyle: "stress_klarer_kopf", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Lagerlogistik fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Lagerlogistik fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-17-fachinformatiker-fur-systemintegration", page: 17, title: "Bewerbung um einen Ausbildungsplatz als Fachinformatiker für Systemintegration | Informationstechnik", profession: "Fachinformatiker für Systemintegration", field: "Informationstechnik", context: "ausbildung", salutationStyle: "named", introStyle: "sofort_geweckt", motivationStyle: "logischer_schritt", strengthStyle: "stress_klarer_kopf", closingStyle: "freundliche_gruesse", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nEine Ausbildung im Bereich Informationstechnik ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nEine Ausbildung im Bereich Informationstechnik ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-18-fachinformatiker-fur-anwendungsentwicklung", page: 18, title: "Bewerbung für eine Ausbildung als Fachinformatiker für Anwendungsentwicklung | Softwareentwicklung", profession: "Fachinformatiker für Anwendungsentwicklung", field: "Softwareentwicklung", context: "ausbildung", salutationStyle: "named", introStyle: "quelle", motivationStyle: "intensiv_informiert", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nDurch [Quelle, z. B. eine Empfehlung oder Ihre Homepage] bin ich auf Ihren Betrieb aufmerksam geworden und möchte mich dort um einen Ausbildungsplatz bewerben.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nIch habe mich intensiv über den Beruf Fachinformatiker für Anwendungsentwicklung informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Softwareentwicklung hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nDurch {{application_source}} bin ich auf Ihren Betrieb aufmerksam geworden und möchte mich dort um einen Ausbildungsplatz bewerben.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nIch habe mich intensiv über den Beruf Fachinformatiker für Anwendungsentwicklung informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Softwareentwicklung hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-19-mechatroniker", page: 19, title: "Ausbildungsbewerbung als Mechatroniker | Automatisierungstechnik", profession: "Mechatroniker", field: "Automatisierungstechnik", context: "ausbildung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "intensiv_informiert", strengthStyle: "haende_koerperlich", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nIch habe mich intensiv über den Beruf Mechatroniker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Automatisierungstechnik hat mich angesprochen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nIch habe mich intensiv über den Beruf Mechatroniker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Automatisierungstechnik hat mich angesprochen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-20-zerspanungsmechaniker", page: 20, title: "Bewerbung um die Ausbildungsstelle als Zerspanungsmechaniker | Zerspanungstechnik", profession: "Zerspanungsmechaniker", field: "Zerspanungstechnik", context: "ausbildung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "logischer_schritt", strengthStyle: "stress_klarer_kopf", closingStyle: "freundliche_gruesse", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nEine Ausbildung im Bereich Zerspanungstechnik ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nEine Ausbildung im Bereich Zerspanungstechnik ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-21-konditor", page: 21, title: "Bewerbung um einen Ausbildungsplatz im Ausbildungsberuf Konditor | Konditorenhandwerk", profession: "Konditor", field: "Konditorenhandwerk", context: "ausbildung", salutationStyle: "neutral", introStyle: "agentur", motivationStyle: "intensiv_informiert", strengthStyle: "haende_koerperlich", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Konditor informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Konditorenhandwerk hat mich angesprochen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Konditor informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Konditorenhandwerk hat mich angesprochen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-22-hotelfachmann", page: 22, title: "Ihre Ausbildungsanzeige als Hotelfachmann: Bewerbung | Hotellerie", profession: "Hotelfachmann", field: "Hotellerie", context: "ausbildung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "kombination_team", strengthStyle: "menschen_freundlich", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Hotelfachmann bietet mir genau diese Kombination.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Hotelfachmann bietet mir genau diese Kombination.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-23-medizinischer-fachangestellter", page: 23, title: "Bewerbung um eine Ausbildung als Medizinischer Fachangestellter | Gesundheitswesen", profession: "Medizinischer Fachangestellter", field: "Gesundheitswesen", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "schulzeit_fasziniert", strengthStyle: "haende_koerperlich", closingStyle: "freundliche_gruesse", hasInternship: true, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Gesundheitswesen fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon während meiner Schulzeit hat mich der Bereich Gesundheitswesen fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße" },
-  { id: "tpl-24-zahnmedizinischer-fachangestellter", page: 24, title: "Bewerbung um einen Ausbildungsplatz (Ausbildungsberuf Zahnmedizinischer Fachangestellter) | Zahnmedizin", profession: "Zahnmedizinischer Fachangestellter", field: "Zahnmedizin", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "fachleute_gespraech", strengthStyle: "geduld_ausdauer", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nDurch Gespräche mit Fachleuten aus dem Bereich Zahnmedizin habe ich einen guten Einblick in den Alltag bekommen. Dieser Eindruck hat meinen Wunsch bestärkt, den Beruf Zahnmedizinischer Fachangestellter zu erlernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nIhr Unternehmen ist in der Region für [Qualität oder Leistungsspektrum] bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nDurch Gespräche mit Fachleuten aus dem Bereich Zahnmedizin habe ich einen guten Einblick in den Alltag bekommen. Dieser Eindruck hat meinen Wunsch bestärkt, den Beruf Zahnmedizinischer Fachangestellter zu erlernen.\n\nIch bringe Geduld und Ausdauer mit und bin bereit, auch weniger angenehme Aufgaben engagiert zu übernehmen.\n\nIhr Unternehmen ist in der Region für {{company_reputation}} bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-25-tiermedizinischer-fachangestellter", page: 25, title: "Bewerbung um einen Ausbildungsplatz als Tiermedizinischer Fachangestellter – Ausbildungsbeginn zum [Datum]", profession: "Tiermedizinischer Fachangestellter", field: "Tiermedizin", context: "ausbildung", salutationStyle: "named", introStyle: "website", motivationStyle: "logischer_schritt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nEine Ausbildung im Bereich Tiermedizin ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nEine Ausbildung im Bereich Tiermedizin ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-26-florist", page: 26, title: "Bewerbung für eine Ausbildung als Florist – Ausbildungsbeginn zum [Datum]", profession: "Florist", field: "Floristik", context: "ausbildung", salutationStyle: "neutral", introStyle: "agentur", motivationStyle: "intensiv_informiert", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Florist informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Floristik hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Florist informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Floristik hat mich angesprochen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-27-landwirt", page: 27, title: "Ausbildungsbewerbung als Landwirt – Ausbildungsbeginn zum [Datum]", profession: "Landwirt", field: "Landwirtschaft", context: "ausbildung", salutationStyle: "named", introStyle: "interest_ad", motivationStyle: "schulzeit_fasziniert", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nSchon während meiner Schulzeit hat mich der Bereich Landwirtschaft fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nSchon während meiner Schulzeit hat mich der Bereich Landwirtschaft fasziniert. Besonders reizt mich an diesem Beruf die Abwechslung im Alltag und die Möglichkeit, eigenständig Verantwortung zu übernehmen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße" },
-  { id: "tpl-28-stra-enbauer", page: 28, title: "Bewerbung um die Ausbildungsstelle als Straßenbauer – Ausbildungsbeginn zum [Datum]", profession: "Straßenbauer", field: "Bauwesen", context: "ausbildung", salutationStyle: "neutral", introStyle: "ausdruck", motivationStyle: "kombination_team", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit dieser Bewerbung möchte ich mein Interesse an einer Ausbildung in Ihrem Betrieb zum Ausdruck bringen.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Straßenbauer bietet mir genau diese Kombination.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch habe mich auf Ihrer Homepage über Ihre Projekte und Ihre Arbeitsweise informiert. Besonders [konkrete Leistung oder Projekt] hat mir gezeigt, wofür Ihr Betrieb steht.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nMit dieser Bewerbung möchte ich mein Interesse an einer Ausbildung in Ihrem Betrieb zum Ausdruck bringen.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Straßenbauer bietet mir genau diese Kombination.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch habe mich auf Ihrer Homepage über Ihre Projekte und Ihre Arbeitsweise informiert. Besonders {{company_reference}} hat mir gezeigt, wofür Ihr Betrieb steht.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-29-maurer", page: 29, title: "Bewerbung um einen Ausbildungsplatz im Ausbildungsberuf Maurer – Ausbildungsbeginn zum [Datum]", profession: "Maurer", field: "Bauwesen", context: "ausbildung", salutationStyle: "named", introStyle: "sofort_geweckt", motivationStyle: "intensiv_informiert", strengthStyle: "menschen_freundlich", closingStyle: "freundliche_gruesse", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Maurer informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Bauwesen hat mich angesprochen.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch habe mich intensiv über den Beruf Maurer informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Bauwesen hat mich angesprochen.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüße" },
-  { id: "tpl-30-dachdecker", page: 30, title: "Ihre Ausbildungsanzeige als Dachdecker: Bewerbung – Ausbildungsbeginn zum [Datum]", profession: "Dachdecker", field: "Dachhandwerk", context: "ausbildung", salutationStyle: "neutral", introStyle: "website", motivationStyle: "intensiv_informiert", strengthStyle: "aufgabe_zu_ende", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nIch habe mich intensiv über den Beruf Dachdecker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Dachhandwerk hat mich angesprochen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nIch habe mich intensiv über den Beruf Dachdecker informiert und bin überzeugt, dass er zu meinen Interessen passt. Vor allem die Vielseitigkeit der Aufgaben im Bereich Dachhandwerk hat mich angesprochen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-31-land-und-baumaschinenmechatroniker", page: 31, title: "Bewerbung um eine Ausbildung als Land- und Baumaschinenmechatroniker – Ausbildungsbeginn zum [Datum]", profession: "Land- und Baumaschinenmechatroniker", field: "Maschinentechnik", context: "ausbildung", salutationStyle: "named", introStyle: "suche_grundlage", motivationStyle: "kind_angepackt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Maschinentechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIhr Unternehmen ist in der Region für [Qualität oder Leistungsspektrum] bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Maschinentechnik sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIhr Unternehmen ist in der Region für {{company_reputation}} bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-32-kaufmann-fur-spedition-und-logistikdienstleistung", page: 32, title: "Bewerbung um einen Ausbildungsplatz (Ausbildungsberuf Kaufmann für Spedition und Logistikdienstleistung) – Ausbildungsbeginn zum [Datum]", profession: "Kaufmann für Spedition und Logistikdienstleistung", field: "Speditionswesen", context: "ausbildung", salutationStyle: "neutral", introStyle: "agentur", motivationStyle: "begeistert_fachwissen", strengthStyle: "stress_klarer_kopf", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nMich begeistert der Bereich Speditionswesen, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Kaufmann für Spedition und Logistikdienstleistung lernen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nÜber die Agentur für Arbeit bin ich auf Ihr Unternehmen und Ihr Ausbildungsangebot aufmerksam geworden.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nMich begeistert der Bereich Speditionswesen, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Kaufmann für Spedition und Logistikdienstleistung lernen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nEin Betrieb mit gutem Ruf und einem klaren Ausbildungskonzept ist für mich die beste Voraussetzung für einen erfolgreichen Start ins Berufsleben.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-33-bankkaufmann", page: 33, title: "Bewerbung um einen Ausbildungsplatz als Bankkaufmann", profession: "Bankkaufmann", field: "Bankwesen", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "logischer_schritt", strengthStyle: "aufgabe_zu_ende", closingStyle: "mit_friendly", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nEine Ausbildung im Bereich Bankwesen ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nEine Ausbildung im Bereich Bankwesen ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-34-steuerfachangestellter", page: 34, title: "Bewerbung für eine Ausbildung als Steuerfachangestellter", profession: "Steuerfachangestellter", field: "Steuerwesen", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "kombination_team", strengthStyle: "aufgabe_zu_ende", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Steuerfachangestellter bietet mir genau diese Kombination.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nDie Vielfalt Ihrer Aufgaben und Kunden spricht mich sehr an. Ich möchte Teil eines Teams sein, in dem jeder Tag etwas Neues bringt.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Steuerfachangestellter bietet mir genau diese Kombination.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nDie Vielfalt Ihrer Aufgaben und Kunden spricht mich sehr an. Ich möchte Teil eines Teams sein, in dem jeder Tag etwas Neues bringt.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-35-rechtsanwaltsfachangestellter", page: 35, title: "Ausbildungsbewerbung als Rechtsanwaltsfachangestellter", profession: "Rechtsanwaltsfachangestellter", field: "Rechtswesen", context: "ausbildung", salutationStyle: "named", introStyle: "interesse_haus", motivationStyle: "begeistert_fachwissen", strengthStyle: "stress_klarer_kopf", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nMich begeistert der Bereich Rechtswesen, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Rechtsanwaltsfachangestellter lernen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nMich begeistert der Bereich Rechtswesen, weil hier Fachwissen und praktisches Können zusammenkommen. Genau diese Verbindung möchte ich in der Ausbildung als Rechtsanwaltsfachangestellter lernen.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nBesonders angesprochen hat mich, dass Ihr Betrieb großen Wert auf die Ausbildung eigener Fachkräfte legt. Das zeigt mir, dass man bei Ihnen gut lernen kann.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nFreundliche Grüße" },
-  { id: "tpl-36-sport-und-fitnesskaufmann", page: 36, title: "Bewerbung um die Ausbildungsstelle als Sport- und Fitnesskaufmann", profession: "Sport- und Fitnesskaufmann", field: "Sport und Fitness", context: "ausbildung", salutationStyle: "named", introStyle: "sofort_geweckt", motivationStyle: "kind_angepackt", strengthStyle: "aufgabe_zu_ende", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Sport und Fitness sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nIch habe mich auf Ihrer Homepage über Ihre Projekte und Ihre Arbeitsweise informiert. Besonders [konkrete Leistung oder Projekt] hat mir gezeigt, wofür Ihr Betrieb steht.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nIhre Ausbildungsstelle hat mein Interesse sofort geweckt, weshalb ich mich hiermit bei Ihnen bewerben möchte.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Sport und Fitness sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nIch habe mich auf Ihrer Homepage über Ihre Projekte und Ihre Arbeitsweise informiert. Besonders {{company_reference}} hat mir gezeigt, wofür Ihr Betrieb steht.\n\nFür ein Kennenlernen stehe ich Ihnen jederzeit gern zur Verfügung und freue mich auf Ihre Rückmeldung.\n\nFreundliche Grüße" },
-  { id: "tpl-37-glaser", page: 37, title: "Bewerbung um einen Ausbildungsplatz im Ausbildungsberuf Glaser", profession: "Glaser", field: "Glaserhandwerk", context: "ausbildung", salutationStyle: "named", introStyle: "website", motivationStyle: "logischer_schritt", strengthStyle: "aufgabe_zu_ende", closingStyle: "freundliche_gruesse", hasInternship: true, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch bin [Alter] Jahre alt und habe im Sommer [Jahr] meinen [Schulabschluss] an der [Name der Schule] erreicht.\n\nEine Ausbildung im Bereich Glaserhandwerk ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nWährend meines Praktikums bei [Name des Betriebs] konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nNach einem Blick auf Ihre Website habe ich mich entschlossen, mich bei Ihrem Unternehmen um einen Ausbildungsplatz zu bewerben.\n\nIch bin {{age}} Jahre alt und habe im Sommer {{graduation_year}} meinen {{school_degree}} an der {{school_name}} erreicht.\n\nEine Ausbildung im Bereich Glaserhandwerk ist für mich der nächste logische Schritt, weil ich gern selbstständig arbeite und Verantwortung übernehme.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nWährend meines Praktikums bei {{internship_company}} konnte ich erste Erfahrungen im Berufsalltag sammeln. Dabei habe ich erlebt, wie strukturiert und freundlich im Team gearbeitet wird.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße" },
-  { id: "tpl-38-feinwerkmechaniker", page: 38, title: "Ihre Ausbildungsanzeige als Feinwerkmechaniker: Bewerbung", profession: "Feinwerkmechaniker", field: "Feinmechanik", context: "ausbildung", salutationStyle: "neutral", introStyle: "interesse_haus", motivationStyle: "kombination_team", strengthStyle: "neugierig_feedback", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die [Name der Schule] in [Ort], an der ich im Sommer [Jahr] meinen [Schulabschluss] voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Feinwerkmechaniker bietet mir genau diese Kombination.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nIch interessiere mich sehr für eine Ausbildung in Ihrem Haus und bewerbe mich deshalb um einen Ausbildungsplatz.\n\nDerzeit besuche ich die {{school_name}} in {{city}}, an der ich im Sommer {{graduation_year}} meinen {{school_degree}} voraussichtlich erfolgreich abschließen werde.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Feinwerkmechaniker bietet mir genau diese Kombination.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße" },
-  { id: "tpl-39-mediengestalter-digital-und-print", page: 39, title: "Bewerbung um eine Ausbildung als Mediengestalter Digital und Print", profession: "Mediengestalter Digital und Print", field: "Mediengestaltung", context: "ausbildung", salutationStyle: "named", introStyle: "interest_ad", motivationStyle: "kombination_team", strengthStyle: "menschen_freundlich", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Mediengestalter Digital und Print bietet mir genau diese Kombination.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIhr Unternehmen ist in der Region für [Qualität oder Leistungsspektrum] bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nMit großem Interesse habe ich Ihre Ausbildungsanzeige gelesen und bewerbe mich hiermit um einen Ausbildungsplatz in Ihrem Betrieb.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nIch schätze es, im Team zu arbeiten und gleichzeitig eigenständig Aufgaben zu erledigen. Der Beruf Mediengestalter Digital und Print bietet mir genau diese Kombination.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIhr Unternehmen ist in der Region für {{company_reputation}} bekannt. Genau in einem solchen Umfeld möchte ich meine Ausbildung absolvieren.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-40-fachkraft-fur-gastgewerbe", page: 40, title: "Bewerbung um einen Ausbildungsplatz (Ausbildungsberuf Fachkraft für Gastgewerbe)", profession: "Fachkraft für Gastgewerbe", field: "Gastgewerbe", context: "ausbildung", salutationStyle: "neutral", introStyle: "suche_grundlage", motivationStyle: "kind_angepackt", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nIch besuche momentan die Klasse [Klassenstufe] der [Name der Schule] in [Ort] und werde dort voraussichtlich im Sommer [Jahr] meinen [Schulabschluss] machen.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Gastgewerbe sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nAuf der Suche nach einer Ausbildung, die mir eine solide Grundlage für meine berufliche Zukunft bietet, bin ich auf Ihre Stellenanzeige gestoßen.\n\nIch besuche momentan die Klasse {{class_year}} der {{school_name}} in {{city}} und werde dort voraussichtlich im Sommer {{graduation_year}} meinen {{school_degree}} machen.\n\nSchon als Kind habe ich gern selbst angepackt und Dinge ausprobiert. Im Bereich Gastgewerbe sehe ich die Möglichkeit, dieses Interesse zu einem Beruf zu machen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nIch schätze Betriebe, die ihre Auszubildenden früh in die Praxis einbinden. Deshalb sehe ich in Ihrem Unternehmen einen idealen Ort, um mein Wissen aufzubauen.\n\nIch freue mich auf Ihre Rückmeldung und stehe für ein Vorstellungsgespräch jederzeit zur Verfügung.\n\nFreundliche Grüße" },
-  { id: "tpl-41-servicekraft", page: 41, title: "Bewerbung um die Arbeitsstelle als Servicekraft – Gastronomie", profession: "Servicekraft", field: "Gastronomie", context: "erfahrung", salutationStyle: "named", introStyle: "stellenanzeige_alltag", motivationStyle: "aufgaben_wunsch", strengthStyle: "haende_koerperlich", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrter Herr [Nachname],\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nIch bin [Alter] Jahre alt und wohne in [Ort]. Meine bisherigen Erfahrungen sammelte ich unter anderem als [frühere Tätigkeit].\n\nDie Aufgaben als Servicekraft entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nIch bin {{age}} Jahre alt und wohne in {{city}}. Meine bisherigen Erfahrungen sammelte ich unter anderem als {{previous_occupation}}.\n\nDie Aufgaben als Servicekraft entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-42-lagerhelfer", page: 42, title: "Bewerbung um eine Stelle als Lagerhelfer – Lagerlogistik", profession: "Lagerhelfer", field: "Lagerlogistik", context: "erfahrung", salutationStyle: "neutral", introStyle: "hiermit_stelle", motivationStyle: "umfeld_sorgfalt", strengthStyle: "stress_klarer_kopf", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrte Damen und Herren,\n\nHiermit bewerbe ich mich um die von Ihnen ausgeschriebene Stelle, die ich für meinen weiteren beruflichen Weg sehr interessant finde.\n\nIch bin [Alter] Jahre alt und wohne in [Ort]. Meine bisherigen Erfahrungen sammelte ich unter anderem als [frühere Tätigkeit].\n\nMir ist wichtig, in einem Umfeld zu arbeiten, in dem Sorgfalt und Teamgeist zählen. Deshalb reizt mich die Tätigkeit als Lagerhelfer sehr.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nIhr Unternehmen hat einen guten Ruf in der Region, und ich würde gern dazu beitragen, dieses Niveau zu halten.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nHiermit bewerbe ich mich um die von Ihnen ausgeschriebene Stelle, die ich für meinen weiteren beruflichen Weg sehr interessant finde.\n\nIch bin {{age}} Jahre alt und wohne in {{city}}. Meine bisherigen Erfahrungen sammelte ich unter anderem als {{previous_occupation}}.\n\nMir ist wichtig, in einem Umfeld zu arbeiten, in dem Sorgfalt und Teamgeist zählen. Deshalb reizt mich die Tätigkeit als Lagerhelfer sehr.\n\nAuch in stressigen Situationen behalte ich einen klaren Kopf und strukturiere meine Arbeit so, dass alles pünktlich fertig wird.\n\nIhr Unternehmen hat einen guten Ruf in der Region, und ich würde gern dazu beitragen, dieses Niveau zu halten.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-43-pflegehelfer", page: 43, title: "Bewerbung als Pflegehelfer – Pflege", profession: "Pflegehelfer", field: "Pflege", context: "erfahrung", salutationStyle: "neutral", introStyle: "stellenanzeige_alltag", motivationStyle: "bereits_erfahrungen", strengthStyle: "aufgabe_zu_ende", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als [frühere Tätigkeit].\n\nIm Bereich Pflege habe ich bereits erste Erfahrungen gesammelt, die mir gezeigt haben, wie viel Freude mir solche Aufgaben machen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als {{previous_occupation}}.\n\nIm Bereich Pflege habe ich bereits erste Erfahrungen gesammelt, die mir gezeigt haben, wie viel Freude mir solche Aufgaben machen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-44-produktionshelfer", page: 44, title: "Bewerbung auf Ihre Stellenausschreibung als Produktionshelfer – Produktion", profession: "Produktionshelfer", field: "Produktion", context: "erfahrung", salutationStyle: "neutral", introStyle: "stellenanzeige_alltag", motivationStyle: "aufgaben_wunsch", strengthStyle: "neugierig_feedback", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: true, hasAvailabilityLine: false,
-    raw: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nIch bin [Alter] Jahre alt und wohne in [Ort]. Meine bisherigen Erfahrungen sammelte ich unter anderem als [frühere Tätigkeit].\n\nDie Aufgaben als Produktionshelfer entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nIch bin {{age}} Jahre alt und wohne in {{city}}. Meine bisherigen Erfahrungen sammelte ich unter anderem als {{previous_occupation}}.\n\nDie Aufgaben als Produktionshelfer entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nMeine Unterlagen habe ich Ihnen vollständig beigefügt. Für Rückfragen bin ich unter der oben angegebenen Telefonnummer oder E-Mail-Adresse erreichbar.\n\nFreundliche Grüße" },
-  { id: "tpl-45-verkaufsberater", page: 45, title: "Ihre Stellenanzeige als Verkaufsberater: Bewerbung – Einzelhandel", profession: "Verkaufsberater", field: "Einzelhandel", context: "erfahrung", salutationStyle: "named", introStyle: "herausforderung", motivationStyle: "strukturierter_weiterentwicklung", strengthStyle: "menschen_freundlich", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nAuf der Suche nach einer neuen beruflichen Herausforderung bin ich auf Ihr Stellenangebot aufmerksam geworden.\n\nIch bin [Alter] Jahre alt und bringe [Berufserfahrung bzw. Qualifikation] mit, die mich gut auf diese Stelle vorbereitet.\n\nIch bin ein strukturierter Mensch, der sich gern weiterentwickelt. Im Bereich Einzelhandel sehe ich dafür gute Möglichkeiten.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIch habe mich auf Ihrer Homepage über Ihr Unternehmen informiert und mich von Ihrem Leistungsspektrum überzeugen lassen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nAuf der Suche nach einer neuen beruflichen Herausforderung bin ich auf Ihr Stellenangebot aufmerksam geworden.\n\nIch bin {{age}} Jahre alt und bringe {{relevant_experience}} mit, die mich gut auf diese Stelle vorbereitet.\n\nIch bin ein strukturierter Mensch, der sich gern weiterentwickelt. Im Bereich Einzelhandel sehe ich dafür gute Möglichkeiten.\n\nIm Umgang mit anderen Menschen bin ich freundlich und hilfsbereit. Ich komme gut mit Kollegen aus und fühle mich auch in einem größeren Team wohl.\n\nIch habe mich auf Ihrer Homepage über Ihr Unternehmen informiert und mich von Ihrem Leistungsspektrum überzeugen lassen.\n\nIch würde mich freuen, Sie in einem persönlichen Gespräch näher kennenzulernen und Ihnen meine Vorstellungen darzulegen.\n\nFreundliche Grüße" },
-  { id: "tpl-46-bauhelfer", page: 46, title: "Bewerbung um die ausgeschriebene Stelle als Bauhelfer – Bauwesen", profession: "Bauhelfer", field: "Bauwesen", context: "erfahrung", salutationStyle: "named", introStyle: "herausforderung", motivationStyle: "umfeld_sorgfalt", strengthStyle: "haende_koerperlich", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nAuf der Suche nach einer neuen beruflichen Herausforderung bin ich auf Ihr Stellenangebot aufmerksam geworden.\n\nIch bin [Alter] Jahre alt und wohne in [Ort]. Meine bisherigen Erfahrungen sammelte ich unter anderem als [frühere Tätigkeit].\n\nMir ist wichtig, in einem Umfeld zu arbeiten, in dem Sorgfalt und Teamgeist zählen. Deshalb reizt mich die Tätigkeit als Bauhelfer sehr.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nAuf der Suche nach einer neuen beruflichen Herausforderung bin ich auf Ihr Stellenangebot aufmerksam geworden.\n\nIch bin {{age}} Jahre alt und wohne in {{city}}. Meine bisherigen Erfahrungen sammelte ich unter anderem als {{previous_occupation}}.\n\nMir ist wichtig, in einem Umfeld zu arbeiten, in dem Sorgfalt und Teamgeist zählen. Deshalb reizt mich die Tätigkeit als Bauhelfer sehr.\n\nIch arbeite gern mit den Händen und bin körperlich belastbar. Kleinere Aufgaben erledige ich meist eigenständig und mit Geduld.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-47-reinigungskraft", page: 47, title: "Bewerbung um die Arbeitsstelle als Reinigungskraft", profession: "Reinigungskraft", field: "Gebäudereinigung", context: "erfahrung", salutationStyle: "named", introStyle: "stellenanzeige_alltag", motivationStyle: "bereits_erfahrungen", strengthStyle: "neugierig_feedback", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrter Herr [Nachname],\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als [frühere Tätigkeit].\n\nIm Bereich Gebäudereinigung habe ich bereits erste Erfahrungen gesammelt, die mir gezeigt haben, wie viel Freude mir solche Aufgaben machen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrter Herr {{contact_person}},\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als {{previous_occupation}}.\n\nIm Bereich Gebäudereinigung habe ich bereits erste Erfahrungen gesammelt, die mir gezeigt haben, wie viel Freude mir solche Aufgaben machen.\n\nIch bin neugierig und interessiere mich für neue Arbeitsabläufe. Feedback nehme ich offen an und setze es im Alltag um.\n\nDie ausgeschriebene Stelle passt sehr gut zu meinen bisherigen Erfahrungen und zu meinen Vorstellungen von einer langfristigen beruflichen Perspektive.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-48-auslieferungsfahrer", page: 48, title: "Bewerbung um eine Stelle als Auslieferungsfahrer", profession: "Auslieferungsfahrer", field: "Logistik", context: "erfahrung", salutationStyle: "neutral", introStyle: "ausschreibung_aufgaben", motivationStyle: "strukturierter_weiterentwicklung", strengthStyle: "aufgabe_zu_ende", closingStyle: "freundliche_gruesse", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nIhre Stellenausschreibung hat mein Interesse geweckt, weil sie genau die Aufgaben beschreibt, die mir liegen.\n\nIch bin [Alter] Jahre alt und wohne in [Ort]. Meine bisherigen Erfahrungen sammelte ich unter anderem als [frühere Tätigkeit].\n\nIch bin ein strukturierter Mensch, der sich gern weiterentwickelt. Im Bereich Logistik sehe ich dafür gute Möglichkeiten.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nEine Stelle in einem etablierten Betrieb wie Ihrem bietet mir die Sicherheit und Entwicklungsmöglichkeiten, die ich mir für die nächsten Jahre wünsche.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße",
-    text: "Sehr geehrte Damen und Herren,\n\nIhre Stellenausschreibung hat mein Interesse geweckt, weil sie genau die Aufgaben beschreibt, die mir liegen.\n\nIch bin {{age}} Jahre alt und wohne in {{city}}. Meine bisherigen Erfahrungen sammelte ich unter anderem als {{previous_occupation}}.\n\nIch bin ein strukturierter Mensch, der sich gern weiterentwickelt. Im Bereich Logistik sehe ich dafür gute Möglichkeiten.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nEine Stelle in einem etablierten Betrieb wie Ihrem bietet mir die Sicherheit und Entwicklungsmöglichkeiten, die ich mir für die nächsten Jahre wünsche.\n\nÜber die Gelegenheit, mich in einem persönlichen Gespräch vorzustellen, würde ich mich sehr freuen.\n\nFreundliche Grüße" },
-  { id: "tpl-49-kuchenhilfe", page: 49, title: "Bewerbung als Küchenhilfe", profession: "Küchenhilfe", field: "Gastronomie", context: "erfahrung", salutationStyle: "neutral", introStyle: "stellenanzeige_alltag", motivationStyle: "aufgaben_wunsch", strengthStyle: "zuverlaessig_sorgfaeltig", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als [frühere Tätigkeit].\n\nDie Aufgaben als Küchenhilfe entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nGern bewerbe ich mich bei Ihnen, da ich in Ihrer Stellenanzeige viele Punkte finde, die ich bereits aus meinem Alltag kenne.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als {{previous_occupation}}.\n\nDie Aufgaben als Küchenhilfe entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nIch bin zuverlässig, pünktlich und arbeite sorgfältig. Außerdem lerne ich schnell und scheue mich nicht, Fragen zu stellen, wenn ich etwas nicht verstehe.\n\nGern möchte ich mein Engagement und meine Motivation in Ihrem Team einbringen und Aufgaben übernehmen, die meinen Fähigkeiten entsprechen.\n\nGern überzeuge ich Sie auch persönlich von meiner Motivation. Über eine Einladung zu einem Vorstellungsgespräch würde ich mich sehr freuen.\n\nMit freundlichen Grüßen" },
-  { id: "tpl-50-montagehelfer", page: 50, title: "Bewerbung auf Ihre Stellenausschreibung als Montagehelfer", profession: "Montagehelfer", field: "Montage", context: "erfahrung", salutationStyle: "neutral", introStyle: "interest_ad", motivationStyle: "aufgaben_wunsch", strengthStyle: "aufgabe_zu_ende", closingStyle: "mit_friendly", hasInternship: false, hasDocumentsLine: false, hasAvailabilityLine: true,
-    raw: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ausgeschriebene Stelle.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als [frühere Tätigkeit].\n\nDie Aufgaben als Montagehelfer entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nIhr Unternehmen hat einen guten Ruf in der Region, und ich würde gern dazu beitragen, dieses Niveau zu halten.\n\nIch könnte die Stelle zum [frühestmöglichen Termin] antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen",
-    text: "Sehr geehrte Damen und Herren,\n\nMit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ausgeschriebene Stelle.\n\nNach meiner Schulzeit habe ich bereits in verschiedenen Bereichen gearbeitet, unter anderem als {{previous_occupation}}.\n\nDie Aufgaben als Montagehelfer entsprechen genau dem, was ich mir für meinen beruflichen Weg wünsche: eine verlässliche Arbeit mit klaren Abläufen.\n\nWenn ich eine Aufgabe übernehme, führe ich sie zu Ende. Dabei achte ich auf Genauigkeit sowie auf die Einhaltung von Vorgaben und Sicherheitsregeln.\n\nIhr Unternehmen hat einen guten Ruf in der Region, und ich würde gern dazu beitragen, dieses Niveau zu halten.\n\nIch könnte die Stelle zum {{earliest_start_date}} antreten und freue mich auf Ihre Einladung zu einem Gespräch.\n\nMit freundlichen Grüßen" },
+const PLACEHOLDER_MAP: ReadonlyArray<readonly [string, string]> = [
+  ["[Nachname]", "{{contact_person}}"],
+  ["[Name der Schule]", "{{school_name}}"],
+  ["[Ort]", "{{city}}"],
+  ["[Jahr]", "{{graduation_year}}"],
+  ["[Schulabschluss]", "{{school_degree}}"],
+  ["[Name des Betriebs]", "{{internship_company}}"],
+  ["[frühere Tätigkeit]", "{{previous_occupation}}"],
+  ["[Berufserfahrung bzw. Qualifikation]", "{{relevant_experience}}"],
+  ["[Qualität oder Leistungsspektrum]", "{{company_reputation}}"],
+  ["[konkrete Leistung oder Projekt]", "{{company_reference}}"],
+  ["[frühestmöglichen Termin]", "{{earliest_start_date}}"],
 ];
 
-export const getCoverLetterTemplate = (id: string) => COVER_LETTER_TEMPLATES.find((t) => t.id === id) ?? null;
-export const templateByPage = (page: number) => COVER_LETTER_TEMPLATES.find((t) => t.page === page) ?? null;
+function toTemplateText(raw: string): string {
+  let out = raw;
+  for (const [ph, variable] of PLACEHOLDER_MAP) {
+    out = out.split(ph).join(variable);
+  }
+  return out;
+}
+
+type RawTemplateSeed = Omit<CoverLetterTemplate, "text">;
+
+const SEEDS: RawTemplateSeed[] = [
+  // =========================================================================
+  // 1–16: AUSBILDUNG (alle Kernbranchen + Universal-Vorlage)
+  // =========================================================================
+  {
+    id: "tpl-01-pflegefachmann",
+    page: 1,
+    title: "Bewerbung um einen Ausbildungsplatz als Pflegefachmann / Pflegefachfrau – Pflege und Gesundheit",
+    profession: "Pflegefachmann",
+    field: "Pflege Gesundheit Medizin Krankenhaus Altenpflege Klinik Therapie",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "empathie_verantwortung",
+    motivationStyle: "menschen_begleiten",
+    strengthStyle: "ruhe_zuverlaessigkeit",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+Menschen im Alltag professionell zu begleiten und dabei fachliche Sorgfalt mit echter Empathie zu verbinden, motiviert mich für die Ausbildung als Pflegefachmann. Ihre Ausschreibung und insbesondere Ihr Schwerpunkt auf [konkrete Leistung oder Projekt] haben mein Interesse sofort geweckt.
+
+Meinen Abschluss ([Schulabschluss]) habe ich im Jahr [Jahr] an der [Name der Schule] in [Ort] erworben. Seitdem verfolge ich das Ziel, eine praxisnahe Ausbildung im Gesundheitswesen zu beginnen und Schritt für Schritt Verantwortung im Team zu übernehmen.
+
+An Ihrer Einrichtung überzeugt mich vor allem [Qualität oder Leistungsspektrum]. Genau in einem solchen strukturierten und wertschätzenden Umfeld möchte ich pflegerische Grundlagen, sichere Dokumentation und einen respektvollen Umgang mit Patientinnen und Patienten von Grund auf erlernen.
+
+Im Alltag zeichnen mich Ruhe, Belastbarkeit und ein aufmerksamer Blick für mein Gegenüber aus. Ich arbeite gewissenhaft nach Vorgaben, stelle bei Unklarheiten gezielt Rückfragen und unterstütze mein Team zuverlässig – auch wenn es einmal hektisch wird.
+
+Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Motivation. Ein Ausbildungsbeginn ist mir ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-02-medizinische-fachangestellte",
+    page: 2,
+    title: "Bewerbung um einen Ausbildungsplatz als Medizinische Fachangestellte – Medizin und Praxisorganisation",
+    profession: "Medizinische Fachangestellte",
+    field: "Medizin Arztpraxis Gesundheit Pflege Pharmazie Zahnmedizin Klinik",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "praxis_organisation",
+    motivationStyle: "patienten_und_struktur",
+    strengthStyle: "freundlich_diskret",
+    closingStyle: "gespraech_unterlagen",
+    hasInternship: true,
+    hasDocumentsLine: true,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Frau [Nachname],
+
+eine Ausbildung, die medizinische Assistenz mit strukturierter Organisation und direktem Patientenkontakt verbindet, entspricht genau meinen Stärken. Besonders angesprochen hat mich in Ihrer Ausschreibung Ihr Fokus auf [konkrete Leistung oder Projekt].
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erfolgreich abgeschlossen. Während meines Praktikums bei [Name des Betriebs] habe ich erlebt, wie wichtig ein freundliches Auftreten, klare Abläufe und gegenseitige Unterstützung im täglichen Miteinander sind.
+
+Diese Mischung aus medizinischem Fachwissen und verlässlicher Praxisorganisation möchte ich in Ihrem Team gezielt ausbauen. Ihre Ausrichtung auf [Qualität oder Leistungsspektrum] bietet mir dafür ideale Lernbedingungen.
+
+Ich arbeite sorgfältig, halte Vertraulichkeit selbstverständlich ein und bewahre auch bei hohem Patientenaufkommen einen ruhigen, höflichen Ton. Neue Aufgaben und Abläufe eigne ich mir zügig und strukturiert an.
+
+Meine vollständigen Bewerbungsunterlagen liegen dieser Nachricht bei. Über eine Einladung zu einem persönlichen Gespräch freue ich mich sehr; ein Einstieg ist ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-03-fachinformatiker-anwendungsentwicklung",
+    page: 3,
+    title: "Bewerbung um einen Ausbildungsplatz als Fachinformatiker für Anwendungsentwicklung – IT und Software",
+    profession: "Fachinformatiker für Anwendungsentwicklung",
+    field: "Informationstechnik Softwareentwicklung IT Informatik Programmierung Cloud Digitalisierung",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "technik_loesung",
+    motivationStyle: "logik_und_praxis",
+    strengthStyle: "analytisch_strukturiert",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+komplexe Aufgaben Schritt für Schritt in saubere, funktionierende Lösungen zu übersetzen, fasziniert mich an der Softwareentwicklung. Ihre Stellenausschreibung als Fachinformatiker für Anwendungsentwicklung – insbesondere im Bereich [konkrete Leistung oder Projekt] – passt ideal zu meinem beruflichen Ziel.
+
+Meine schulische Grundlage bildet der [Schulabschluss], den ich im Jahr [Jahr] an der [Name der Schule] in [Ort] abgeschlossen habe. Analytisches Denken, konzentriertes Arbeiten und das eigenständige Einarbeiten in neue technische Themen bereiten mir besondere Freude.
+
+An Ihrem Unternehmen reizt mich die Kombination aus praxisnahen Projekten und einem klaren Ausbildungsrahmen rund um [Qualität oder Leistungsspektrum]. Ich möchte professionelle Entwicklungsprozesse von Anfang an sauber erlernen und mich langfristig als zuverlässiges Teammitglied einbringen.
+
+Im Arbeitsalltag überzeuge ich durch Genauigkeit, Ausdauer bei der Fehlersuche und eine offene Kommunikation im Team. Feedback nutze ich gezielt, um meine Ergebnisse kontinuierlich zu verbessern.
+
+Ab [frühestmöglichen Termin] stehe ich für den Ausbildungsstart bereit und freue mich darauf, Sie in einem persönlichen Gespräch von meiner Lernbereitschaft zu überzeugen.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-04-fachinformatiker-systemintegration",
+    page: 4,
+    title: "Bewerbung um einen Ausbildungsplatz als Fachinformatiker für Systemintegration – IT-Infrastruktur",
+    profession: "Fachinformatiker für Systemintegration",
+    field: "Informationstechnik Systemintegration IT Netzwerk Administration Support Technik",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "infrastruktur_zuverlaessig",
+    motivationStyle: "systeme_verstehen",
+    strengthStyle: "ruhig_loesungsorientiert",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: true,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrter Herr [Nachname],
+
+stabile IT-Systeme sind heute das Rückgrat jedes modernen Unternehmens – genau an dieser Schnittstelle zwischen Technik und Support möchte ich meine Ausbildung zum Fachinformatiker für Systemintegration absolvieren. Ihr Schwerpunkt auf [konkrete Leistung oder Projekt] hat mein Interesse direkt geweckt.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erworben. Durch mein Praktikum bei [Name des Betriebs] konnte ich bereits erste praktische Einblicke in strukturierte Betriebsabläufe gewinnen und erleben, wie viel Freude mir das systematische Lösen technischer Fragen bereitet.
+
+Besonders überzeugt mich an Ihrem Unternehmen [Qualität oder Leistungsspektrum]. In diesem professionellen Umfeld möchte ich den sicheren Aufbau, die Wartung und die Betreuung von Netzwerken und Arbeitsplätzen fundiert erlernen.
+
+Zu meinen Stärken zählen ein kühler Kopf bei Störungen, sorgfältiges Dokumentieren und ein hilfsbereiter, verständlicher Umgang mit Anwenderinnen und Anwendern. Neue Systeme erfasse ich schnell und arbeite zuverlässig im Team.
+
+Gerne stelle ich mich Ihnen persönlich vor und stehe für ein Gespräch sowie einen möglichen Ausbildungsstart ab [frühestmöglichen Termin] jederzeit zur Verfügung.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-05-elektroniker-betriebstechnik",
+    page: 5,
+    title: "Bewerbung um einen Ausbildungsplatz als Elektroniker für Betriebstechnik – Elektrotechnik",
+    profession: "Elektroniker für Betriebstechnik",
+    field: "Elektrotechnik Elektronik Automatisierung Energie Gebäudetechnik Schaltanlagen",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "praezision_technik",
+    motivationStyle: "fachwissen_praxis",
+    strengthStyle: "sicherheitsbewusst_genau",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+technische Zusammenhänge bis ins Detail zu verstehen und präzise in die Praxis umzusetzen, macht für mich den Reiz der Ausbildung zum Elektroniker für Betriebstechnik aus. Ihre Ausschreibung und Ihre Arbeit im Bereich [konkrete Leistung oder Projekt] haben mich unmittelbar überzeugt.
+
+Meinen [Schulabschluss] habe ich im Jahr [Jahr] an der [Name der Schule] in [Ort] erreicht. Dabei habe ich gelernt, strukturiert vorzugehen, technische Aufgaben konzentriert zu bearbeiten und mich verlässlich an klare Vorgaben zu halten.
+
+Bei Ihrem Unternehmen spricht mich insbesondere [Qualität oder Leistungsspektrum] an. Ich suche einen Ausbildungsbetrieb, in dem Sicherheit, Qualität und praxisnahe Anleitung Hand in Hand gehen, damit ich mir ein solides fachliches Fundament aufbauen kann.
+
+Ich arbeite sorgfältig, handwerklich geschickt und zuverlässig. Sicherheitsregeln haben für mich höchste Priorität, und ich übernehme sowohl Routineaufgaben als auch neue Herausforderungen mit voller Einsatzbereitschaft.
+
+Über eine Einladung zu einem persönlichen Gespräch freue ich mich sehr. Ein Start ist mir ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-06-anlagenmechaniker-shk",
+    page: 6,
+    title: "Bewerbung um einen Ausbildungsplatz als Anlagenmechaniker SHK / Kältetechnik – Haus- und Klimatechnik",
+    profession: "Anlagenmechaniker für Sanitär-, Heizungs- und Klimatechnik",
+    field: "Haustechnik Kältetechnik Klimatechnik Heizung Sanitär Anlagenmechaniker SHK Wärmepumpen",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "handwerk_zukunft",
+    motivationStyle: "moderne_anlagen",
+    strengthStyle: "zupackend_sorgfaeltig",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: true,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Frau [Nachname],
+
+moderne Energie-, Heizungs- und Klimatechnik verbindet echtes Handwerk mit einer starken Zukunftsperspektive. Ihre Ausbildungsstelle als Anlagenmechaniker für Sanitär-, Heizungs- und Klimatechnik – besonders mit Blick auf [konkrete Leistung oder Projekt] – passt genau zu dem Beruf, den ich von Grund auf erlernen möchte.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] abgeschlossen. Während meines Praktikums bei [Name des Betriebs] habe ich bereits im praktischen Alltag mitgearbeitet und festgestellt, wie sehr mir präzise Montage, Technikverständnis und verlässliche Teamarbeit liegen.
+
+An Ihrem Betrieb schätze ich besonders [Qualität oder Leistungsspektrum]. Ich möchte in einem erfahrenen Team lernen, Anlagen fachgerecht zu installieren, sauber zu warten und Kundinnen und Kunden durch ordentliche Arbeit zu überzeugen.
+
+Pünktlichkeit, Ausdauer und ein respektvoller Umgang auf der Baustelle wie im Betrieb sind für mich selbstverständlich. Ich packe aktiv mit an, arbeite genau und nehme fachliche Hinweise sofort in meine Arbeitsweise auf.
+
+Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Einsatzbereitschaft. Ab [frühestmöglichen Termin] kann ich meine Ausbildung bei Ihnen beginnen.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-07-industriemechaniker-mechatronik",
+    page: 7,
+    title: "Bewerbung um einen Ausbildungsplatz als Industriemechaniker / Mechatroniker – Metall- und Maschinentechnik",
+    profession: "Industriemechaniker",
+    field: "Metalltechnik Maschinenbau Mechatronik Produktion Fertigung Anlagenbau Werkzeugbau",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "mechanik_qualitaet",
+    motivationStyle: "anlagen_verstehen",
+    strengthStyle: "genau_ausdauernd",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+wo Präzision, technisches Verständnis und handwerkliches Geschick gefragt sind, fühle ich mich in meinem Element. Deshalb bewerbe ich mich um einen Ausbildungsplatz als Industriemechaniker in Ihrem Unternehmen – insbesondere die Aufgaben rund um [konkrete Leistung oder Projekt] sprechen mich sehr an.
+
+Meine schulische Laufbahn habe ich im Jahr [Jahr] mit dem [Schulabschluss] an der [Name der Schule] in [Ort] abgeschlossen. Durch mein starkes Interesse an Technik und sauberer Arbeitsweise bringe ich beste Voraussetzungen für eine anspruchsvolle gewerblich-technische Ausbildung mit.
+
+Ihr Unternehmen überzeugt mich durch [Qualität oder Leistungsspektrum]. In einem professionellen Produktions- und Werkstattumfeld möchte ich das präzise Fertigen, Montieren und Instandhalten moderner Maschinen und Anlagen zuverlässig erlernen.
+
+Ich arbeite konzentriert, gewissenhaft und halte Qualitätsvorgaben konsequent ein. Gleichzeitig bringe ich Teamgeist, körperliche Belastbarkeit und eine hohe Lernbereitschaft mit, um mich zügig in neue Abläufe einzufinden.
+
+Ab [frühestmöglichen Termin] stehe ich für den Ausbildungsbeginn zur Verfügung und freue mich auf ein persönliches Kennenlernen.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-08-kfz-mechatroniker",
+    page: 8,
+    title: "Bewerbung um einen Ausbildungsplatz als Kfz-Mechatroniker – Fahrzeugtechnik",
+    profession: "Kfz-Mechatroniker",
+    field: "Fahrzeugtechnik Kfz Werkstatt Mobilität Nutzfahrzeuge Landmaschinen Mechanik",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "diagnose_handwerk",
+    motivationStyle: "fahrzeug_elektronik",
+    strengthStyle: "sorgfaeltig_teamfaehig",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: true,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrter Herr [Nachname],
+
+moderne Fahrzeuge vereinen klassische Mechanik mit anspruchsvoller Elektronik und präziser Fehlerdiagnose – genau diese Vielfalt begeistert mich an der Ausbildung zum Kfz-Mechatroniker. Ihre Werkstatt und Ihr Schwerpunkt auf [konkrete Leistung oder Projekt] haben mein Interesse sofort geweckt.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erworben. In meinem Praktikum bei [Name des Betriebs] konnte ich bereits erleben, wie viel Freude mir praktische Werkstattarbeit, saubere Abläufe und die Zusammenarbeit in einem eingespielten Team bereiten.
+
+Besonders überzeugt mich an Ihrem Betrieb [Qualität oder Leistungsspektrum]. Ich möchte Wartungs-, Diagnose- und Reparaturarbeiten nach höchsten Qualitäts- und Sicherheitsstandards erlernen und mich zuverlässig im Werkstattalltag einbringen.
+
+Mich zeichnen handwerkliches Geschick, Pünktlichkeit und eine gründliche Arbeitsweise aus. Ich halte meinen Arbeitsplatz ordentlich, lerne zügig aus Rückmeldungen und bleibe auch bei Termindruck ruhig und sorgfältig.
+
+Über die Gelegenheit zu einem persönlichen Gespräch freue ich mich sehr. Ein Einstieg ist ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-09-handwerk-bau-holz",
+    page: 9,
+    title: "Bewerbung um einen Ausbildungsplatz im Bau-, Holz- oder Ausbauhandwerk – Handwerk",
+    profession: "Tischler",
+    field: "Handwerk Bauwesen Holzverarbeitung Oberflächentechnik Maler Lackierer Garten Landschaftsbau Zimmerer Maurer",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "sichtbares_ergebnis",
+    motivationStyle: "handwerk_stolz",
+    strengthStyle: "ausdauer_praezision",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+am Ende eines Arbeitstages ein sichtbares, sauberes Ergebnis in den Händen zu halten, ist für mich die schönste Motivation im Handwerk. Ihre Ausbildungsstelle als Tischler und Ihr Fokus auf [konkrete Leistung oder Projekt] entsprechen genau dem Berufsbild, das ich erlernen möchte.
+
+Meinen [Schulabschluss] habe ich im Jahr [Jahr] an der [Name der Schule] in [Ort] abgeschlossen. Praktische Aufgaben, genaues Maßnehmen und der sorgfältige Umgang mit Materialien und Werkzeugen liegen mir besonders.
+
+Ihr Betrieb spricht mich vor allem durch [Qualität oder Leistungsspektrum] an. Ich möchte das Handwerk bei Fachkräften erlernen, die Wert auf Qualität, Termintreue und ein kollegiales Miteinander legen.
+
+Im Arbeitsalltag bringe ich körperliche Ausdauer, Verlässlichkeit und echte Lernfreude mit. Auch vorbereitende oder anspruchsvolle Aufgaben übernehme ich engagiert, arbeite sauber und achte konsequent auf Sicherheit.
+
+Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Motivation und Lernbereitschaft. Ein Ausbildungsbeginn ist mir ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-10-lagerlogistik",
+    page: 10,
+    title: "Bewerbung um einen Ausbildungsplatz als Fachkraft für Lagerlogistik – Logistik und Spedition",
+    profession: "Fachkraft für Lagerlogistik",
+    field: "Lagerlogistik Logistik Fachlagerist Spedition Versand Warenwirtschaft Lager Transport",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "ueberblick_tempo",
+    motivationStyle: "prozess_und_bewegung",
+    strengthStyle: "organisiert_zuverlaessig",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+ein reibungsloser Warenfluss verlangt Überblick, Genauigkeit und verlässliche Teamarbeit – genau diese Verbindung macht die Ausbildung zur Fachkraft für Lagerlogistik für mich so attraktiv. Besonders angesprochen hat mich in Ihrer Anzeige der Bereich [konkrete Leistung oder Projekt].
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erreicht. Die Mischung aus praktischer Tätigkeit im Lager und digitaler Bestandskontrolle am System entspricht genau meiner Arbeitsweise.
+
+An Ihrem Unternehmen überzeugt mich vor allem [Qualität oder Leistungsspektrum]. Ich möchte alle Schritte von der Warenannahme über die fachgerechte Lagerung bis zur pünktlichen Versandabwicklung systematisch erlernen und Verantwortung übernehmen.
+
+Ich arbeite ordentlich, zügig und gewissenhaft – auch dann, wenn das Aufkommen hoch ist. Pünktlichkeit, sorgfältiger Umgang mit Ware und Technik sowie ein kollegialer Umgang im Team sind für mich selbstverständlich.
+
+Ab [frühestmöglichen Termin] bin ich für den Ausbildungsstart einsatzbereit und freue mich auf ein persönliches Kennenlernen.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-11-gastronomie-kueche",
+    page: 11,
+    title: "Bewerbung um einen Ausbildungsplatz als Koch / Restaurantfachmann – Gastronomie und Hotellerie",
+    profession: "Koch",
+    field: "Gastronomie Hotellerie Küche Service Gastgewerbe Restaurant Systemgastronomie",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "gastgeber_qualitaet",
+    motivationStyle: "dynamik_handwerk",
+    strengthStyle: "belastbar_sauber",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+Gästen mit Qualität, Tempo und echter Gastfreundschaft ein hervorragendes Erlebnis zu bereiten, motiviert mich für die Ausbildung zum Koch. Ihre Ausschreibung und insbesondere Ihr Anspruch an [konkrete Leistung oder Projekt] haben mich sofort begeistert.
+
+Meinen [Schulabschluss] habe ich im Jahr [Jahr] an der [Name der Schule] in [Ort] erworben. Ich schätze Berufe mit lebendigem Alltag, klaren Abläufen und spürbarem Zusammenhalt im Team.
+
+Ihr Haus überzeugt mich durch [Qualität oder Leistungsspektrum]. In einem professionell geführten Betrieb möchte ich fachliche Grundlagen, effiziente Organisation und höchste Hygiene- und Qualitätsstandards sicher erlernen.
+
+Auch zu Stoßzeiten behalte ich einen klaren Kopf, arbeite strukturiert und unterstütze meine Kolleginnen und Kollegen aktiv. Zuverlässigkeit, Sauberkeit und Flexibilität bei den Einsatzzeiten bringe ich selbstverständlich mit.
+
+Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Einsatzfreude. Ein Start ist ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-12-hotellerie-lebensmittelhandwerk",
+    page: 12,
+    title: "Bewerbung um einen Ausbildungsplatz als Hotelfachmann / Bäcker / Konditor – Gastgewerbe & Lebensmittel",
+    profession: "Hotelfachmann",
+    field: "Hotellerie Gastgewerbe Gastronomie Bäcker Konditor Fleischer Gästebetreuung Lebensmittel",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "service_herzlichkeit",
+    motivationStyle: "vielseitigkeit_haus",
+    strengthStyle: "freundlich_organisiert",
+    closingStyle: "gespraech_unterlagen",
+    hasInternship: true,
+    hasDocumentsLine: true,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Frau [Nachname],
+
+ein herzlicher Empfang, reibungslose Abläufe hinter den Kulissen und die Liebe zum Detail machen die Arbeit als Hotelfachmann für mich besonders reizvoll. In Ihrer Ausschreibung hat mich vor allem Ihr Fokus auf [konkrete Leistung oder Projekt] angesprochen.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] abgeschlossen. Während meines Praktikums bei [Name des Betriebs] habe ich erlebt, wie viel Freude mir der direkte Kontakt mit Menschen und eine verlässliche, gut organisierte Teamarbeit bereiten.
+
+An Ihrem Haus schätze ich besonders [Qualität oder Leistungsspektrum]. Ich möchte alle wichtigen Bereiche fundiert kennenlernen und dazu beitragen, dass sich jede Besucherin und jeder Besucher rundum gut betreut fühlt.
+
+Mich zeichnen ein gepflegtes, zuvorkommendes Auftreten, hohe Belastbarkeit und ein Blick für Details aus. Ich bleibe auch in trubeligen Momenten freundlich, arbeite genau und nehme neue Aufgaben engagiert an.
+
+Meine vollständigen Unterlagen sende ich Ihnen im Anhang. Über eine Einladung zu einem persönlichen Gespräch freue ich mich sehr; ab [frühestmöglichen Termin] kann ich starten.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-13-bueromanagement-verwaltung",
+    page: 13,
+    title: "Bewerbung um einen Ausbildungsplatz als Kaufmann für Büromanagement – Büro und Verwaltung",
+    profession: "Kaufmann für Büromanagement",
+    field: "Verwaltung Büromanagement Kaufmännisch Büro Organisation Industriekaufmann Buchhaltung Steuer Recht",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "organisation_kommunikation",
+    motivationStyle: "kaufmaennische_vielfalt",
+    strengthStyle: "strukturiert_sorgfaeltig",
+    closingStyle: "gespraech_unterlagen",
+    hasInternship: false,
+    hasDocumentsLine: true,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrter Herr [Nachname],
+
+strukturierte Organisation, klare Kommunikation und kaufmännisches Denken bilden die Grundlage für meine Entscheidung, die Ausbildung zum Kaufmann für Büromanagement zu beginnen. Ihre Ausschreibung und insbesondere Ihr Schwerpunkt auf [konkrete Leistung oder Projekt] haben mich unmittelbar überzeugt.
+
+Meine schulische Grundlage bildet der [Schulabschluss], den ich im Jahr [Jahr] an der [Name der Schule] in [Ort] erworben habe. Sorgfältiges Arbeiten am Computer, ein sicherer Umgang mit Texten und Zahlen sowie Termintreue gehören zu meinen besonderen Stärken.
+
+An Ihrem Unternehmen spricht mich vor allem [Qualität oder Leistungsspektrum] an. Ich möchte die kaufmännischen und administrativen Prozesse Ihres Hauses umfassend kennenlernen und das Team Schritt für Schritt eigenständig entlasten.
+
+Im Arbeitsalltag zeichnen mich Zuverlässigkeit, Diskretion und ein freundlicher, professioneller Umgang mit Kundinnen, Kunden und Geschäftspartnern aus. Neue Software und Arbeitsabläufe eigne ich mir schnell und gründlich an.
+
+Im Anhang finden Sie meine vollständigen Bewerbungsunterlagen. Ich freue mich auf ein persönliches Gespräch und kann die Ausbildung ab [frühestmöglichen Termin] antreten.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-14-einzelhandel-vertrieb",
+    page: 14,
+    title: "Bewerbung um einen Ausbildungsplatz als Kaufmann im Einzelhandel – Handel und Kundenberatung",
+    profession: "Kaufmann im Einzelhandel",
+    field: "Einzelhandel Verkauf Verkäufer Handel Vertrieb Kundenberatung Großhandel Außenhandel",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "beratung_begeisterung",
+    motivationStyle: "kunde_und_kaufmann",
+    strengthStyle: "kommunikativ_zuverlaessig",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+Kundinnen und Kunden kompetent zu beraten, aufmerksam zuzuhören und gleichzeitig kaufmännische Abläufe im Blick zu behalten – genau diese Mischung begeistert mich an der Ausbildung zum Kaufmann im Einzelhandel. Ihr Profil und Ihr Fokus auf [konkrete Leistung oder Projekt] passen ideal zu meinen Stärken.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erfolgreich abgeschlossen. Der offene Umgang mit unterschiedlichen Menschen sowie ein gepflegtes, geordnetes Arbeitsumfeld motivieren mich jeden Tag aufs Neue.
+
+An Ihrem Unternehmen überzeugt mich besonders [Qualität oder Leistungsspektrum]. Ich möchte fundierte Produktkenntnisse, ansprechende Warenpräsentation und professionelle Verkaufs- und Kassenprozesse in einem starken Team erlernen.
+
+Ich trete freundlich, verbindlich und hilfsbereit auf, arbeite zuverlässig und behalte auch bei hohem Kundenaufkommen den Überblick. Flexibilität und echte Freude am Service bringe ich selbstverständlich mit.
+
+Für ein persönliches Vorstellungsgespräch stehe ich Ihnen gerne zur Verfügung und kann die Ausbildung ab [frühestmöglichen Termin] beginnen.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-15-paedagogik-soziales",
+    page: 15,
+    title: "Bewerbung um einen Ausbildungsplatz im Bereich Pädagogik & Soziales – Erziehung und Betreuung",
+    profession: "Erzieher",
+    field: "Pädagogik Sozialwesen Erziehung Kita Kinderpflege Sozialassistent Betreuung Bildung",
+    context: "ausbildung",
+    salutationStyle: "named",
+    introStyle: "begleitung_entwicklung",
+    motivationStyle: "sinnvolle_arbeit",
+    strengthStyle: "geduldig_kreativ",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: true,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Frau [Nachname],
+
+junge Menschen in ihrer Entwicklung aufmerksam zu begleiten und einen verlässlichen, wertschätzenden Alltag mitzugestalten, ist meine größte Motivation für die Ausbildung als Erzieher. Ihre Einrichtung und insbesondere Ihr Konzept rund um [konkrete Leistung oder Projekt] haben mich sehr angesprochen.
+
+Im Jahr [Jahr] habe ich meinen [Schulabschluss] an der [Name der Schule] in [Ort] erworben. In meinem Praktikum bei [Name des Betriebs] konnte ich bereits erste praktische Erfahrungen sammeln und erleben, wie viel mir eine herzliche, klare und verlässliche Zusammenarbeit im Team bedeutet.
+
+An Ihrer Einrichtung überzeugt mich vor allem [Qualität oder Leistungsspektrum]. Genau in einem solchen pädagogischen Umfeld möchte ich mein Fachwissen ausbauen und Verantwortung Schritt für Schritt übernehmen.
+
+Geduld, Kreativität und ein respektvoller Umgang auf Augenhöhe prägen meine Arbeitsweise. Ich bleibe auch in lebendigen Situationen ruhig, höre aufmerksam zu und bringe mich aktiv und zuverlässig in den Gruppenalltag ein.
+
+Gerne lerne ich Sie und Ihr Team in einem persönlichen Gespräch näher kennen. Ab [frühestmöglichen Termin] stehe ich für den Ausbildungsstart bereit.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-16-ausbildung-universal",
+    page: 16,
+    title: "Bewerbung um einen Ausbildungsplatz – Branchenübergreifende Universal-Vorlage",
+    profession: "Auszubildender",
+    field: "Ausbildung Berufseinstieg Praxis Teamarbeit Dienstleistung Technik Handel Mediengestaltung Sport",
+    context: "ausbildung",
+    salutationStyle: "neutral",
+    introStyle: "zielstrebig_praxis",
+    motivationStyle: "konkretes_angebot",
+    strengthStyle: "lernbereit_verlaesslich",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+eine fundierte Ausbildung mit klarer Praxisnähe und echter Entwicklungsperspektive ist genau der Weg, den ich einschlagen möchte. Ihre Ausschreibung und insbesondere Ihre Aufgaben im Bereich [konkrete Leistung oder Projekt] haben mein Interesse sofort geweckt.
+
+Meine schulische Grundlage bildet der [Schulabschluss], den ich im Jahr [Jahr] an der [Name der Schule] in [Ort] abgeschlossen habe. Ich bin bereit, mich mit voller Konzentration in ein neues Fachgebiet einzuarbeiten und Theorie wie Praxis engagiert zu verbinden.
+
+An Ihrem Unternehmen überzeugt mich besonders [Qualität oder Leistungsspektrum]. Ich suche einen Ausbildungsbetrieb, in dem Verlässlichkeit, Qualität und ein respektvolles Miteinander gelebt werden – genau dort möchte ich meinen Beitrag leisten.
+
+Im Alltag zeichnen mich Pünktlichkeit, Sorgfalt und eine schnelle Auffassungsgabe aus. Ich arbeite gewissenhaft im Team, nehme Rückmeldungen dankbar an und übernehme neue Aufgaben motiviert und verantwortungsbewusst.
+
+Über eine Einladung zu einem persönlichen Vorstellungsgespräch freue ich mich sehr. Ein Ausbildungsbeginn ist mir ab [frühestmöglichen Termin] möglich.
+
+Mit freundlichen Grüßen`,
+  },
+
+  // =========================================================================
+  // 17–20: BERUFSERFAHRUNG (alle Hauptbereiche + Universal)
+  // =========================================================================
+  {
+    id: "tpl-17-erfahrung-technik-handwerk",
+    page: 17,
+    title: "Bewerbung als Fachkraft in Technik, Handwerk & Produktion – mit Berufserfahrung",
+    profession: "Fachkraft Technik",
+    field: "Technik Handwerk Produktion Montage Industrie Wartung Bauwesen Metall Elektro",
+    context: "erfahrung",
+    salutationStyle: "neutral",
+    introStyle: "praxiserfahrung_direkt",
+    motivationStyle: "qualitaet_und_verantwortung",
+    strengthStyle: "eigenstaendig_sicher",
+    closingStyle: "gespraech_unterlagen",
+    hasInternship: false,
+    hasDocumentsLine: true,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+mit praktischer Erfahrung, sauberer Arbeitsweise und hohem Qualitätsbewusstsein möchte ich Ihr Team im Bereich [konkrete Leistung oder Projekt] tatkräftig verstärken. Ihre Stellenausschreibung passt fachlich wie persönlich sehr gut zu meinem Profil.
+
+Durch meine bisherige Tätigkeit als [frühere Tätigkeit] bringe ich fundierte Praxis in [Berufserfahrung bzw. Qualifikation] mit. Dabei habe ich gelernt, Aufgaben eigenständig, termingerecht und unter konsequenter Einhaltung aller Sicherheits- und Qualitätsstandards umzusetzen.
+
+An Ihrem Unternehmen spricht mich insbesondere [Qualität oder Leistungsspektrum] an. Ich schätze klare Abläufe, verlässliche Zusammenarbeit auf Augenhöhe und ein Umfeld, in dem saubere Facharbeit zählt.
+
+Kolleginnen, Kollegen und Vorgesetzte kennen mich als belastbar, pünktlich und lösungsorientiert. Auch in arbeitsintensiven Phasen behalte ich den Überblick und arbeite mich rasch in neue Anlagen, Werkzeuge oder Prozesse ein.
+
+Meine vollständigen Unterlagen finden Sie im Anhang. Ab [frühestmöglichen Termin] stehe ich für einen Einstieg bereit und freue mich auf ein persönliches Gespräch.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-18-erfahrung-kaufmaennisch-vertrieb",
+    page: 18,
+    title: "Bewerbung als kaufmännische Fachkraft / Büro & Vertrieb – mit Berufserfahrung",
+    profession: "Kaufmännische Fachkraft",
+    field: "Kaufmännisch Verwaltung Büro Vertrieb Einzelhandel Kundenservice Beratung Verkauf",
+    context: "erfahrung",
+    salutationStyle: "named",
+    introStyle: "ergebnis_service",
+    motivationStyle: "prozess_und_kunde",
+    strengthStyle: "strukturiert_kommunikativ",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Frau [Nachname],
+
+strukturierte Arbeitsabläufe, verbindliche Kommunikation und echte Serviceorientierung prägen meinen beruflichen Alltag. Ihre ausgeschriebene Position – insbesondere mit Blick auf [konkrete Leistung oder Projekt] – bietet genau das Aufgabengebiet, in dem ich meine Erfahrung gezielt einbringen möchte.
+
+In meiner bisherigen Rolle als [frühere Tätigkeit] konnte ich meine Stärken in [Berufserfahrung bzw. Qualifikation] erfolgreich unter Beweis stellen. Eigenverantwortliches Organisieren, sorgfältige Dokumentation und ein professioneller Umgang mit Kundinnen, Kunden und Partnern gehören zu meiner täglichen Routine.
+
+Besonders überzeugt mich an Ihrem Unternehmen [Qualität oder Leistungsspektrum]. Ich möchte dazu beitragen, Ihre Abläufe zuverlässig zu unterstützen und gemeinsam nachhaltige Ergebnisse zu erzielen.
+
+Ich arbeite vorausschauend, genau und termintreu. Neue digitale Werkzeuge erfasse ich zügig, und auch bei parallelen Aufgaben setze ich klare Prioritäten.
+
+Über ein persönliches Gespräch, in dem wir gemeinsam prüfen, wie ich Ihr Team ab [frühestmöglichen Termin] bestmöglich unterstützen kann, freue ich mich sehr.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-19-erfahrung-pflege-service-logistik",
+    page: 19,
+    title: "Bewerbung als Fachkraft in Pflege, Gastronomie & Logistik – mit Berufserfahrung",
+    profession: "Pflegehelfer",
+    field: "Pflege Gesundheit Gastronomie Hotellerie Service Logistik Lager Reinigung Fahrer Küche",
+    context: "erfahrung",
+    salutationStyle: "neutral",
+    introStyle: "einsatzstark_menschlich",
+    motivationStyle: "zuverlaessigkeit_im_alltag",
+    strengthStyle: "belastbar_teamstark",
+    closingStyle: "gespraech_verfuegbar",
+    hasInternship: false,
+    hasDocumentsLine: false,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrte Damen und Herren,
+
+Verlässlichkeit, Einsatzfreude und ein respektvoller Umgang im Team sind für mich die Basis guter Arbeit. Ihre Stellenausschreibung und Ihr Schwerpunkt auf [konkrete Leistung oder Projekt] sprechen mich sehr an, da ich genau in diesem Umfeld meine praktische Erfahrung einbringen möchte.
+
+Durch meine bisherige Tätigkeit als [frühere Tätigkeit] verfüge ich über wertvolle Routine in [Berufserfahrung bzw. Qualifikation]. Ich bin es gewohnt, sorgfältig, zügig und verantwortungsbewusst zu arbeiten – auch wenn im Alltag viel gleichzeitig passiert.
+
+An Ihrem Betrieb schätze ich besonders [Qualität oder Leistungsspektrum]. Ich suche eine langfristige Aufgabe in einem verlässlichen Team, in dem gegenseitige Unterstützung und ordentliche Arbeit großgeschrieben werden.
+
+Pünktlichkeit, Flexibilität und eine positive, hilfsbereite Ausstrahlung zeichnen mich aus. Neue Abläufe setze ich sicher um und packe dort mit an, wo Unterstützung gebraucht wird.
+
+Ab [frühestmöglichen Termin] kann ich Ihr Team verstärken und freue mich sehr auf die Gelegenheit zu einem persönlichen Gespräch.
+
+Mit freundlichen Grüßen`,
+  },
+  {
+    id: "tpl-20-erfahrung-universal",
+    page: 20,
+    title: "Bewerbung um eine Festanstellung – Branchenübergreifende Universal-Vorlage (mit Berufserfahrung)",
+    profession: "Fachkraft",
+    field: "Branchenübergreifend Fachkraft Dienstleistung Projektarbeit Organisation Team Verwaltung",
+    context: "erfahrung",
+    salutationStyle: "named",
+    introStyle: "mehrwert_fokus",
+    motivationStyle: "weiterentwicklung_beitrag",
+    strengthStyle: "eigeninitiativ_zuverlaessig",
+    closingStyle: "gespraech_unterlagen",
+    hasInternship: false,
+    hasDocumentsLine: true,
+    hasAvailabilityLine: true,
+    raw: `Sehr geehrter Herr [Nachname],
+
+eine Aufgabe, bei der ich meine bisherigen Erfahrungen gezielt einsetzen und gleichzeitig Verantwortung in einem engagierten Team übernehmen kann, ist genau der nächste Schritt, den ich suche. Ihre Ausschreibung – insbesondere im Bereich [konkrete Leistung oder Projekt] – hat mein Interesse sofort geweckt.
+
+In meiner bisherigen Tätigkeit als [frühere Tätigkeit] habe ich fundierte Kenntnisse in [Berufserfahrung bzw. Qualifikation] aufgebaut. Dabei stand für mich stets im Mittelpunkt, zuverlässige Ergebnisse zu liefern, sorgfältig zu arbeiten und im Team konstruktiv Lösungen zu finden.
+
+Ihr Unternehmen überzeugt mich durch [Qualität oder Leistungsspektrum]. Ich schätze ein professionelles Arbeitsumfeld mit klaren Zielen, in dem Eigeninitiative und Verlässlichkeit geschätzt werden.
+
+Ich bringe eine schnelle Auffassungsgabe, hohe Einsatzbereitschaft und eine ruhige, strukturierte Arbeitsweise mit. Veränderungen begegne ich offen und nutze Feedback, um meine Arbeit stetig weiterzuentwickeln.
+
+Meine vollständigen Bewerbungsunterlagen liegen bei. Ich stehe ab [frühestmöglichen Termin] zur Verfügung und freue mich auf ein persönliches Kennenlernen.
+
+Mit freundlichen Grüßen`,
+  },
+];
+
+export const COVER_LETTER_TEMPLATES: CoverLetterTemplate[] = SEEDS.map((s) => ({
+  ...s,
+  text: toTemplateText(s.raw),
+}));
+
+export const getCoverLetterTemplate = (id: string) =>
+  COVER_LETTER_TEMPLATES.find((t) => t.id === id) ?? null;
+
+export const templateByPage = (page: number) =>
+  COVER_LETTER_TEMPLATES.find((t) => t.page === page) ?? null;

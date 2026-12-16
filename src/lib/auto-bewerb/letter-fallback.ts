@@ -192,39 +192,66 @@ export function buildDeterministicTemplateLetter(
   let insertedExp = false;
   let insertedCompany = false;
 
+  const realDuty = (extract.responsibilities ?? [])
+    .map((r) => r.trim().replace(/[.;]+$/, ""))
+    .find((r) => r.length >= 8 && r.length <= 120);
+  const realNote = (extract.companyNotes ?? [])
+    .map((n) => n.trim().replace(/[.;]+$/, ""))
+    .find((n) => n.length >= 8 && n.length <= 120);
+  const companyReferenceText =
+    realDuty ||
+    (extract.technicalSkills ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 2).join(" und ") ||
+    `die praxisnahe ${template.context === "ausbildung" ? "Ausbildung" : "Tätigkeit"} als ${targetRole}`;
+  const companyReputationText =
+    realNote ||
+    (companyName
+      ? `die praxisnahe Ausrichtung und die vielfältigen Aufgaben bei ${companyName}`
+      : "die praxisnahe Ausrichtung und die vielfältigen Aufgaben in Ihrem Betrieb");
+
   for (let i = 0; i < bodyTemplates.length; i++) {
     let para = bodyTemplates[i];
 
-    // Adapt template's original profession & field to this company's target role.
-    if (template.profession) {
+    // Adapt template's original profession to this company's target role.
+    if (template.profession && template.profession.toLowerCase() !== "auszubildender" && template.profession.toLowerCase() !== "fachkraft") {
       para = replaceCaseInsensitive(para, template.profession, targetRole);
     }
-    if (template.field) {
-      para = replaceCaseInsensitive(para, template.field, targetRole);
-    }
 
-    // Substitute verified start date first.
+    // Substitute verified start date & grounded company/ad references in-place.
     para = para.replace(/\{\{earliest_start_date\}\}/g, startDate);
+    if (para.includes("{{company_reference}}")) {
+      para = para.replace(/\{\{company_reference\}\}/g, companyReferenceText);
+    }
+    if (para.includes("{{company_reputation}}")) {
+      para = para.replace(/\{\{company_reputation\}\}/g, companyReputationText);
+      if (companyName && para.includes(companyName)) insertedCompany = true;
+    }
 
     // Handle source/portal placeholders without inventing a portal name.
     if (/\{\{application_source\}\}|Agentur für Arbeit/i.test(para)) {
       para = companyName
-        ? `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} bei ${companyName}.`
-        : `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich hiermit um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} in Ihrem Unternehmen.`;
+        ? `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} bei ${companyName}.`
+        : `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} in Ihrem Unternehmen.`;
       insertedCompany = true;
     } else if (i === 0 && companyName && !para.includes(companyName)) {
-      para = para.replace(/in Ihrem (Betrieb|Unternehmen|Haus)/i, `bei ${companyName}`);
-      if (!para.includes(companyName)) {
-        para = `${para} Die ausgeschriebene Position als ${targetRole} bei ${companyName} spricht mich sehr an.`;
+      const replaced = para.replace(/in Ihrem (Betrieb|Unternehmen|Haus)/i, `bei ${companyName}`);
+      if (replaced !== para) {
+        para = replaced;
+      } else {
+        para = `${para} Die ausgeschriebene Position als ${targetRole} bei ${companyName} spricht mich besonders an.`;
       }
       insertedCompany = true;
     }
 
-    // Education/school placeholder paragraph → verified profile education or omit.
+    // Education/school placeholder paragraph → verified profile education (+ experience if combined) or omit.
     if (/\{\{(school_name|class_year|graduation_year|school_degree|age|city)\}\}/.test(para)) {
+      const hasInternToken = /\{\{internship_company\}\}/.test(para);
       if (eduPara && !insertedEdu) {
         outParas.push(eduPara);
         insertedEdu = true;
+      }
+      if (hasInternToken && expPara && !insertedExp) {
+        outParas.push(expPara);
+        insertedExp = true;
       }
       continue;
     }
@@ -238,16 +265,6 @@ export function buildDeterministicTemplateLetter(
       continue;
     }
 
-    // Unverified company reputation/reference placeholders → grounded company fit.
-    if (/\{\{(company_reputation|company_reference)\}\}/.test(para)) {
-      const grounded = companyName
-        ? `Die Anforderungen Ihrer Ausschreibung bei ${companyName} passen sehr gut zu meinen Zielen. Ich möchte meine Fähigkeiten engagiert in Ihrem Team einbringen und mich fachlich weiterentwickeln.`
-        : "Die Anforderungen Ihrer Ausschreibung passen sehr gut zu meinen Zielen. Ich möchte meine Fähigkeiten engagiert in Ihrem Team einbringen und mich fachlich weiterentwickeln.";
-      outParas.push(grounded);
-      insertedCompany = true;
-      continue;
-    }
-
     // Strip any leftover placeholders defensively.
     if (/\{\{[^}]+\}\}|\[[^\]]+\]/.test(para)) {
       para = para
@@ -258,7 +275,6 @@ export function buildDeterministicTemplateLetter(
       if (para.length < 25) continue;
     }
 
-    // Keep German grammar clean: lowercase start of opening paragraph after comma salutation if needed.
     outParas.push(para);
   }
 

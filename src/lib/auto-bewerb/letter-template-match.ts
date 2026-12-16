@@ -134,6 +134,13 @@ export function matchCoverLetterTemplates(
     score += fld.pts;
     reasons.push(...fld.reasons);
 
+    // When an ad belongs to an uncommon niche with zero profession/field hits,
+    // prefer the dedicated universal template over an unrelated trade template.
+    if (prof.pts === 0 && fld.pts === 0 && template.id.includes("universal")) {
+      score += 6;
+      reasons.push("universal fallback for cross-sector role");
+    }
+
     // Salutation fit: "named" templates need a verified contact person.
     if (template.salutationStyle === "named") {
       if (input.contactPerson.trim()) {
@@ -158,7 +165,7 @@ export function matchCoverLetterTemplates(
 
     ranked.push({ template, score, reasons });
   }
-  // Deterministic order: score desc, then PDF page asc.
+  // Deterministic order: score desc, then template page asc.
   ranked.sort((a, b) => b.score - a.score || a.template.page - b.template.page);
   return ranked;
 }

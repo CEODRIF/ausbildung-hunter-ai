@@ -100,15 +100,15 @@ const rawToText = (raw: string): string => {
   return out;
 };
 
-describe("§1/§2 import — all 50 original templates, page-mapped, text-faithful", () => {
-  it("imports exactly 50 templates", () => {
-    expect(COVER_LETTER_TEMPLATES).toHaveLength(50);
+describe("§1/§2 import — all 20 professional German templates, page-mapped, text-faithful", () => {
+  it("imports exactly 20 templates", () => {
+    expect(COVER_LETTER_TEMPLATES).toHaveLength(20);
   });
 
-  it("each template maps 1:1 to its original PDF page (pages 1..50, unique)", () => {
+  it("each template maps 1:1 to its canonical page (pages 1..20, unique)", () => {
     const pages = COVER_LETTER_TEMPLATES.map((t) => t.page);
-    expect(new Set(pages).size).toBe(50);
-    for (let p = 1; p <= 50; p++) {
+    expect(new Set(pages).size).toBe(20);
+    for (let p = 1; p <= 20; p++) {
       const byPage = templateByPage(p);
       expect(byPage, `no template for page ${p}`).not.toBeNull();
       expect(byPage!.page).toBe(p);
@@ -116,17 +116,17 @@ describe("§1/§2 import — all 50 original templates, page-mapped, text-faithf
     }
   });
 
-  it("the canonical raw source contains all 50 numbered blocks in order", () => {
-    expect(SOURCE_BLOCKS).toHaveLength(50);
-    for (let k = 0; k < 50; k++) expect(SOURCE_BLOCKS[k].n).toBe(k + 1);
+  it("the canonical raw source contains all 20 numbered blocks in order", () => {
+    expect(SOURCE_BLOCKS).toHaveLength(20);
+    for (let k = 0; k < 20; k++) expect(SOURCE_BLOCKS[k].n).toBe(k + 1);
   });
 
-  it("every template's raw text is VERBATIM the original block for its page", () => {
-    for (let p = 1; p <= 50; p++) {
+  it("every template's raw text is VERBATIM the canonical block for its page", () => {
+    for (let p = 1; p <= 20; p++) {
       const tpl = templateByPage(p)!;
       const block = SOURCE_BLOCKS[p - 1];
-      expect(tpl.raw, `raw text of page ${p} must equal the original`).toBe(block.body);
-      expect(tpl.title, `title of page ${p} must equal the original`).toBe(block.title);
+      expect(tpl.raw, `raw text of page ${p} must equal the canonical source`).toBe(block.body);
+      expect(tpl.title, `title of page ${p} must equal the canonical source`).toBe(block.title);
     }
   });
 
@@ -140,21 +140,28 @@ describe("§1/§2 import — all 50 original templates, page-mapped, text-faithf
     }
   });
 
-  it("the original STRUCTURE of each template is preserved (salutation first, closing last, same paragraph count)", () => {
+  it("the structure of each template is DIN-5008 clean and free of outdated German clichés", () => {
     for (const tpl of COVER_LETTER_TEMPLATES) {
       const rawParas = tpl.raw.split(/\n{2,}/).filter((s) => s.trim());
       const textParas = tpl.text.split(/\n{2,}/).filter((s) => s.trim());
       expect(textParas.length, `page ${tpl.page}: paragraph count changed`).toBe(rawParas.length);
-      expect(textParas.length).toBeGreaterThanOrEqual(7); // 8-paragraph original shape
-      expect(textParas[0]).toMatch(/^Sehr geehrte(r)? (Herr )?/); // salutation first
-      expect(textParas[textParas.length - 1]).toMatch(/(Mit freundlichen|Freundliche) Gr\S+$/); // closing last (Grüßen/Grüße)
-      expect(tpl.context).toBe(tpl.page <= 40 ? "ausbildung" : "erfahrung");
+      expect(textParas.length).toBeGreaterThanOrEqual(7);
+      expect(textParas[0]).toMatch(/^Sehr geehrte(r)? (Herr |Frau |Damen )/);
+      expect(textParas[textParas.length - 1]).toMatch(/(Mit freundlichen|Freundliche) Gr\S+$/);
+      expect(tpl.context).toBe(tpl.page <= 16 ? "ausbildung" : "erfahrung");
+      // Modern German HR quality: zero outdated clichés
+      expect(tpl.text).not.toMatch(/bewerbe mich hiermit/i);
+      expect(tpl.text).not.toMatch(/Schon als Kind/i);
+      expect(tpl.text).not.toMatch(/Ich bin .* Jahre alt/i);
+      expect(tpl.text).not.toMatch(/Nach einem Blick auf Ihre Website/i);
+      // Suitable for international applicants applying from abroad: no on-site trial days
+      expect(tpl.text).not.toMatch(/probearbeit|probetag|hospitation/i);
     }
   });
 
-  it("contexts: pages 1–40 ausbildung, 41–50 work-experience", () => {
-    expect(COVER_LETTER_TEMPLATES.filter((t) => t.context === "ausbildung")).toHaveLength(40);
-    expect(COVER_LETTER_TEMPLATES.filter((t) => t.context === "erfahrung")).toHaveLength(10);
+  it("contexts: pages 1–16 ausbildung, 17–20 work-experience", () => {
+    expect(COVER_LETTER_TEMPLATES.filter((t) => t.context === "ausbildung")).toHaveLength(16);
+    expect(COVER_LETTER_TEMPLATES.filter((t) => t.context === "erfahrung")).toHaveLength(4);
   });
 });
 
@@ -243,13 +250,21 @@ describe("§3/§5 template matching — evaluates originals, context-aware, dist
     }
   });
 
-  it("the context is a HARD filter (Ausbildung → pages 1–40, Berufserfahrung → pages 41–50)", () => {
+  it("the context is a HARD filter (Ausbildung → pages 1–16, Berufserfahrung → pages 17–20)", () => {
     expect(adLetterContext(extractA.jobTitle, extractA.occupation, adRawOf(extractA))).toBe("ausbildung");
     expect(adLetterContext(extractC.jobTitle, extractC.occupation, adRawOf(extractC))).toBe("erfahrung");
     const a = selectBestCoverLetterTemplate(matchInput(extractA)).template;
     const c = selectBestCoverLetterTemplate(matchInput(extractC)).template;
-    expect(a.page).toBeLessThanOrEqual(40);
-    expect(c.page).toBeGreaterThan(40);
+    expect(a.page).toBeLessThanOrEqual(16);
+    expect(c.page).toBeGreaterThan(16);
+    const universal = selectBestCoverLetterTemplate({
+      jobTitle: "Auszubildender Schornsteinfeger",
+      occupation: "Schornsteinfeger",
+      adRaw: "Ausbildung zum Schornsteinfeger in unserem Familienbetrieb.",
+      contactPerson: "",
+      hasInternshipExperience: false,
+    }).template;
+    expect(universal.id).toBe("tpl-16-ausbildung-universal");
   });
 
   it("profession drives the match: SHK ad → the SHK original; IT ad → the IT original", () => {
@@ -392,7 +407,7 @@ describe("§10 traceable per-company template id + original PDF page", () => {
       expect(resolved, `template ${sel.template.id} must resolve in the library`).not.toBeNull();
       expect(resolved!.page).toBe(sel.template.page);
       expect(sel.template.page).toBeGreaterThanOrEqual(1);
-      expect(sel.template.page).toBeLessThanOrEqual(50);
+      expect(sel.template.page).toBeLessThanOrEqual(20);
       seen.set(sel.template.id, sel.template.page);
     }
     // The trace is non-empty and each id maps to a valid page.
@@ -466,10 +481,8 @@ function letterFolioFromTemplate(tpl: CoverLetterTemplate, signatureImage?: { by
 
 describe("§8/§9 the exported PDF — genuine signature embedded + exactly one A4 page", () => {
   it("is exactly ONE A4 page (595.28 × 841.89 pt) for every template-derived letter (singlePage)", async () => {
-    // A representative spread across the library (not just one template).
-    const sample = COVER_LETTER_TEMPLATES.filter((_, i) => i % 5 === 0); // 10 templates
-    expect(sample.length).toBe(10);
-    for (const tpl of sample) {
+    expect(COVER_LETTER_TEMPLATES.length).toBe(20);
+    for (const tpl of COVER_LETTER_TEMPLATES) {
       const bytes = await generateLetterPdf(letterFolioFromTemplate(tpl), { singlePage: true });
       const doc = await PDFDocument.load(bytes);
       expect(doc.getPageCount(), `page ${tpl.page}: letter must fit exactly one A4 page`).toBe(1);
@@ -477,7 +490,7 @@ describe("§8/§9 the exported PDF — genuine signature embedded + exactly one 
       expect(size.width).toBeCloseTo(595.28, 1);
       expect(size.height).toBeCloseTo(841.89, 1);
     }
-  }, 30000);
+  }, 45000);
 
   it("keeps ALL content on the single page (closing + name never truncated, no second page)", async () => {
     const tpl = selectBestCoverLetterTemplate(matchInput(extractA)).template;
