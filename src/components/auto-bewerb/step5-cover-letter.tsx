@@ -570,28 +570,32 @@ export function Step5CoverLetter() {
         size={showDocWorkspace ? "wide" : "form"}
       >
         {previewView && (savedLetter || previewDraft) && (
-          <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {/* Stable toolbar — never scrolls away: document state + the
-                Document/Edit switch, Export PDF, Save, Mark as reviewed. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {previewDraft && <Note kind="info">{t("autoBewerb.letterUnsavedNote")}</Note>}
-              {!previewDraft && savedLetter && (
-                <span className="text-xs font-semibold text-muted">{t("autoBewerb.cvVersion", { version: previewView.letterVersion ?? 1 })}</span>
-              )}
-              {previewReviewed && !previewDraft && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
-                  <Check size={13} /> {t("autoBewerb.docReviewedNote")}
-                </span>
-              )}
-              <div className="ml-auto flex items-center gap-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 sm:gap-3">
+            {/* Stable toolbar — never scrolls away: clean non-wrapping controls */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 justify-between rounded-xl border border-line/70 bg-surface-2/40 px-2.5 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {previewDraft && <Note kind="info">{t("autoBewerb.letterUnsavedNote")}</Note>}
+                {!previewDraft && savedLetter && (
+                  <span className="inline-flex items-center rounded-lg border border-line bg-surface px-2 py-0.5 text-[11px] font-semibold text-muted">
+                    {t("autoBewerb.cvVersion", { version: previewView.letterVersion ?? 1 })}
+                  </span>
+                )}
+                {previewReviewed && !previewDraft && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                    <Check size={12} /> {t("autoBewerb.docReviewedNote")}
+                  </span>
+                )}
+              </div>
+
+              <div className="ms-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {savedLetter && (
                   <>
                     {/* Document / Edit toggle */}
-                    <div className="flex items-center gap-1 rounded-xl bg-surface-2 p-1">
+                    <div className="flex items-center gap-1 rounded-xl border border-line/70 bg-surface-2 p-0.5">
                       <button
                         type="button"
                         onClick={() => setViewMode("doc")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "doc" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${viewMode === "doc" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
                       >
                         {t("autoBewerb.cvDocView")}
                       </button>
@@ -601,14 +605,15 @@ export function Step5CoverLetter() {
                           setViewMode("edit");
                           if (!previewDraft) setDraft("letter", previewView.company.id, { ...savedLetter });
                         }}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "edit" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${viewMode === "edit" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
                       >
                         {t("autoBewerb.cvEditView")}
                       </button>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
+                      className="whitespace-nowrap"
                       title={t("autoBewerb.exportPdfButton")}
                       onClick={() => window.open(`/api/auto-bewerb/export-pdf?companyId=${encodeURIComponent(previewView.company.id)}&doc=letter`, "_blank")}
                     >
@@ -617,33 +622,29 @@ export function Step5CoverLetter() {
                   </>
                 )}
                 {previewDraft && (
-                  <Button variant="primary" size="sm" onClick={() => void savePreview()} disabled={saving}>
+                  <Button variant="primary" size="sm" className="whitespace-nowrap" onClick={() => void savePreview()} disabled={saving}>
                     {t("autoBewerb.docSaveButton")}
                   </Button>
                 )}
                 {savedLetter && !previewDraft && !previewReviewed && (
-                  <Button variant="secondary" size="sm" onClick={() => void markPreviewReviewed()} disabled={reviewing}>
+                  <Button variant="secondary" size="sm" className="whitespace-nowrap" onClick={() => void markPreviewReviewed()} disabled={reviewing}>
                     <Check size={13} /> {t("autoBewerb.docReviewMark")}
                   </Button>
                 )}
               </div>
             </div>
 
-            {/* A4 document view — the ACTUAL saved letter PDF (the same
-                bytes the export serves), rendered by pdf.js onto canvases:
-                white A4 folio pages, zoom + scroll, NEVER downloaded. */}
+            {/* A4 document view — the ACTUAL saved letter PDF */}
             {savedLetter && viewMode === "doc" && !previewDraft ? (
-              <div className="flex min-h-0 flex-1 flex-col gap-2">
-                {/* The dark stage fills the modal height — the letter is
-                    the main visual focus, not a small inset. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-ink/70 p-2 sm:p-3">
+              <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-ink/70 p-2 sm:p-3 border border-line/60 dark:bg-slate-950/90">
                   <LetterPdfPreview
                     companyId={previewView.company.id}
                     version={previewView.letterVersion ?? 0}
                     name={companyLabel(previewView.company).name}
                   />
                 </div>
-                <p className="shrink-0 text-xs text-faint">{t("autoBewerb.letterDocViewHint")}</p>
+                <p className="hidden shrink-0 text-xs text-faint sm:block">{t("autoBewerb.letterDocViewHint")}</p>
               </div>
             ) : (
               /* Edit view: the form scrolls INSIDE the capped dialog —

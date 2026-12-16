@@ -134,7 +134,7 @@ export function LetterPdfPreview({ companyId, version, name }: { companyId: stri
 
   if (!current) {
     return (
-      <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-md bg-white">
+      <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface sm:min-h-[420px]">
         <Loader2 size={22} className="animate-spin text-muted" />
         <p className="text-xs font-semibold text-muted">{t("autoBewerb.letterPreviewLoading")}</p>
       </div>
@@ -143,7 +143,7 @@ export function LetterPdfPreview({ companyId, version, name }: { companyId: stri
 
   if (!current.ok) {
     return (
-      <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-md bg-white p-6 text-center">
+      <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface p-6 text-center sm:min-h-[420px]">
         <AlertTriangle size={22} className="text-danger" />
         <p className="max-w-sm text-xs font-semibold leading-5 text-danger">{current.message}</p>
         <Button variant="secondary" size="sm" onClick={() => setAttempt((a) => a + 1)}>
@@ -262,19 +262,19 @@ function LetterPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: strin
   return (
     <div
       ref={viewRef}
-      className="flex h-full min-h-[420px] w-full flex-col overflow-hidden rounded-md bg-white [&:fullscreen]:min-h-0 [&:fullscreen]:rounded-none [&:fullscreen]:shadow-none"
+      className="flex h-full min-h-[280px] w-full flex-col overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-900 sm:min-h-[420px] [&:fullscreen]:min-h-0 [&:fullscreen]:rounded-none [&:fullscreen]:shadow-none"
     >
       <div
         ref={stageRef}
         onScroll={handleStageScroll}
-        className="relative flex-1 overflow-auto bg-surface-2/40 [scrollbar-gutter:stable]"
+        className="relative flex-1 overflow-auto bg-slate-200/75 dark:bg-slate-900/95 [scrollbar-gutter:stable]"
         role="region"
         aria-label={`${name} — Anschreiben`}
       >
-        {/* Integrated toolbar: page position + zoom controls */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line/60 bg-white/95 px-2 py-1.5 backdrop-blur">
+        {/* Integrated toolbar: page position + zoom controls with high contrast in both themes */}
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 text-slate-800 backdrop-blur dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100">
           <span
-            className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums text-muted"
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             aria-label={t("autoBewerb.letterPreviewPageLabel", { page: currentPage, count: doc.numPages })}
           >
             <FileText size={13} />
@@ -287,11 +287,11 @@ function LetterPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: strin
               aria-label={t("autoBewerb.cvPreviewZoomOut")}
               disabled={zoom <= ZOOM_MIN}
               onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Number((z - ZOOM_STEP).toFixed(3))))}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <ZoomOut size={14} />
             </button>
-            <span className="w-10 text-center text-[11px] font-semibold tabular-nums text-ink">
+            <span className="w-11 text-center text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -300,7 +300,7 @@ function LetterPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: strin
               aria-label={t("autoBewerb.cvPreviewZoomIn")}
               disabled={zoom >= ZOOM_MAX}
               onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Number((z + ZOOM_STEP).toFixed(3))))}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <ZoomIn size={14} />
             </button>
@@ -310,7 +310,7 @@ function LetterPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: strin
               aria-label={t("autoBewerb.cvPreviewFit")}
               disabled={zoom === 1}
               onClick={() => setZoom(1)}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Maximize size={14} />
             </button>
@@ -319,7 +319,7 @@ function LetterPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: strin
               title={isFullscreen ? t("autoBewerb.cvPreviewExitFullscreen") : t("autoBewerb.cvPreviewFullscreen")}
               aria-label={isFullscreen ? t("autoBewerb.cvPreviewExitFullscreen") : t("autoBewerb.cvPreviewFullscreen")}
               onClick={toggleFullscreen}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               {isFullscreen ? <Minimize size={14} /> : <Fullscreen size={14} />}
             </button>

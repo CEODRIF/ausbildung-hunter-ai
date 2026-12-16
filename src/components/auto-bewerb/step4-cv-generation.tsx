@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, CheckCircle2, Download, Eye, FileText, Fullscreen, Loader2, Maximize, Minimize, RefreshCw, Sparkles, Square, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Eye, FileText, Fullscreen, Loader2, Maximize, Minimize, RefreshCw, Sparkles, Square, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
@@ -546,42 +546,48 @@ export function Step4CvGeneration() {
         size={showDocWorkspace ? "wide" : "form"}
       >
         {previewView && previewDoc && (
-          <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {/* Stable toolbar — never scrolls away: document state + the
-                Document/Edit switch, Export PDF, Save, Mark as reviewed. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {previewDraft && <Note kind="info">{t("autoBewerb.cvUnsavedNote")}</Note>}
-              {!previewDraft && (
-                <span className="text-xs font-semibold text-muted">{t("autoBewerb.cvVersion", { version: previewView.cvVersion ?? 1 })}</span>
-              )}
-              {previewReviewed && !previewDraft && (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
-                  <Check size={13} /> {t("autoBewerb.docReviewedNote")}
-                </span>
-              )}
-              <div className="ml-auto flex items-center gap-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 sm:gap-3">
+            {/* Stable toolbar — never scrolls away: clean non-wrapping controls
+                for Document/Edit switch, Export PDF, Save, and Mark as reviewed. */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 justify-between rounded-xl border border-line/70 bg-surface-2/40 px-2.5 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {previewDraft && <Note kind="info">{t("autoBewerb.cvUnsavedNote")}</Note>}
+                {!previewDraft && (
+                  <span className="inline-flex items-center rounded-lg border border-line bg-surface px-2 py-0.5 text-[11px] font-semibold text-muted">
+                    {t("autoBewerb.cvVersion", { version: previewView.cvVersion ?? 1 })}
+                  </span>
+                )}
+                {previewReviewed && !previewDraft && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
+                    <Check size={12} /> {t("autoBewerb.docReviewedNote")}
+                  </span>
+                )}
+              </div>
+
+              <div className="ms-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {previewView.cv && (
                   <>
                     {/* Document / Edit toggle */}
-                    <div className="flex items-center gap-1 rounded-xl bg-surface-2 p-1">
+                    <div className="flex items-center gap-1 rounded-xl border border-line/70 bg-surface-2 p-0.5">
                       <button
                         type="button"
                         onClick={() => setViewMode("doc")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "doc" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${viewMode === "doc" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
                       >
                         {t("autoBewerb.cvDocView")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setViewMode("edit")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${viewMode === "edit" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
+                        className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 ${viewMode === "edit" ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink-soft"}`}
                       >
                         {t("autoBewerb.cvEditView")}
                       </button>
                     </div>
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
+                      className="whitespace-nowrap"
                       onClick={() => window.open(`/api/auto-bewerb/export-pdf?companyId=${encodeURIComponent(previewView.company.id)}&doc=cv`, "_blank")}
                     >
                       <Download size={13} /> {t("autoBewerb.exportPdfButton")}
@@ -589,33 +595,32 @@ export function Step4CvGeneration() {
                   </>
                 )}
                 {previewDraft && (
-                  <Button variant="primary" size="sm" onClick={() => void savePreview()} disabled={saving}>
+                  <Button variant="primary" size="sm" className="whitespace-nowrap" onClick={() => void savePreview()} disabled={saving}>
                     {t("autoBewerb.docSaveButton")}
                   </Button>
                 )}
                 {!previewDraft && !previewReviewed && (
-                  <Button variant="secondary" size="sm" onClick={() => void markPreviewReviewed()} disabled={reviewing}>
+                  <Button variant="secondary" size="sm" className="whitespace-nowrap" onClick={() => void markPreviewReviewed()} disabled={reviewing}>
                     <Check size={13} /> {t("autoBewerb.docReviewMark")}
                   </Button>
                 )}
-                </div>
               </div>
+            </div>
 
             {/*
-              Two columns from `lg` up: the requirement coverage sits in the
-              START column (the RIGHT side in RTL) directly beside the A4
-              preview / edit form, so coverage and the document can be read —
-              and changed — together without scrolling past each other. On
-              smaller screens the two stack exactly as before (coverage above
-              the document).
+              Responsive two-column workspace:
+              - On Desktop (lg+): BOTH columns stretch to full modal height
+                (lg:items-stretch), so the requirements panel scrolls cleanly
+                in its own 20rem column while the A4 PDF viewer fills 100% of
+                the tall right workspace.
+              - On Phone / Tablet (< lg): RequirementVerificationPanel collapses
+                to a single compact 1-line summary bar by default so the A4 CV
+                preview immediately occupies ~80% of the phone screen.
             */}
-            <div className="flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start">
-              {/* Requirement coverage — the deterministic pre-export check:
-                  every requirement of THIS ad vs. this CV (present / in
-                  which section / auto-added from the ad). Shown in both
-                  document view and edit view, beside the document. */}
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 sm:gap-3 lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-stretch lg:overflow-hidden">
+              {/* Requirement coverage — deterministic pre-export check */}
               {previewView.company.ad_extracted && (
-                <div className="shrink-0 lg:max-h-[calc(100dvh-14rem)] lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pe-1">
+                <div className="shrink-0 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pe-1">
                   <RequirementVerificationPanel
                     report={verifyCvAgainstAd({ cv: previewDoc, extract: previewView.company.ad_extracted })}
                   />
@@ -623,34 +628,30 @@ export function Step4CvGeneration() {
               )}
 
               {/* A4 document view — the ACTUAL PDF (same bytes as the export),
-                  white pages on the dark app, pdf.js-rendered onto canvases
-                  (zoom + scroll + all pages). CvPdfPreview fetches through
-                  the SAME session, verifies the bytes, draws them itself —
-                  never downloaded, never dependent on the native viewer. */}
-            {previewView.cv && viewMode === "doc" && !previewDraft ? (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-                {/* The dark stage fills the modal height — the CV is the
-                    main visual focus, not a small inset. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-ink/70 p-2 sm:p-3">
-                  <CvPdfPreview
-                    companyId={previewView.company.id}
-                    version={previewView.cvVersion ?? 0}
-                    name={companyLabel(previewView.company).name}
-                  />
+                  white pages on a high-contrast studio stage, pdf.js-rendered
+                  onto canvases (zoom + scroll + all pages). */}
+              {previewView.cv && viewMode === "doc" && !previewDraft ? (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 lg:h-full">
+                  <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-ink/70 p-2 sm:p-3 border border-line/60 dark:bg-slate-950/90">
+                    <CvPdfPreview
+                      companyId={previewView.company.id}
+                      version={previewView.cvVersion ?? 0}
+                      name={companyLabel(previewView.company).name}
+                    />
+                  </div>
+                  <p className="hidden shrink-0 text-xs text-faint sm:block">{t("autoBewerb.cvDocViewHint")}</p>
                 </div>
-                <p className="shrink-0 text-xs text-faint">{t("autoBewerb.cvDocViewHint")}</p>
-              </div>
-            ) : (
-              /* Edit view: the form scrolls INSIDE the capped dialog —
-                 the header + toolbar above stay visible at all times and
-                 no field or action is ever clipped. */
-              <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-                {previewDraft && previewView.cv && viewMode === "doc" && (
-                  <Note kind="info">{t("autoBewerb.cvDocDraftNote")}</Note>
-                )}
-                <CvPreview doc={previewDoc} editable={Boolean(previewDraft)} onChange={previewDraft ? (patch) => setDraft("cv", previewView.company.id, patch) : undefined} />
-              </div>
-            )}
+              ) : (
+                /* Edit view: the form scrolls INSIDE the capped dialog —
+                   the header + toolbar above stay visible at all times and
+                   no field or action is ever clipped. */
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain lg:h-full">
+                  {previewDraft && previewView.cv && viewMode === "doc" && (
+                    <Note kind="info">{t("autoBewerb.cvDocDraftNote")}</Note>
+                  )}
+                  <CvPreview doc={previewDoc} editable={Boolean(previewDraft)} onChange={previewDraft ? (patch) => setDraft("cv", previewView.company.id, patch) : undefined} />
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -666,10 +667,19 @@ export function Step4CvGeneration() {
  * every requirement of THIS company's ad vs. THIS CV — present in which
  * section, auto-added from the ad (flagged for the user's confirmation),
  * or a visible gap. Pure client-side computation over the stored data
- * (verifyCvAgainstAd) — no AI, no network, no state.
+ * (verifyCvAgainstAd) — no AI, no network.
+ *
+ * Responsive layout:
+ *  - On mobile/tablet (< lg), defaults to a sleek 1-line summary bar so the
+ *    A4 CV preview gets almost the full viewport height immediately; tapping
+ *    the bar expands the full checklist inside a capped scrollable drawer.
+ *  - On desktop (lg+), always expanded in its dedicated side column beside
+ *    the full-height A4 CV preview.
  */
 function RequirementVerificationPanel({ report }: { report: CvVerificationReport }) {
   const { t } = useI18n();
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+
   if (report.total === 0) return null;
   const allCovered = report.allCovered;
   const gaps = report.items.filter((i) => i.status === "missing" || i.status === "partial");
@@ -688,75 +698,101 @@ function RequirementVerificationPanel({ report }: { report: CvVerificationReport
               : t("autoBewerb.cvVerifyCategoryDocument");
 
   return (
-    <div className={`shrink-0 rounded-2xl border px-4 py-3 ${allCovered ? "border-success/25 bg-success-soft/60" : "border-danger/25 bg-danger-soft/60"}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        {allCovered ? (
-          <CheckCircle2 size={15} className="shrink-0 text-success" />
-        ) : (
-          <AlertTriangle size={15} className="shrink-0 text-danger" />
-        )}
-        <span className={`text-sm font-semibold ${allCovered ? "text-success" : "text-danger"}`}>
-          {t("autoBewerb.cvVerifyTitle")}
-        </span>
-        <span className="text-xs font-semibold text-muted">
-          {t("autoBewerb.cvVerifyCovered", { covered: report.covered, total: report.total })}
-        </span>
-      </div>
-      <p className="mt-1 text-xs leading-5 text-muted">
-        {allCovered ? t("autoBewerb.cvVerifyAllCovered") : t("autoBewerb.cvVerifyGaps", { count: gaps.length })}
-      </p>
-
-      {/* Auto-added ad requirements — explicitly flagged for the user. */}
-      {added.length > 0 && (
-        <div className="mt-2 rounded-xl border border-accent/30 bg-surface-2/60 px-3 py-2">
-          <p className="text-xs font-semibold text-ink">{t("autoBewerb.cvVerifyAddedTitle", { count: added.length })}</p>
-          <div className="mt-1 flex flex-wrap gap-1">
-            {added.map((i) => (
-              <span key={`${i.category}:${i.requirement}`} className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
-                {i.requirement}
-              </span>
-            ))}
+    <div className={`shrink-0 rounded-2xl border px-3.5 py-2.5 lg:px-4 lg:py-3 ${allCovered ? "border-success/25 bg-success-soft/60" : "border-danger/25 bg-danger-soft/60"}`}>
+      {/* Mobile collapsible header / Desktop static header */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((prev) => !prev)}
+          aria-expanded={mobileExpanded}
+          className="flex min-w-0 flex-1 items-center justify-between gap-2 text-start lg:pointer-events-none"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            {allCovered ? (
+              <CheckCircle2 size={15} className="shrink-0 text-success" />
+            ) : (
+              <AlertTriangle size={15} className="shrink-0 text-danger" />
+            )}
+            <span className={`text-xs font-bold sm:text-sm ${allCovered ? "text-success" : "text-danger"}`}>
+              {t("autoBewerb.cvVerifyTitle")}
+            </span>
+            <span className="text-[11px] font-semibold text-muted sm:text-xs">
+              {t("autoBewerb.cvVerifyCovered", { covered: report.covered, total: report.total })}
+            </span>
           </div>
-          <p className="mt-1.5 text-[11px] leading-4 text-muted">{t("autoBewerb.cvVerifyAddedHint")}</p>
-        </div>
-      )}
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-surface/60 text-muted lg:hidden">
+            <ChevronDown
+              size={14}
+              className={`transition-transform duration-200 ${mobileExpanded ? "rotate-180" : ""}`}
+            />
+          </span>
+        </button>
+      </div>
 
-      {/* Full per-requirement report (expanded while gaps exist). */}
-      <details className="mt-2" open={!allCovered}>
-        <summary className="cursor-pointer select-none text-xs font-semibold text-muted hover:text-ink">
-          {t("autoBewerb.cvVerifyShowAll", { total: report.total })}
-        </summary>
-        <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto pr-1">
-          {report.items.map((i) => (
-            <li key={`${i.category}:${i.requirement}`} className="flex items-start gap-1.5 text-[11px] leading-4">
-              <span
-                aria-hidden
-                className={`mt-px shrink-0 font-bold ${
-                  i.status === "covered" ? "text-success" : i.status === "info" ? "text-muted" : "text-danger"
-                }`}
-              >
-                {i.status === "covered" ? "✓" : i.status === "info" ? "ℹ" : "✗"}
-              </span>
-              <span className="min-w-0 flex-1 break-words text-ink-soft">
-                <span className="font-medium">{i.requirement}</span>
-                <span className="text-muted"> · {categoryLabel(i.category)}</span>
-                {i.section ? (
-                  <span className="text-muted">
-                    {" "}
-                    · {t("autoBewerb.cvVerifySection")} {i.section}
-                  </span>
-                ) : null}
-                {i.addedFromAd ? (
-                  <span className="ml-1 rounded-full border border-accent/30 bg-surface px-1.5 py-px text-[10px] font-semibold text-accent">
-                    {t("autoBewerb.cvVerifyAddedBadge")}
-                  </span>
-                ) : null}
-                {i.detail ? <span className="block text-muted">{i.detail}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </details>
+      {/* Details body: collapsed on mobile unless expanded, always open on lg+ */}
+      <div
+        className={
+          mobileExpanded
+            ? "mt-2 block max-h-[32dvh] overflow-y-auto overscroll-contain pe-1 lg:mt-1.5 lg:max-h-none lg:overflow-visible lg:pe-0"
+            : "hidden lg:mt-1.5 lg:block"
+        }
+      >
+        <p className="text-xs leading-5 text-muted">
+          {allCovered ? t("autoBewerb.cvVerifyAllCovered") : t("autoBewerb.cvVerifyGaps", { count: gaps.length })}
+        </p>
+
+        {/* Auto-added ad requirements — explicitly flagged for the user. */}
+        {added.length > 0 && (
+          <div className="mt-2 rounded-xl border border-accent/30 bg-surface-2/60 px-3 py-2">
+            <p className="text-xs font-semibold text-ink">{t("autoBewerb.cvVerifyAddedTitle", { count: added.length })}</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {added.map((i) => (
+                <span key={`${i.category}:${i.requirement}`} className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
+                  {i.requirement}
+                </span>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] leading-4 text-muted">{t("autoBewerb.cvVerifyAddedHint")}</p>
+          </div>
+        )}
+
+        {/* Full per-requirement report (expanded while gaps exist). */}
+        <details className="mt-2" open={!allCovered}>
+          <summary className="cursor-pointer select-none text-xs font-semibold text-muted hover:text-ink">
+            {t("autoBewerb.cvVerifyShowAll", { total: report.total })}
+          </summary>
+          <ul className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pe-1 lg:max-h-64">
+            {report.items.map((i) => (
+              <li key={`${i.category}:${i.requirement}`} className="flex items-start gap-1.5 text-[11px] leading-4">
+                <span
+                  aria-hidden
+                  className={`mt-px shrink-0 font-bold ${
+                    i.status === "covered" ? "text-success" : i.status === "info" ? "text-muted" : "text-danger"
+                  }`}
+                >
+                  {i.status === "covered" ? "✓" : i.status === "info" ? "ℹ" : "✗"}
+                </span>
+                <span className="min-w-0 flex-1 break-words text-ink-soft">
+                  <span className="font-medium">{i.requirement}</span>
+                  <span className="text-muted"> · {categoryLabel(i.category)}</span>
+                  {i.section ? (
+                    <span className="text-muted">
+                      {" "}
+                      · {t("autoBewerb.cvVerifySection")} {i.section}
+                    </span>
+                  ) : null}
+                  {i.addedFromAd ? (
+                    <span className="ms-1 rounded-full border border-accent/30 bg-surface px-1.5 py-px text-[10px] font-semibold text-accent">
+                      {t("autoBewerb.cvVerifyAddedBadge")}
+                    </span>
+                  ) : null}
+                  {i.detail ? <span className="block text-muted">{i.detail}</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
     </div>
   );
 }
@@ -898,7 +934,7 @@ export function CvPdfPreview({ companyId, version, name }: { companyId: string; 
 
   if (!current) {
     return (
-      <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-md bg-white">
+      <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface sm:min-h-[420px]">
         <Loader2 size={22} className="animate-spin text-muted" />
         <p className="text-xs font-semibold text-muted">{t("autoBewerb.cvPreviewLoading")}</p>
       </div>
@@ -907,7 +943,7 @@ export function CvPdfPreview({ companyId, version, name }: { companyId: string; 
 
   if (!current.ok) {
     return (
-      <div className="flex h-full min-h-[420px] w-full flex-col items-center justify-center gap-3 rounded-md bg-white p-6 text-center">
+      <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-3 rounded-lg bg-surface p-6 text-center sm:min-h-[420px]">
         <AlertTriangle size={22} className="text-danger" />
         <p className="max-w-sm text-xs font-semibold leading-5 text-danger">{current.message}</p>
         <Button variant="secondary" size="sm" onClick={() => setAttempt((a) => a + 1)}>
@@ -1033,7 +1069,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
   return (
     <div
       ref={viewRef}
-      className="flex h-full min-h-[420px] w-full flex-col overflow-hidden rounded-md bg-white [&:fullscreen]:min-h-0 [&:fullscreen]:rounded-none [&:fullscreen]:shadow-none"
+      className="flex h-full min-h-[280px] w-full flex-col overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-900 sm:min-h-[420px] [&:fullscreen]:min-h-0 [&:fullscreen]:rounded-none [&:fullscreen]:shadow-none"
     >
       {/* Document stage — vertical scroll (horizontal only when zoomed
           past the width). The toolbar is sticky INSIDE the stage, so it
@@ -1041,14 +1077,14 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
       <div
         ref={stageRef}
         onScroll={handleStageScroll}
-        className="relative flex-1 overflow-auto bg-surface-2/40 [scrollbar-gutter:stable]"
+        className="relative flex-1 overflow-auto bg-slate-200/75 dark:bg-slate-900/95 [scrollbar-gutter:stable]"
         role="region"
         aria-label={`${name} — Lebenslauf`}
       >
-        {/* Integrated toolbar: page position + zoom controls */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line/60 bg-white/95 px-2 py-1.5 backdrop-blur">
+        {/* Integrated toolbar: page position + zoom controls with high contrast in both themes */}
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 text-slate-800 backdrop-blur dark:border-slate-700/80 dark:bg-slate-900/95 dark:text-slate-100">
           <span
-            className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums text-muted"
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700 dark:bg-slate-800 dark:text-slate-200"
             aria-label={t("autoBewerb.cvPreviewPageLabel", { page: currentPage, count: doc.numPages })}
           >
             <FileText size={13} />
@@ -1061,11 +1097,11 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
               aria-label={t("autoBewerb.cvPreviewZoomOut")}
               disabled={zoom <= ZOOM_MIN}
               onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Number((z - ZOOM_STEP).toFixed(3))))}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <ZoomOut size={14} />
             </button>
-            <span className="w-10 text-center text-[11px] font-semibold tabular-nums text-ink">
+            <span className="w-11 text-center text-[11px] font-bold tabular-nums text-slate-900 dark:text-white">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -1074,7 +1110,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
               aria-label={t("autoBewerb.cvPreviewZoomIn")}
               disabled={zoom >= ZOOM_MAX}
               onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Number((z + ZOOM_STEP).toFixed(3))))}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <ZoomIn size={14} />
             </button>
@@ -1084,7 +1120,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
               aria-label={t("autoBewerb.cvPreviewFit")}
               disabled={zoom === 1}
               onClick={() => setZoom(1)}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 disabled:opacity-35 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               <Maximize size={14} />
             </button>
@@ -1093,7 +1129,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
               title={isFullscreen ? t("autoBewerb.cvPreviewExitFullscreen") : t("autoBewerb.cvPreviewFullscreen")}
               aria-label={isFullscreen ? t("autoBewerb.cvPreviewExitFullscreen") : t("autoBewerb.cvPreviewFullscreen")}
               onClick={toggleFullscreen}
-              className="rounded-md p-1.5 text-ink-soft transition-colors hover:bg-surface-2"
+              className="rounded-lg p-1.5 text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               {isFullscreen ? <Minimize size={14} /> : <Fullscreen size={14} />}
             </button>
@@ -1123,7 +1159,7 @@ function CvPdfCanvasView({ doc, name }: { doc: PDFDocumentProxy; name: string })
             ))}
           </div>
         ) : (
-          <div className="flex h-full min-h-[320px] items-center justify-center">
+          <div className="flex h-full min-h-[260px] items-center justify-center sm:min-h-[320px]">
             <Loader2 size={20} className="animate-spin text-muted" />
           </div>
         )}
