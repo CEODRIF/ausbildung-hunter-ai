@@ -103,6 +103,8 @@ function SectionCard({
   count,
   addLabel,
   onAdd,
+  open = true,
+  onToggle,
   onSectionRef,
   children,
 }: {
@@ -111,32 +113,77 @@ function SectionCard({
   count?: number;
   addLabel?: string;
   onAdd?: () => void;
+  open?: boolean;
+  onToggle?: () => void;
   onSectionRef?: (el: HTMLDivElement | null) => void;
   children: React.ReactNode;
 }) {
   return (
-    <Card className="rounded-3xl p-4 shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-float)] sm:p-5" as="section">
+    <Card
+      className="overflow-hidden rounded-2xl border border-line bg-surface p-0 shadow-[var(--shadow-card)] transition-all duration-200 hover:border-line-strong/80"
+      as="section"
+    >
       <div ref={onSectionRef} className="scroll-mt-24" />
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <Icon name={icon} size={16} />
-          </span>
-          <h3 className="truncate text-base font-bold text-ink">{title}</h3>
-          {count !== undefined && count > 0 && (
-            <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-muted">
-              {count}
+      <div
+        className={`flex items-center justify-between gap-2.5 px-4 py-3.5 sm:px-5 ${
+          open ? "border-b border-line/70 bg-surface-2/30" : ""
+        }`}
+      >
+        {onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className="flex min-w-0 flex-1 items-center gap-2.5 text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 rounded-lg"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Icon name={icon} size={15} />
             </span>
-          )}
-        </div>
+            <h3 className="truncate text-sm font-bold tracking-tight text-ink sm:text-[15px]">
+              {title}
+            </h3>
+            {count !== undefined && count > 0 && (
+              <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-accent">
+                {count}
+              </span>
+            )}
+            <Icon
+              name="chevron"
+              size={14}
+              strokeWidth={2.2}
+              className={`ms-auto shrink-0 text-faint transition-transform duration-200 ${
+                open ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Icon name={icon} size={15} />
+            </span>
+            <h3 className="truncate text-sm font-bold tracking-tight text-ink sm:text-[15px]">
+              {title}
+            </h3>
+            {count !== undefined && count > 0 && (
+              <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold tabular-nums text-accent">
+                {count}
+              </span>
+            )}
+          </div>
+        )}
         {onAdd && addLabel && (
-          <Button variant="secondary" size="sm" onClick={onAdd}>
-            <Icon name="plus" size={14} strokeWidth={2.5} />
-            {addLabel}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onAdd}
+            className="shrink-0"
+          >
+            <Icon name="plus" size={13} strokeWidth={2.5} />
+            <span className="hidden sm:inline">{addLabel}</span>
           </Button>
         )}
       </div>
-      {children}
+      {open && <div className="p-4 sm:p-5">{children}</div>}
     </Card>
   );
 }
@@ -144,6 +191,7 @@ function SectionCard({
 function EntryCard({
   index,
   count,
+  title,
   onMoveUp,
   onMoveDown,
   onRemove,
@@ -151,6 +199,7 @@ function EntryCard({
 }: {
   index: number;
   count: number;
+  title?: string;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
@@ -158,36 +207,48 @@ function EntryCard({
 }) {
   const { t } = useI18n();
   const iconButton =
-    "rounded-lg p-1.5 text-faint transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35";
+    "rounded-lg p-1.5 text-faint transition-colors hover:bg-surface hover:text-ink disabled:cursor-not-allowed disabled:opacity-30";
   return (
-    <div className="rounded-2xl border border-line bg-surface p-3.5 shadow-sm transition-shadow duration-300 hover:shadow-[var(--shadow-card)]">
-      <div className="mb-3 flex items-center justify-end gap-0.5">
-        <button
-          type="button"
-          className={iconButton}
-          disabled={index === 0}
-          onClick={onMoveUp}
-          aria-label={t("templates.moveUp")}
-        >
-          <Icon name="arrowUp" size={14} strokeWidth={2.25} />
-        </button>
-        <button
-          type="button"
-          className={iconButton}
-          disabled={index === count - 1}
-          onClick={onMoveDown}
-          aria-label={t("templates.moveDown")}
-        >
-          <Icon name="arrowUp" size={14} strokeWidth={2.25} className="rotate-180" />
-        </button>
-        <button
-          type="button"
-          className={`${iconButton} hover:text-danger`}
-          onClick={onRemove}
-          aria-label={t("templates.remove")}
-        >
-          <Icon name="trash" size={14} strokeWidth={2} />
-        </button>
+    <div className="rounded-xl border border-line bg-surface-2/35 p-3.5 transition-colors hover:border-line-strong/80 sm:p-4">
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-line/60 pb-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-surface px-1.5 text-[11px] font-bold tabular-nums text-muted border border-line">
+            {index + 1}
+          </span>
+          {title && (
+            <span className="truncate text-xs font-semibold text-ink-soft">
+              {title}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-line/70 bg-surface/70 p-0.5">
+          <button
+            type="button"
+            className={iconButton}
+            disabled={index === 0}
+            onClick={onMoveUp}
+            aria-label={t("templates.moveUp")}
+          >
+            <Icon name="arrowUp" size={13} strokeWidth={2.25} />
+          </button>
+          <button
+            type="button"
+            className={iconButton}
+            disabled={index === count - 1}
+            onClick={onMoveDown}
+            aria-label={t("templates.moveDown")}
+          >
+            <Icon name="arrowUp" size={13} strokeWidth={2.25} className="rotate-180" />
+          </button>
+          <button
+            type="button"
+            className={`${iconButton} hover:text-danger`}
+            onClick={onRemove}
+            aria-label={t("templates.remove")}
+          >
+            <Icon name="trash" size={13} strokeWidth={2} />
+          </button>
+        </div>
       </div>
       {children}
     </div>
@@ -439,7 +500,10 @@ function StepIndicator({
     edit: t("templates.stepEdit"),
   };
   return (
-    <nav aria-label={t("templates.stepNav")} className="mt-3 flex flex-wrap items-center gap-y-1 text-xs">
+    <nav
+      aria-label={t("templates.stepNav")}
+      className="flex flex-wrap items-center gap-y-1.5 text-xs"
+    >
       {order.map((id, i) => {
         const isCurrent = id === current;
         const enabled =
@@ -447,12 +511,12 @@ function StepIndicator({
         const bullet = (
           <span
             aria-hidden="true"
-            className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold transition-colors ${
               isCurrent
-                ? "border-accent bg-accent text-white"
+                ? "border-accent bg-accent text-white shadow-xs"
                 : enabled
-                  ? "border-line-strong text-muted"
-                  : "border-line text-faint"
+                  ? "border-line-strong bg-surface-2 text-muted"
+                  : "border-line bg-surface-2/40 text-faint"
             }`}
           >
             {isCurrent ? <Icon name="check" size={9} strokeWidth={3} /> : i + 1}
@@ -461,12 +525,15 @@ function StepIndicator({
         return (
           <Fragment key={id}>
             {i > 0 && (
-              <span aria-hidden="true" className="mx-2 h-px w-6 bg-line-strong" />
+              <span
+                aria-hidden="true"
+                className="mx-1.5 h-px w-5 bg-line-strong/80 sm:mx-2 sm:w-7"
+              />
             )}
             {isCurrent ? (
               <span
                 aria-current="step"
-                className="flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 font-bold text-accent"
+                className="flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-2.5 py-1 font-bold text-accent"
               >
                 {bullet}
                 {labels[id]}
@@ -475,7 +542,7 @@ function StepIndicator({
               <button
                 type="button"
                 onClick={() => onNavigate(id)}
-                className="flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold text-muted transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className="flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 {bullet}
                 {labels[id]}
@@ -532,9 +599,31 @@ export function CvBuilder({
   const [importPending, setImportPending] = useState<CvDocument | null>(null);
   const [photoError, setPhotoError] = useState<"" | "large" | "invalid">("");
 
-  // Section anchors for "Add content" scrolling (callback refs — no ref
-  // objects are read during render, which the react-hooks/refs rule bans).
-  const sectionEls = useRef<Record<AddContentSection, HTMLDivElement | null>>({
+  // Collapsible section state (Personal + core sections open by default;
+  // optional empty sections start compact to eliminate form-wall clutter).
+  type EditorSectionKey = "personal" | AddContentSection;
+  const [openSections, setOpenSections] = useState<Record<EditorSectionKey, boolean>>({
+    personal: true,
+    summary: true,
+    experience: true,
+    education: true,
+    skills: true,
+    languages: false,
+    certificates: false,
+    projects: false,
+    interests: false,
+  });
+  const toggleSection = useCallback((key: EditorSectionKey) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+  const openSection = useCallback((key: EditorSectionKey) => {
+    setOpenSections((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  }, []);
+
+  // Section anchors for quick navigation & "Add content" scrolling (callback
+  // refs — no ref objects are read during render).
+  const sectionEls = useRef<Record<EditorSectionKey, HTMLDivElement | null>>({
+    personal: null,
     summary: null,
     experience: null,
     education: null,
@@ -545,10 +634,22 @@ export function CvBuilder({
     interests: null,
   });
   const bindSection = useCallback(
-    (key: AddContentSection) => (el: HTMLDivElement | null) => {
+    (key: EditorSectionKey) => (el: HTMLDivElement | null) => {
       sectionEls.current[key] = el;
     },
     [],
+  );
+  const jumpToSection = useCallback(
+    (key: EditorSectionKey) => {
+      openSection(key);
+      window.setTimeout(() => {
+        sectionEls.current[key]?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 40);
+    },
+    [openSection],
   );
   const skillInputRef = useRef<HTMLInputElement | null>(null);
   const interestInputRef = useRef<HTMLInputElement | null>(null);
@@ -559,6 +660,7 @@ export function CvBuilder({
     sheetWidth: CV_SHEET_WIDTH,
     sheetMinHeight: CV_SHEET_MIN_HEIGHT,
     active: mobileView === "preview",
+    remountKey: `${ready}:${step}:${view}`,
   });
 
   // Focus lands on the current step's heading after every step change
@@ -766,6 +868,7 @@ export function CvBuilder({
   const handleAddContent = useCallback(
     (section: AddContentSection) => {
       setAddOpen(false);
+      openSection(section);
       if (section === "education" && cv.education.length === 0)
         updateList("education", (l) => [...l, emptyEducation()]);
       if (section === "experience" && cv.experience.length === 0)
@@ -776,16 +879,18 @@ export function CvBuilder({
         updateList("certificates", (l) => [...l, emptyCertificate()]);
       if (section === "projects" && cv.projects.length === 0)
         updateList("projects", (l) => [...l, emptyProject()]);
-      sectionEls.current[section]?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+      window.setTimeout(() => {
+        sectionEls.current[section]?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      }, 40);
       if (section === "skills")
         window.setTimeout(() => skillInputRef.current?.focus(), 250);
       if (section === "interests")
         window.setTimeout(() => interestInputRef.current?.focus(), 250);
     },
-    [cv, updateList],
+    [cv, openSection, updateList],
   );
 
   // ---- Photo ------------------------------------------------------------------
@@ -903,6 +1008,8 @@ export function CvBuilder({
 
   const personal = cv.personal;
 
+  const previewScalePct = Math.max(10, Math.min(100, Math.round(preview.scale * 100)));
+
   // A4 preview subtree — the single source of truth for the preview geometry
   // (direction-independent flex centering, tight LTR frame, uniform scale).
   // Used by BOTH the pinned preview pane and the desktop "Preview" tab;
@@ -912,7 +1019,7 @@ export function CvBuilder({
     <div ref={previewOuterRef} className="w-full overflow-x-clip">
       <div className="flex w-full justify-center">
         <div
-          className="overflow-hidden rounded-[6px]"
+          className="overflow-hidden rounded-[6px] ring-1 ring-black/10 dark:ring-white/15"
           style={{
             direction: "ltr",
             width: CV_SHEET_WIDTH * preview.scale,
@@ -921,7 +1028,7 @@ export function CvBuilder({
         >
           <div
             ref={previewSheetRef}
-            className="shadow-[0_16px_48px_rgba(16,32,59,0.16)] dark:shadow-[0_16px_48px_rgba(0,0,0,0.5)]"
+            className="shadow-[0_18px_50px_rgba(16,32,59,0.18)] dark:shadow-[0_20px_56px_rgba(0,0,0,0.65)]"
             style={{
               width: CV_SHEET_WIDTH,
               transform: `scale(${preview.scale})`,
@@ -935,87 +1042,157 @@ export function CvBuilder({
     </div>
   );
 
-  return (
-    <div>
-      {/* ============================ Compact header ==========================
-          One row: [← Back] [CV Builder] [Template badge] … [Saved ✓] [PDF].
-          The long subtitle of the old top bar is gone — the 3-step flow
-          itself explains the page. Mobile: title row wraps above the
-          full-width control row (same single-column discipline as before). */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+  // Studio frame wrapping the live A4 preview (desktop pinned pane, full
+  // preview tab, and mobile preview tab). Keeps the white A4 document cleanly
+  // framed, centered, and visually separated from the editor on every screen.
+  const previewStage = (
+    <div className="overflow-hidden rounded-3xl border border-line bg-surface-2/60 shadow-[var(--shadow-card)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/80 bg-surface/90 px-3.5 py-2.5 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+          />
+          <span className="truncate text-xs font-bold text-ink">
+            {t("templates.tabPreview")}
+          </span>
+          <span className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-muted">
+            A4
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted">
+            {previewScalePct}%
+          </span>
           <button
             type="button"
-            onClick={handleBack}
-            aria-label={t("templates.back")}
-            className="shrink-0 rounded-lg p-1.5 text-muted transition-colors hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            onClick={goTemplate}
+            className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-muted transition-colors hover:border-accent/50 hover:text-ink"
           >
-            <Icon
-              name="arrowLeft"
-              size={17}
-              strokeWidth={2.2}
-              className="rtl:rotate-180"
-            />
+            <Icon name="grid" size={12} />
+            <span className="truncate max-w-[110px]">
+              {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+            </span>
           </button>
-          <h2
-            ref={step === "edit" ? headingRef : undefined}
-            tabIndex={step === "edit" ? -1 : undefined}
-            className="truncate text-lg font-bold tracking-tight text-ink"
-            // Programmatic focus target (tabIndex -1, not keyboard-reachable) —
-            // the global [tabindex]:focus-visible rule would draw a box here,
-            // so suppress it inline (inline wins over unlayered author CSS).
-            style={{ outline: "none" }}
-          >
-            {t("templates.builderTitle")}
-          </h2>
-          {step !== "start" && (
-            <span className="hidden shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-muted md:inline">
-              {t("templates.templateLabel")}: {t(TEMPLATE_NAME_KEYS[cv.templateId])}
-            </span>
-          )}
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto sm:justify-end">
-          {step === "edit" && saveState !== "idle" && started && (
-            <span
-              role="status"
-              className="hidden items-center gap-1.5 text-xs font-semibold text-muted sm:inline-flex"
-            >
-              <Icon name={saveState === "saved" ? "check" : "clock"} size={13} />
-              {saveState === "saved"
-                ? t("templates.saved")
-                : t("templates.saving")}
-            </span>
-          )}
-          {step === "edit" && (
-            <Button
-              variant="dark"
-              onClick={handlePrint}
-              disabled={!hasContent}
-              className="w-full whitespace-nowrap sm:w-auto"
-            >
-              <Icon name="download" size={15} />
-              {t("templates.downloadPdf")}
-            </Button>
-          )}
         </div>
       </div>
+      <div className="p-3 sm:p-4 lg:p-5">{previewBlock}</div>
+    </div>
+  );
 
-      <StepIndicator
-        current={step}
-        canTemplate={canTemplate}
-        canEdit={canEdit}
-        onNavigate={handleStepNavigate}
-      />
+  const sectionNavItems: Array<{
+    key: EditorSectionKey;
+    icon: IconName;
+    label: string;
+    count?: number;
+  }> = [
+    { key: "personal", icon: "user", label: t("templates.sectionPersonal") },
+    { key: "summary", icon: "edit", label: t("templates.sectionSummary") },
+    { key: "experience", icon: "briefcase", label: t("templates.sectionExperience"), count: cv.experience.length },
+    { key: "education", icon: "chart", label: t("templates.sectionEducation"), count: cv.education.length },
+    { key: "skills", icon: "spark", label: t("templates.sectionSkills"), count: cv.skills.length },
+    { key: "languages", icon: "globe", label: t("templates.sectionLanguages"), count: cv.languages.length },
+    { key: "certificates", icon: "check", label: t("templates.sectionCertificates"), count: cv.certificates.length },
+    { key: "projects", icon: "folder", label: t("templates.sectionProjects"), count: cv.projects.length },
+    { key: "interests", icon: "target", label: t("templates.sectionInterests"), count: cv.interests.length },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* ============================ Studio Header ===========================
+          Unified command bar: [← Back] [CV Builder] [Template pill] … [Saved ✓]
+          [PDF] on row 1, integrated 3-step breadcrumb on row 2. Zero orphan
+          stacked toolbars; mobile collapses cleanly to full-width controls. */}
+      <div className="rounded-2xl border border-line bg-surface/95 p-3.5 shadow-[var(--shadow-card)] sm:px-5 sm:py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label={t("templates.back")}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2/60 text-muted transition-colors hover:border-line-strong hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              <Icon
+                name="arrowLeft"
+                size={16}
+                strokeWidth={2.2}
+                className="rtl:rotate-180"
+              />
+            </button>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h2
+                ref={step === "edit" ? headingRef : undefined}
+                tabIndex={step === "edit" ? -1 : undefined}
+                className="truncate text-base font-bold tracking-tight text-ink sm:text-lg"
+                // Programmatic focus target (tabIndex -1, not keyboard-reachable) —
+                // the global [tabindex]:focus-visible rule would draw a box here,
+                // so suppress it inline (inline wins over unlayered author CSS).
+                style={{ outline: "none" }}
+              >
+                {t("templates.builderTitle")}
+              </h2>
+              {step !== "start" && (
+                <button
+                  type="button"
+                  onClick={goTemplate}
+                  className="hidden shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-[11px] font-bold text-muted transition-colors hover:border-accent/50 hover:text-ink md:inline-flex"
+                >
+                  <Icon name="grid" size={11} />
+                  {t("templates.templateLabel")}: {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto sm:justify-end">
+            {step === "edit" && saveState !== "idle" && started && (
+              <span
+                role="status"
+                className="hidden items-center gap-1.5 rounded-full border border-line/80 bg-surface-2/60 px-3 py-1 text-xs font-semibold text-muted sm:inline-flex"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    saveState === "saved" ? "bg-emerald-500" : "bg-amber-500 animate-pulse"
+                  }`}
+                />
+                {saveState === "saved"
+                  ? t("templates.saved")
+                  : t("templates.saving")}
+              </span>
+            )}
+            {step === "edit" && (
+              <Button
+                variant="dark"
+                onClick={handlePrint}
+                disabled={!hasContent}
+                className="w-full whitespace-nowrap sm:w-auto"
+              >
+                <Icon name="download" size={15} />
+                {t("templates.downloadPdf")}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 border-t border-line/70 pt-3">
+          <StepIndicator
+            current={step}
+            canTemplate={canTemplate}
+            canEdit={canEdit}
+            onNavigate={handleStepNavigate}
+          />
+        </div>
+      </div>
 
       {/* ============================ STEP 1 — START ==========================
           Never a wall of forms: either the two ways to begin (no saved CV)
           or the continue card (saved CV — the stored document is untouched
           until the user explicitly confirms "Create a new CV"). */}
       {step === "start" && (
-        <div className="mx-auto mt-8 max-w-2xl sm:mt-12">
+        <div className="mx-auto max-w-2xl py-4 sm:py-8">
           {started ? (
-            <Card className="p-8 text-center sm:p-10">
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <Card className="rounded-3xl border border-line bg-surface p-7 text-center shadow-[var(--shadow-card)] sm:p-10">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent shadow-xs">
                 <Icon name="file" size={24} />
               </span>
               <h3
@@ -1026,13 +1203,14 @@ export function CvBuilder({
               >
                 {t("templates.continueTitle")}
               </h3>
-              <p className="mt-2 text-sm leading-6 text-muted">
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
                 {t("templates.continueText")}
               </p>
               {lastEditedLabel && (
-                <p className="mt-3 text-xs font-medium text-faint">
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-xs font-medium text-muted">
+                  <Icon name="clock" size={12} />
                   {t("templates.lastEdited")}: {lastEditedLabel}
-                </p>
+                </div>
               )}
               <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
                 <Button size="lg" onClick={() => setStep("edit")}>
@@ -1066,34 +1244,46 @@ export function CvBuilder({
                 <button
                   type="button"
                   onClick={goTemplate}
-                  className="rounded-2xl border border-line bg-surface p-6 text-start transition-all hover:border-accent/50 hover:shadow-[0_10px_30px_rgba(var(--glow-accent-rgb),0.12)] focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25"
+                  className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 text-start shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-[var(--shadow-float)] focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <Icon name="edit" size={22} />
-                  </span>
-                  <span className="mt-4 block text-base font-bold text-ink">
-                    {t("templates.startCardScratch")}
-                  </span>
-                  <span className="mt-1.5 block text-sm leading-6 text-muted">
-                    {t("templates.startCardScratchDesc")}
+                  <div>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
+                      <Icon name="edit" size={22} />
+                    </span>
+                    <span className="mt-4 block text-base font-bold text-ink">
+                      {t("templates.startCardScratch")}
+                    </span>
+                    <span className="mt-1.5 block text-sm leading-6 text-muted">
+                      {t("templates.startCardScratchDesc")}
+                    </span>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-accent">
+                    {t("templates.continueCta")}
+                    <Icon name="arrowRight" size={13} className="rtl:rotate-180" />
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void runImport()}
                   disabled={importing}
-                  className="rounded-2xl border border-line bg-surface p-6 text-start transition-all hover:border-accent/50 hover:shadow-[0_10px_30px_rgba(var(--glow-accent-rgb),0.12)] focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="group flex flex-col justify-between rounded-2xl border border-line bg-surface p-6 text-start shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-[var(--shadow-float)] focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
-                    <Icon name={importing ? "clock" : "upload"} size={22} />
-                  </span>
-                  <span className="mt-4 block text-base font-bold text-ink">
-                    {importing
-                      ? t("templates.importing")
-                      : t("templates.startCardUpload")}
-                  </span>
-                  <span className="mt-1.5 block text-sm leading-6 text-muted">
-                    {t("templates.startCardUploadDesc")}
+                  <div>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent transition-transform duration-200 group-hover:scale-105">
+                      <Icon name={importing ? "clock" : "upload"} size={22} />
+                    </span>
+                    <span className="mt-4 block text-base font-bold text-ink">
+                      {importing
+                        ? t("templates.importing")
+                        : t("templates.startCardUpload")}
+                    </span>
+                    <span className="mt-1.5 block text-sm leading-6 text-muted">
+                      {t("templates.startCardUploadDesc")}
+                    </span>
+                  </div>
+                  <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-accent">
+                    {t("templates.continueCta")}
+                    <Icon name="arrowRight" size={13} className="rtl:rotate-180" />
                   </span>
                 </button>
               </div>
@@ -1127,7 +1317,7 @@ export function CvBuilder({
           never touched. Selecting only swaps cv.templateId; "Continue"
           commits the document (started=true) and opens the editor. */}
       {step === "template" && (
-        <div className="mx-auto mt-8 max-w-5xl sm:mt-10">
+        <div className="mx-auto max-w-5xl py-2 sm:py-4">
           <div className="text-center">
             <h3
               ref={headingRef}
@@ -1167,19 +1357,22 @@ export function CvBuilder({
       )}
 
       {/* ============================ STEP 3 — EDIT ===========================
-          Only now does the full editor appear. Desktop: tab row
-          [Content | Design | Preview] + editor column + pinned A4 pane.
-          Mobile: the existing [Content|Design] + [Edit|Preview] toggles,
-          strictly single column. */}
+          Only now does the full editor appear. Desktop: unified mode bar
+          [Content | Design | Preview] + compact section navigator + editor
+          column + framed pinned A4 Preview Stage. Mobile: clean single-column
+          [Content|Design] + [Edit|Preview] toggles with zero overflow. */}
       {step === "edit" && (
-        <div className="mt-6">
+        <div className="space-y-4">
           {/* Mobile: control groups get their own full row on phones. */}
-          <div className="mb-4 flex flex-wrap items-center gap-2.5 lg:hidden">
+          <div className="flex flex-wrap items-center gap-2.5 lg:hidden">
             <div className="flex w-full rounded-full border border-line bg-surface p-1 shadow-sm sm:w-auto">
               <button
                 type="button"
                 aria-pressed={view === "content"}
-                onClick={() => setView("content")}
+                onClick={() => {
+                  setView("content");
+                  setMobileView("edit");
+                }}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
                   view === "content"
                     ? "bg-navy text-white"
@@ -1192,7 +1385,10 @@ export function CvBuilder({
               <button
                 type="button"
                 aria-pressed={view === "design"}
-                onClick={() => setView("design")}
+                onClick={() => {
+                  setView("design");
+                  setMobileView("edit");
+                }}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors sm:flex-none ${
                   view === "design"
                     ? "bg-navy text-white"
@@ -1231,16 +1427,16 @@ export function CvBuilder({
             </div>
           </div>
 
-          {/* Desktop: the [Content | Design | Preview] tab row. */}
-          <div className="mb-4 hidden max-w-fit lg:block">
-            <div className="flex items-center rounded-full border border-line bg-surface p-1 shadow-sm">
+          {/* Desktop: unified [Content | Design | Preview] bar + Add Content CTA */}
+          <div className="hidden items-center justify-between gap-3 rounded-2xl border border-line bg-surface/90 px-3 py-2 shadow-sm lg:flex">
+            <div className="flex items-center rounded-full border border-line bg-surface-2/60 p-1">
               <button
                 type="button"
                 aria-pressed={view === "content"}
                 onClick={() => setView("content")}
-                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
                   view === "content"
-                    ? "bg-navy text-white"
+                    ? "bg-navy text-white shadow-xs"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -1251,9 +1447,9 @@ export function CvBuilder({
                 type="button"
                 aria-pressed={view === "design"}
                 onClick={() => setView("design")}
-                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
                   view === "design"
-                    ? "bg-navy text-white"
+                    ? "bg-navy text-white shadow-xs"
                     : "text-muted hover:text-ink"
                 }`}
               >
@@ -1264,15 +1460,27 @@ export function CvBuilder({
                 type="button"
                 aria-pressed={view === "preview"}
                 onClick={() => setView("preview")}
-                className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
                   view === "preview"
-                    ? "bg-navy text-white"
+                    ? "bg-navy text-white shadow-xs"
                     : "text-muted hover:text-ink"
                 }`}
               >
+                <Icon name="file" size={13} strokeWidth={2.2} />
                 {t("templates.tabPreview")}
               </button>
             </div>
+
+            {view === "content" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setAddOpen(true)}
+              >
+                <Icon name="plus" size={14} strokeWidth={2.5} />
+                {t("templates.addContent")}
+              </Button>
+            )}
           </div>
 
           {/* ============================ Workspace ============================ */}
@@ -1281,21 +1489,61 @@ export function CvBuilder({
           {/* w-full min-w-0: the editor column is EXACTLY the viewport
               content width on phones (single column), and can shrink
               inside the 2/3fr desktop grid. No fixed widths in between. */}
-          <div className={`min-w-0 w-full ${mobileView === "edit" ? "" : "hidden lg:block"}`}>
+          <div className={`min-w-0 w-full ${mobileView === "edit" ? "" : "hidden lg:block"}${view === "preview" ? " lg:col-span-2" : ""}`}>
             {view === "content" ? (
             <Fragment>
-            <Button
-              variant="secondary"
-              className="mb-4 w-full"
-              onClick={() => setAddOpen(true)}
-            >
-              <Icon name="plus" size={15} strokeWidth={2.5} />
-              {t("templates.addContent")}
-            </Button>
+            {/* Compact mobile Add Content trigger + scrollable Section Jump Bar */}
+            <div className="mb-3.5 space-y-2.5">
+              <div className="lg:hidden">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setAddOpen(true)}
+                >
+                  <Icon name="plus" size={14} strokeWidth={2.5} />
+                  {t("templates.addContent")}
+                </Button>
+              </div>
+              <nav
+                aria-label={t("templates.tabContent")}
+                className="flex items-center gap-1.5 overflow-x-auto pb-1"
+              >
+                {sectionNavItems.map((item) => {
+                  const isOpen = openSections[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => jumpToSection(item.key)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        isOpen
+                          ? "border-accent/35 bg-accent-soft/70 text-accent"
+                          : "border-line bg-surface text-muted hover:border-line-strong hover:text-ink"
+                      }`}
+                    >
+                      <Icon name={item.icon} size={11} />
+                      <span>{item.label}</span>
+                      {item.count !== undefined && item.count > 0 && (
+                        <span className="rounded-full bg-surface/80 px-1.5 text-[10px] tabular-nums text-ink">
+                          {item.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
 
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {/* Personal details */}
-              <SectionCard icon="user" title={t("templates.sectionPersonal")}>
+              <SectionCard
+                icon="user"
+                title={t("templates.sectionPersonal")}
+                open={openSections.personal}
+                onToggle={() => toggleSection("personal")}
+                onSectionRef={bindSection("personal")}
+              >
                 <div className="grid gap-3.5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
                     <Input
@@ -1348,25 +1596,27 @@ export function CvBuilder({
                     value={personal.dateOfBirth}
                     onChange={(e) => setPersonal({ dateOfBirth: e.target.value })}
                   />
-                  <Input
-                    label={t("templates.availability")}
-                    value={personal.availability}
-                    onChange={(e) => setPersonal({ availability: e.target.value })}
-                  />
                   <div className="sm:col-span-2">
-                    <span className="mb-2 block text-sm font-semibold text-ink-soft">
+                    <Input
+                      label={t("templates.availability")}
+                      value={personal.availability}
+                      onChange={(e) => setPersonal({ availability: e.target.value })}
+                    />
+                  </div>
+                  <div className="sm:col-span-2 rounded-xl border border-dashed border-line-strong/80 bg-surface-2/40 p-3.5">
+                    <span className="mb-2.5 block text-xs font-bold text-ink-soft">
                       {t("templates.photo")}
                     </span>
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-3.5">
                       {personal.photo ? (
                         <>
                           {/* eslint-disable-next-line @next/next/no-img-element -- user photo data URL, fixed dimensions */}
                           <img
                             src={personal.photo}
                             alt={t("templates.photo")}
-                            className="h-24 w-20 rounded-lg border border-line object-cover"
+                            className="h-20 w-16 rounded-xl border border-line object-cover shadow-xs"
                           />
-                          <div className="flex flex-col gap-2">
+                          <div className="flex flex-wrap gap-2">
                             <Button
                               variant="secondary"
                               size="sm"
@@ -1405,7 +1655,7 @@ export function CvBuilder({
                           : t("templates.photoInvalid")}
                       </p>
                     ) : (
-                      <p className="mt-2 text-xs text-muted">
+                      <p className="mt-2 text-[11px] text-muted">
                         {t("templates.photoHint")}
                       </p>
                     )}
@@ -1429,6 +1679,8 @@ export function CvBuilder({
               <SectionCard
                 icon="edit"
                 title={t("templates.sectionSummary")}
+                open={openSections.summary}
+                onToggle={() => toggleSection("summary")}
                 onSectionRef={bindSection("summary")}
               >
                 <Textarea
@@ -1444,9 +1696,12 @@ export function CvBuilder({
                 title={t("templates.sectionExperience")}
                 count={cv.experience.length}
                 addLabel={t("templates.addExperience")}
-                onAdd={() =>
-                  updateList("experience", (l) => [...l, emptyExperience()])
-                }
+                open={openSections.experience}
+                onToggle={() => toggleSection("experience")}
+                onAdd={() => {
+                  openSection("experience");
+                  updateList("experience", (l) => [...l, emptyExperience()]);
+                }}
                 onSectionRef={bindSection("experience")}
               >
                 <div className="space-y-3">
@@ -1455,6 +1710,7 @@ export function CvBuilder({
                       key={entry.id}
                       index={index}
                       count={cv.experience.length}
+                      title={[entry.jobTitle, entry.company].filter(Boolean).join(" · ") || undefined}
                       onMoveUp={() =>
                         updateList("experience", (l) => moveEntry(l, index, -1))
                       }
@@ -1583,9 +1839,12 @@ export function CvBuilder({
                 title={t("templates.sectionEducation")}
                 count={cv.education.length}
                 addLabel={t("templates.addEducation")}
-                onAdd={() =>
-                  updateList("education", (l) => [...l, emptyEducation()])
-                }
+                open={openSections.education}
+                onToggle={() => toggleSection("education")}
+                onAdd={() => {
+                  openSection("education");
+                  updateList("education", (l) => [...l, emptyEducation()]);
+                }}
                 onSectionRef={bindSection("education")}
               >
                 <div className="space-y-3">
@@ -1594,6 +1853,7 @@ export function CvBuilder({
                       key={entry.id}
                       index={index}
                       count={cv.education.length}
+                      title={[entry.degree, entry.institution].filter(Boolean).join(" · ") || undefined}
                       onMoveUp={() =>
                         updateList("education", (l) => moveEntry(l, index, -1))
                       }
@@ -1683,6 +1943,8 @@ export function CvBuilder({
                 icon="spark"
                 title={t("templates.sectionSkills")}
                 count={cv.skills.length}
+                open={openSections.skills}
+                onToggle={() => toggleSection("skills")}
                 onSectionRef={bindSection("skills")}
               >
                 <ChipInput
@@ -1703,9 +1965,12 @@ export function CvBuilder({
                 title={t("templates.sectionLanguages")}
                 count={cv.languages.length}
                 addLabel={t("templates.addLanguage")}
-                onAdd={() =>
-                  updateList("languages", (l) => [...l, emptyLanguage()])
-                }
+                open={openSections.languages}
+                onToggle={() => toggleSection("languages")}
+                onAdd={() => {
+                  openSection("languages");
+                  updateList("languages", (l) => [...l, emptyLanguage()]);
+                }}
                 onSectionRef={bindSection("languages")}
               >
                 <div className="space-y-3">
@@ -1714,6 +1979,7 @@ export function CvBuilder({
                       key={entry.id}
                       index={index}
                       count={cv.languages.length}
+                      title={[entry.language, entry.level].filter(Boolean).join(" — ") || undefined}
                       onMoveUp={() =>
                         updateList("languages", (l) => moveEntry(l, index, -1))
                       }
@@ -1724,7 +1990,7 @@ export function CvBuilder({
                         updateList("languages", (l) => removeEntry(l, index))
                       }
                     >
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid gap-3 sm:grid-cols-2">
                         <Input
                           label={t("templates.language")}
                           value={entry.language}
@@ -1757,9 +2023,12 @@ export function CvBuilder({
                 title={t("templates.sectionCertificates")}
                 count={cv.certificates.length}
                 addLabel={t("templates.addCertificate")}
-                onAdd={() =>
-                  updateList("certificates", (l) => [...l, emptyCertificate()])
-                }
+                open={openSections.certificates}
+                onToggle={() => toggleSection("certificates")}
+                onAdd={() => {
+                  openSection("certificates");
+                  updateList("certificates", (l) => [...l, emptyCertificate()]);
+                }}
                 onSectionRef={bindSection("certificates")}
               >
                 <div className="space-y-3">
@@ -1768,6 +2037,7 @@ export function CvBuilder({
                       key={entry.id}
                       index={index}
                       count={cv.certificates.length}
+                      title={[entry.name, entry.issuer].filter(Boolean).join(" · ") || undefined}
                       onMoveUp={() =>
                         updateList("certificates", (l) => moveEntry(l, index, -1))
                       }
@@ -1836,9 +2106,12 @@ export function CvBuilder({
                 title={t("templates.sectionProjects")}
                 count={cv.projects.length}
                 addLabel={t("templates.addProject")}
-                onAdd={() =>
-                  updateList("projects", (l) => [...l, emptyProject()])
-                }
+                open={openSections.projects}
+                onToggle={() => toggleSection("projects")}
+                onAdd={() => {
+                  openSection("projects");
+                  updateList("projects", (l) => [...l, emptyProject()]);
+                }}
                 onSectionRef={bindSection("projects")}
               >
                 <div className="space-y-3">
@@ -1847,6 +2120,7 @@ export function CvBuilder({
                       key={entry.id}
                       index={index}
                       count={cv.projects.length}
+                      title={[entry.name, entry.role].filter(Boolean).join(" · ") || undefined}
                       onMoveUp={() =>
                         updateList("projects", (l) => moveEntry(l, index, -1))
                       }
@@ -1926,6 +2200,8 @@ export function CvBuilder({
                 icon="target"
                 title={t("templates.sectionInterests")}
                 count={cv.interests.length}
+                open={openSections.interests}
+                onToggle={() => toggleSection("interests")}
                 onSectionRef={bindSection("interests")}
               >
                 <ChipInput
@@ -1949,7 +2225,7 @@ export function CvBuilder({
             />
             ) : (
             /* Desktop "Preview" tab: the A4 sheet, centered full-width. */
-            <div className="mx-auto max-w-2xl">{previewBlock}</div>
+            <div className="mx-auto max-w-4xl">{previewStage}</div>
             )}
           </div>
 
@@ -1968,7 +2244,7 @@ export function CvBuilder({
             <div
               className={`min-w-0 lg:sticky lg:top-20 ${mobileView === "preview" ? "" : "hidden lg:block"}`}
             >
-              {previewBlock}
+              {previewStage}
             </div>
           )}
         </div>

@@ -113,9 +113,14 @@ const fmt = (v: number, decimals: number) => (decimals > 0 ? v.toFixed(decimals)
 
 function PanelCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card as="section" className="p-4 sm:p-5">
-      <h3 className="mb-4 text-sm font-bold text-ink">{title}</h3>
-      <div className="space-y-5">{children}</div>
+    <Card
+      as="section"
+      className="overflow-hidden rounded-2xl border border-line bg-surface p-0 shadow-[var(--shadow-card)]"
+    >
+      <div className="border-b border-line/70 bg-surface-2/30 px-4 py-3 sm:px-5">
+        <h3 className="text-sm font-bold tracking-tight text-ink">{title}</h3>
+      </div>
+      <div className="space-y-5 p-4 sm:p-5">{children}</div>
     </Card>
   );
 }
@@ -590,11 +595,11 @@ export function CvCustomizationPanel({
   };
 
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      {/* ------------------------- Category rail ------------------------- */}
+    <div className="flex flex-col gap-3.5">
+      {/* ------------------------- Category strip ------------------------ */}
       <nav
         aria-label={t("templates.tabCustomize")}
-        className="flex shrink-0 gap-1.5 overflow-x-auto pb-1 lg:max-h-[calc(100vh-11rem)] lg:w-40 lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:pb-0 lg:pe-1"
+        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-line bg-surface p-2 shadow-sm sm:flex-wrap sm:overflow-x-visible"
       >
         {CATEGORIES.map((c) => (
           <button
@@ -602,20 +607,20 @@ export function CvCustomizationPanel({
             type="button"
             aria-pressed={active === c.id}
             onClick={() => setActive(c.id)}
-            className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition-colors lg:w-full ${
+            className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
               active === c.id
-                ? "bg-accent text-white"
-                : "bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                ? "bg-accent text-white shadow-xs"
+                : "bg-surface-2/60 text-muted hover:bg-surface-2 hover:text-ink"
             }`}
           >
-            <Icon name={c.icon} size={14} strokeWidth={2} />
+            <Icon name={c.icon} size={13} strokeWidth={2} />
             {t(c.labelKey)}
           </button>
         ))}
       </nav>
 
       {/* --------------------------- Active panel ------------------------- */}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         {active === "layout" && (
           <PanelCard title={t("templates.catLayout")}>
             <ColumnPicker

@@ -173,15 +173,15 @@ export function CvTemplateSelector({
               role="radio"
               aria-checked={isSel}
               onClick={() => onSelect(id)}
-              className={`group relative overflow-hidden rounded-2xl border text-left transition-all focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25 ${
+              className={`group relative overflow-hidden rounded-2xl border bg-surface text-start transition-all duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/25 ${
                 isSel
-                  ? "border-accent shadow-[0_0_0_1.5px_var(--accent)]"
-                  : "border-line hover:border-line-strong"
+                  ? "border-accent shadow-[0_0_0_2px_var(--accent),var(--shadow-float)]"
+                  : "border-line shadow-[var(--shadow-card)] hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[var(--shadow-float)]"
               }`}
             >
               {isSel && (
-                <span className="absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-white shadow">
-                  <Icon name="check" size={13} strokeWidth={2.5} />
+                <span className="absolute top-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-accent text-white shadow-md">
+                  <Icon name="check" size={14} strokeWidth={2.75} />
                 </span>
               )}
               {/* Scaled live miniature (the actual renderer, demo/user data). */}
@@ -208,15 +208,22 @@ export function CvTemplateSelector({
                 </div>
               )}
               <div className={`bg-surface ${large ? "px-4 py-3.5" : "px-3.5 py-3"}`}>
-                <div
-                  className={
-                    large ? "text-sm font-bold text-ink" : "text-[13px] font-bold text-ink"
-                  }
-                >
-                  {t(TEMPLATE_NAME_KEYS[id])}
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className={
+                      large ? "text-sm font-bold text-ink" : "text-[13px] font-bold text-ink"
+                    }
+                  >
+                    {t(TEMPLATE_NAME_KEYS[id])}
+                  </div>
+                  {isSel && (
+                    <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent">
+                      ✓
+                    </span>
+                  )}
                 </div>
                 <div
-                  className={`mt-0.5 leading-4 text-muted ${
+                  className={`mt-1 leading-4 text-muted ${
                     large ? "text-xs" : "text-[11px]"
                   }`}
                 >

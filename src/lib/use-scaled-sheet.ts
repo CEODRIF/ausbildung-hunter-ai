@@ -81,12 +81,14 @@ export interface ScaledSheetOptions {
   sheetMinHeight: number;
   /** Preview tab active (mobile) — triggers the post-layout re-measure. */
   active: boolean;
+  /** Optional state key (e.g. step/view) that re-attaches the observer whenever the preview container mounts or moves. */
+  remountKey?: string | number | boolean;
 }
 
 export function useScaledSheet(
   outerRef: RefObject<HTMLElement | null>,
   sheetRef: RefObject<HTMLElement | null>,
-  { sheetWidth, sheetMinHeight, active }: ScaledSheetOptions,
+  { sheetWidth, sheetMinHeight, active, remountKey }: ScaledSheetOptions,
 ) {
   const [scale, setScale] = useState(1);
   const [sheetHeight, setSheetHeight] = useState(sheetMinHeight);
@@ -127,7 +129,7 @@ export function useScaledSheet(
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
     };
-  }, [outerRef, sheetRef, sheetWidth, sheetMinHeight, active]);
+  }, [outerRef, sheetRef, sheetWidth, sheetMinHeight, active, remountKey]);
 
   return { scale, sheetHeight };
 }
