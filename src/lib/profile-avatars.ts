@@ -2,13 +2,13 @@
  * Canonical profile-avatar registry (pure module — safe on client AND
  * server; no "server-only" import, no I/O).
  *
- * The profile avatar gallery ships exactly 10 ORIGINAL vector avatars,
- * hand-authored in-repo at `public/profile-avatars/avatar-01.svg` …
- * `avatar-10.svg` (1:1, 256×256 viewBox, ~1 KB each). Users persist an
- * IDENTIFIER (`avatar-01` … `avatar-10`), never a URL: the only mapping
- * between that identifier and a concrete asset is this module, and the
- * server validates every incoming identifier against `PROFILE_AVATAR_IDS`
- * before it can be written. No arbitrary URLs, no HTML/SVG uploads, no
+ * The profile avatar gallery ships exactly 10 ORIGINAL photorealistic nature,
+ * forest, and night-sky avatars, bundled in-repo at
+ * `public/profile-avatars/avatar-01.webp` … `avatar-10.webp` (1:1, 512×512).
+ * Users persist an IDENTIFIER (`avatar-01` … `avatar-10`), never a URL: the
+ * only mapping between that identifier and a concrete asset is this module,
+ * and the server validates every incoming identifier against
+ * `PROFILE_AVATAR_IDS` before it can be written. No arbitrary URLs, no
  * external image services — by construction the avatar input space is a
  * closed allowlist of 10 local assets.
  *
@@ -36,7 +36,7 @@ export const PROFILE_AVATAR_IDS = [
 export type ProfileAvatarId = (typeof PROFILE_AVATAR_IDS)[number];
 
 /** Local asset extension for the bundled gallery avatars. */
-export const PROFILE_AVATAR_ASSET_EXT = "svg" as const;
+export const PROFILE_AVATAR_ASSET_EXT = "webp" as const;
 
 /**
  * Allowlist check: true only for one of the 10 canonical identifiers.

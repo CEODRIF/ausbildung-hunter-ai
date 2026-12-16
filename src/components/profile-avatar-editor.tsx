@@ -195,7 +195,7 @@ export function ProfileAvatarEditor({
               <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-faint">
                 {t("profile.page.edit.chooseAvatar")}
               </p>
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-5 gap-2.5">
                 {PROFILE_AVATAR_IDS.map((id) => {
                   const selected = avatar === id;
                   return (
@@ -212,24 +212,26 @@ export function ProfileAvatarEditor({
                           fd.set("avatar", id);
                         })
                       }
-                      className={`group relative rounded-2xl border-2 p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-60 ${
+                      className={`group relative mx-auto flex h-12 w-12 items-center justify-center rounded-full p-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:opacity-60 sm:h-13 sm:w-13 ${
                         selected
-                          ? "border-accent bg-accent-soft"
-                          : "border-line-strong bg-surface hover:border-accent/50"
+                          ? "ring-2 ring-accent ring-offset-2 ring-offset-[var(--surface)]"
+                          : "ring-1 ring-line-strong hover:ring-2 hover:ring-accent/60"
                       }`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- bundled local SVG, intrinsic 256×256 */}
-                      <img
-                        src={avatarAssetPath(id)}
-                        width={256}
-                        height={256}
-                        alt=""
-                        className="h-10 w-10 rounded-lg"
-                      />
+                      <span className="h-full w-full overflow-hidden rounded-full bg-surface-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- bundled local 512×512 photorealistic WebP */}
+                        <img
+                          src={avatarAssetPath(id)}
+                          width={512}
+                          height={512}
+                          alt=""
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-110"
+                        />
+                      </span>
                       {selected && (
                         <span
                           aria-hidden="true"
-                          className="absolute -end-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white ring-2 ring-[var(--surface)]"
+                          className="absolute -end-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white shadow-sm ring-2 ring-[var(--surface)]"
                         >
                           <Icon name="check" size={11} />
                         </span>

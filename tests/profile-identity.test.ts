@@ -208,7 +208,7 @@ describe("avatar registry (pure)", () => {
     expect(PROFILE_AVATAR_IDS).toHaveLength(10);
     PROFILE_AVATAR_IDS.forEach((id) => {
       expect(id).toMatch(/^avatar-(0[1-9]|10)$/);
-      expect(avatarAssetPath(id)).toBe(`/profile-avatars/${id}.svg`);
+      expect(avatarAssetPath(id)).toBe(`/profile-avatars/${id}.webp`);
     });
     expect(new Set(PROFILE_AVATAR_IDS).size).toBe(10);
   });
@@ -219,11 +219,11 @@ describe("avatar registry (pure)", () => {
       "avatar-00",
       "avatar-11",
       "avatar-101",
-      "avatar-01.svg",
+      "avatar-01.webp",
       "Avatar-01",
       "avatar-01; drop table profiles",
-      "/profile-avatars/avatar-01.svg",
-      "https://evil.example/x.svg",
+      "/profile-avatars/avatar-01.webp",
+      "https://evil.example/x.webp",
       "data:image/svg+xml,<svg></svg>",
       "javascript:alert(1)",
       "",
@@ -235,28 +235,19 @@ describe("avatar registry (pure)", () => {
     for (const value of rejects) expect(isProfileAvatarId(value)).toBe(false);
   });
 
-  it("all 10 asset files exist as original 256×256 SVGs with no external refs", () => {
+  it("all 10 asset files exist as valid local WebP photos", () => {
     const dir = readdirSync("public/profile-avatars");
     expect(dir.sort()).toEqual(
-      PROFILE_AVATAR_IDS.map((id) => `${id}.svg`).sort(),
+      PROFILE_AVATAR_IDS.map((id) => `${id}.webp`).sort(),
     );
     for (const id of PROFILE_AVATAR_IDS) {
-      const svg = readFileSync(`public/profile-avatars/${id}.svg`, "utf8");
-      expect(svg.trimStart().startsWith("<svg")).toBe(true);
-      expect(svg).toMatch(/width="256"/);
-      expect(svg).toMatch(/height="256"/);
-      // Original, self-contained: no REMOTE resource references (the
-      // required SVG namespace URI is not one), no scripts, no embedded
-      // foreign objects, no raster embedding, no user data.
-      expect(svg).not.toMatch(/href\s*=\s*["']/);
-      expect(svg).not.toContain("xlink:href");
-      expect(svg).not.toContain("<image");
-      expect(svg).not.toContain("<script");
-      expect(svg).not.toContain("<foreignObject");
-      expect(svg).not.toContain("<metadata");
-      // Lightweight (spec: 5–20 KB where practical — SVGs are ~1 KB).
-      expect(svg.length).toBeGreaterThan(300);
-      expect(svg.length).toBeLessThan(20_000);
+      const buf = readFileSync(`public/profile-avatars/${id}.webp`);
+      // Valid RIFF....WEBP magic bytes
+      expect(buf.subarray(0, 4).toString("ascii")).toBe("RIFF");
+      expect(buf.subarray(8, 12).toString("ascii")).toBe("WEBP");
+      // Lightweight and crisp (512×512 WebP, well under 200 KB each).
+      expect(buf.length).toBeGreaterThan(5_000);
+      expect(buf.length).toBeLessThan(200_000);
     }
   });
 });
@@ -312,7 +303,7 @@ describe("avatar resolution (pure)", () => {
         avatarUrl: "https://cdn.example/a.png",
         fullName: "Yassine Salmi",
       }),
-    ).toEqual({ kind: "asset", id: "avatar-05", src: "/profile-avatars/avatar-05.svg" });
+    ).toEqual({ kind: "asset", id: "avatar-05", src: "/profile-avatars/avatar-05.webp" });
     expect(
       resolveUserAvatar({
         avatarUrl: "https://cdn.example/a.png",
@@ -334,7 +325,7 @@ describe("avatar resolution (pure)", () => {
       }),
     ).toEqual({ kind: "url", src: "https://cdn.example/a.png" });
     expect(
-      resolveUserAvatar({ avatar: "https://evil.example/x.svg", fullName: "A B" }),
+      resolveUserAvatar({ avatar: "https://evil.example/x.webp", fullName: "A B" }),
     ).toEqual({ kind: "initials", initials: "AB" });
   });
 
@@ -356,7 +347,7 @@ describe("avatar resolution (pure)", () => {
       ),
     );
     expect(srcs).toHaveLength(10);
-    srcs.forEach((src) => expect(src).toMatch(/^\/profile-avatars\/avatar-\d\d\.svg$/));
+    srcs.forEach((src) => expect(src).toMatch(/^\/profile-avatars\/avatar-\d\d\.webp$/));
   });
 });
 
@@ -568,8 +559,8 @@ describe("source contracts", () => {
 
   it("the shared avatar component resolves through the single registry", () => {
     expect(AVATAR).toContain("resolveUserAvatar");
-    expect(AVATAR).toContain('width={256}');
-    expect(AVATAR).toContain('height={256}');
+    expect(AVATAR).toContain('width={512}');
+    expect(AVATAR).toContain('height={512}');
   });
 
   it("the inline editors guard against double submission and expose accessible controls", () => {
