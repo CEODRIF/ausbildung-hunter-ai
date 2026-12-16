@@ -79,6 +79,52 @@ export async function createScan(goal: ScanGoal, files: ScanFileInput[]) {
   return scan.id;
 }
 
+/**
+ * Loads the user's most recently saved candidate profile (checking both the
+ * Auto-Bewerb manual profile and the latest completed scanner profile) so
+ * returning users never have to re-type their CV details from scratch.
+ */
+export async function getLatestSavedManualProfile(
+  userId: string,
+): Promise<CandidateProfile | null> {
+  const admin = createAdminClient();
+  const [autoBewerbRes, scannerRes] = await Promise.all([
+    admin
+      .from("auto_bewerb_profiles")
+      .select("extracted_profile, updated_at")
+      .eq("user_id", userId)
+      .maybeSingle<{ extracted_profile: unknown; updated_at?: string | null }>(),
+    admin
+      .from("candidate_profiles")
+      .select("profile_json, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ profile_json: unknown; updated_at?: string | null }>(),
+  ]);
+
+  const candidates: Array<{ raw: unknown; ts: number }> = [];
+  if (autoBewerbRes.data?.extracted_profile) {
+    candidates.push({
+      raw: autoBewerbRes.data.extracted_profile,
+      ts: Date.parse(autoBewerbRes.data.updated_at ?? "") || 0,
+    });
+  }
+  if (scannerRes.data?.profile_json) {
+    candidates.push({
+      raw: scannerRes.data.profile_json,
+      ts: Date.parse(scannerRes.data.updated_at ?? "") || 0,
+    });
+  }
+  candidates.sort((a, b) => b.ts - a.ts);
+
+  for (const item of candidates) {
+    const parsed = candidateProfileSchema.safeParse(item.raw);
+    if (parsed.success) return parsed.data;
+  }
+  return null;
+}
+
 /** Phase 19 — server-side cap for bulk scan deletion (bounded work per
  *  request: every scan runs the full Phase 16 verification + erasure).
  *  Lives here (not in the "use server" action file) because non-function

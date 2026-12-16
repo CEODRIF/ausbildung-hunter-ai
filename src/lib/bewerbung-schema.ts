@@ -179,8 +179,16 @@ export const scanRequestBodySchema = z
   })
   .strict();
 
+export const manualScanRequestBodySchema = z
+  .object({
+    goal: z.enum(["ausbildung", "arbeit"]),
+    profile: candidateProfileSchema,
+  })
+  .strict();
+
 export type ScanFileReference = z.infer<typeof scanFileReferenceSchema>;
 export type ScanRequestBody = z.infer<typeof scanRequestBodySchema>;
+export type ManualScanRequestBody = z.infer<typeof manualScanRequestBodySchema>;
 
 /**
  * Request payload of POST /api/ai/generate-file.
