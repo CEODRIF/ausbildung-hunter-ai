@@ -73,7 +73,10 @@ export type RateLimitScope =
   // Public landing-page result-count lookup: anonymous (hashed client IP).
   // One request per keystroke-burst against the shared BA client id — 20/min
   // is far above interactive typing (the client debounces) yet caps scraping.
-  | "landing_search_count";
+  | "landing_search_count"
+  | "pdf_export"
+  | "ai_conversations"
+  | "scanner_manage";
 
 /**
  * Per-scope budgets. Rationale:
@@ -146,6 +149,12 @@ export const RATE_LIMITS: Record<
   // Anonymous landing count lookups: generous for debounced typing, tight
   // enough to stop a script walking the BA source through the public page.
   landing_search_count: { max: 20, windowSeconds: 60 },
+  // On-demand PDF rendering (preview + download): 30/min caps CPU floods.
+  pdf_export: { max: 30, windowSeconds: 60 },
+  // AI conversations CRUD & generated file downloads: 60/min.
+  ai_conversations: { max: 60, windowSeconds: 60 },
+  // Bewerbung-scanner item PATCH/DELETE: 30/min.
+  scanner_manage: { max: 30, windowSeconds: 60 },
 };
 
 export function rateLimitKey(scope: RateLimitScope, userId: string): string {

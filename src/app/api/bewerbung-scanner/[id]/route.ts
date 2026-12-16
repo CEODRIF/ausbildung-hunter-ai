@@ -2,14 +2,25 @@ import { NextResponse } from "next/server";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { deleteScan, updateCandidateProfile } from "@/lib/bewerbung-scanner";
 import { candidateProfileSchema } from "@/lib/bewerbung-schema";
+import { sanitizePublicError } from "@/lib/ai-security";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { user } = await getCurrentUserAndProfile();
-  if (!user)
+  const { user, profile } = await getCurrentUserAndProfile();
+  if (!user || !profile || profile.account_status !== "active")
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = await checkRateLimit("scanner_manage", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+
+  const id = (await params).id;
+  if (!UUID_RE.test(id))
+    return NextResponse.json({ error: "Scan not found." }, { status: 404 });
+
   const body = (await request.json().catch(() => ({}))) as {
     profile?: unknown;
   };
@@ -20,16 +31,12 @@ export async function PATCH(
       { status: 400 },
     );
   try {
-    const profile = await updateCandidateProfile(
-      (await params).id,
-      parsed.data,
-    );
-    return NextResponse.json(profile);
+    const updated = await updateCandidateProfile(id, parsed.data);
+    return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error ? error.message : "Unable to save profile.",
+        error: sanitizePublicError(error, "Unable to save profile."),
       },
       { status: 400 },
     );
@@ -43,13 +50,14 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const { user } = await getCurrentUserAndProfile();
-  if (!user)
+  const { user, profile } = await getCurrentUserAndProfile();
+  if (!user || !profile || profile.account_status !== "active")
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = await checkRateLimit("scanner_manage", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+
   const id = (await params).id;
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (!UUID_RE.test(id))
     return NextResponse.json({ error: "Scan not found." }, { status: 404 });
   try {
     const result = await deleteScan(id);

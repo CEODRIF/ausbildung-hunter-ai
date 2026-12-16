@@ -1,9 +1,20 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function safeAttachmentFilename(name: string): string {
+  const cleaned = name
+    .replace(/[\r\n\u0000-\u001f\u007f"\\/]/g, "_")
+    .trim()
+    .slice(0, 120);
+  return cleaned || "download";
+}
 
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const supabase = await createClient();
@@ -12,7 +23,13 @@ export async function GET(
   } = await supabase.auth.getUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = await checkRateLimit("ai_conversations", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+
   const id = (await params).id;
+  if (!UUID_RE.test(id))
+    return NextResponse.json({ error: "File not found." }, { status: 404 });
+
   const admin = createAdminClient();
   const { data: file, error } = await admin
     .from("ai_generated_files")
@@ -29,8 +46,9 @@ export async function GET(
     return NextResponse.json({ error: "File unavailable." }, { status: 404 });
   return new Response(data, {
     headers: {
-      "content-type": file.mime_type,
-      "content-disposition": `attachment; filename="${file.filename.replace(/"/g, "")}"`,
+      "content-type": file.mime_type || "application/octet-stream",
+      "content-disposition": `attachment; filename="${safeAttachmentFilename(file.filename)}"`,
+      "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",
     },
   });
@@ -49,10 +67,11 @@ export async function DELETE(
   } = await supabase.auth.getUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const limited = await checkRateLimit("ai_conversations", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+
   const id = (await params).id;
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (!UUID_RE.test(id))
     return NextResponse.json({ error: "File not found." }, { status: 404 });
   const admin = createAdminClient();
   const { data: file, error } = await admin

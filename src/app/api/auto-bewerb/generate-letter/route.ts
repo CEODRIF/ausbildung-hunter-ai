@@ -21,6 +21,7 @@ import { parseJsonObject } from "@/lib/studio/prompts";
 import { autoBewerbLetterSchema } from "@/lib/auto-bewerb/schema";
 import { getAutoBewerbCompany, getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
 import { AIProviderError } from "@/lib/ai-provider";
+import { sanitizePublicError } from "@/lib/ai-security";
 import { getCoverLetterTemplate } from "@/lib/auto-bewerb/letter-templates";
 import { selectBestCoverLetterTemplate } from "@/lib/auto-bewerb/letter-template-match";
 import { buildDeterministicTemplateLetter } from "@/lib/auto-bewerb/letter-fallback";
@@ -380,7 +381,7 @@ export async function POST(request: Request) {
         }
       }
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "AI request failed." },
+        { error: sanitizePublicError(error, "AI request failed.") },
         { status: 400 },
       );
     }
@@ -596,7 +597,7 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "AI request failed." },
+      { error: sanitizePublicError(error, "AI request failed.") },
       { status: 400 },
     );
   }

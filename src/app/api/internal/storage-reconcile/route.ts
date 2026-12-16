@@ -5,6 +5,7 @@ import {
   MAX_MAX_DELETES,
   reconcileStorage,
 } from "@/lib/storage-reconcile";
+import { verifyConstantTimeSecret } from "@/lib/server-secret";
 
 /**
  * Phase 17 — scheduled storage orphan reconciliation (janitor).
@@ -28,7 +29,7 @@ const reconcileBody = z
 export async function POST(request: Request) {
   const configuredSecret = process.env.EMAIL_WORKER_SECRET;
   const suppliedSecret = request.headers.get("x-email-worker-secret");
-  if (!configuredSecret || suppliedSecret !== configuredSecret)
+  if (!configuredSecret || !verifyConstantTimeSecret(configuredSecret, suppliedSecret))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   let body: unknown;

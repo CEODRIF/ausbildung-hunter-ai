@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processBewSendBatch } from "@/lib/bewerbung-engine";
+import { verifyConstantTimeSecret } from "@/lib/server-secret";
 
 /**
  * Internal Bewerbung-Automation drain trigger (mirror of /api/internal/
@@ -16,7 +17,7 @@ import { processBewSendBatch } from "@/lib/bewerbung-engine";
 export async function POST(request: Request) {
   const configuredSecret = process.env.EMAIL_WORKER_SECRET;
   const suppliedSecret = request.headers.get("x-email-worker-secret");
-  if (!configuredSecret || suppliedSecret !== configuredSecret)
+  if (!configuredSecret || !verifyConstantTimeSecret(configuredSecret, suppliedSecret))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = (await request.json().catch(() => ({}))) as {
     userId?: string;

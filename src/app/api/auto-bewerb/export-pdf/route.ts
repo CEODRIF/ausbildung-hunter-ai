@@ -8,6 +8,7 @@ import {
 import { emailBodyToHtml } from "@/lib/studio";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { autoBewerbLetterSchema } from "@/lib/auto-bewerb/schema";
 import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "@/lib/auto-bewerb/cv-pdf";
 import {
@@ -20,6 +21,8 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * AUTO BEWERB — PDF export of a company's REVIEWED documents (preview /
@@ -48,11 +51,14 @@ export async function GET(request: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const limited = await checkRateLimit("pdf_export", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+
   const url = new URL(request.url);
   const companyId = url.searchParams.get("companyId") ?? "";
   const doc = url.searchParams.get("doc");
   const preview = url.searchParams.get("preview") === "1";
-  if (!companyId || (doc !== "cv" && doc !== "letter")) {
+  if (!UUID_RE.test(companyId) || (doc !== "cv" && doc !== "letter")) {
     return NextResponse.json({ error: "companyId and doc (cv|letter) are required." }, { status: 400 });
   }
 

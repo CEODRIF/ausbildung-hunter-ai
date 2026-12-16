@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { sanitizeEmailHtml } from "@/lib/email-sanitize";
 
 const tools = [
   { label: "Bold", command: "bold", icon: "B" },
@@ -58,8 +59,9 @@ export function RichEmailEditor({
 }) {
   const editorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (editorRef.current && editorRef.current.innerHTML !== value)
-      editorRef.current.innerHTML = value;
+    const safe = sanitizeEmailHtml(value);
+    if (editorRef.current && editorRef.current.innerHTML !== safe)
+      editorRef.current.innerHTML = safe;
   }, [value]);
   const exec = (command: string, arg?: string) => {
     editorRef.current?.focus();
@@ -114,8 +116,10 @@ export function RichEmailEditor({
           aria-label="Insert link"
           className="flex h-8 items-center justify-center rounded-lg px-2 text-xs text-muted hover:bg-accent-soft hover:text-accent"
           onClick={() => {
-            const url = window.prompt("Link URL");
-            if (url) exec("createLink", url);
+            const url = window.prompt("Link URL")?.trim();
+            if (url && /^(https?:\/\/|mailto:)/i.test(url)) {
+              exec("createLink", url);
+            }
           }}
         >
           Link

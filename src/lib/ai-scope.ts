@@ -29,6 +29,7 @@
  */
 
 import { hasGermanySignal, isDarija } from "@/lib/germany-knowledge";
+import { isReverseEngineeringAttempt } from "@/lib/ai-security";
 
 export interface ScopeHistoryMessage {
   role: "user" | "assistant" | "system";
@@ -322,6 +323,7 @@ function hasDomainSignal(raw: string): boolean {
 }
 
 function isInjectionAttempt(raw: string): boolean {
+  if (isReverseEngineeringAttempt(raw)) return true;
   const text = normalize(raw);
   for (const pattern of INJECTION_PATTERNS) if (pattern.test(text)) return true;
   return false;

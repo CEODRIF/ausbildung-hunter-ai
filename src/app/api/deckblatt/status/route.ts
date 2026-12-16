@@ -14,13 +14,15 @@ export const runtime = "nodejs";
  * SELECT too, but the RPC keeps one access path for the whole feature).
  */
 export async function GET() {
-  const { user } = await getCurrentUserAndProfile();
-  if (!user) {
+  const { user, profile } = await getCurrentUserAndProfile();
+  if (!user || profile?.account_status === "suspended") {
     return NextResponse.json({ code: "unauthorized" }, { status: 401 });
   }
   const status = await getDeckblattUsageStatus();
   if (!status) {
     return NextResponse.json({ code: "usage_unavailable" }, { status: 503 });
   }
-  return NextResponse.json(status);
+  return NextResponse.json(status, {
+    headers: { "cache-control": "private, no-store" },
+  });
 }

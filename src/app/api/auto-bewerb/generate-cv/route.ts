@@ -11,6 +11,7 @@ import { formatProfileForPrompt } from "@/lib/templates/cover-letter";
 import { createClient } from "@/lib/supabase/server";
 import { importCandidateProfileToCv, resolveCvTemplateId } from "@/lib/templates/cv";
 import { AIProviderError } from "@/lib/ai-provider";
+import { sanitizePublicError } from "@/lib/ai-security";
 import { collectAddableSkillTerms, verifyCvAgainstAd } from "@/lib/auto-bewerb/cv-verification";
 import { buildDeterministicTailoredCv, mergeTailoredCvDocument } from "@/lib/auto-bewerb/tailored-cv";
 import {
@@ -328,7 +329,7 @@ export async function POST(request: Request) {
         }
       }
       return NextResponse.json(
-        { error: error instanceof Error ? error.message : "AI request failed." },
+        { error: sanitizePublicError(error, "AI request failed.") },
         { status: 400 },
       );
     }
@@ -518,7 +519,7 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "AI request failed." },
+      { error: sanitizePublicError(error, "AI request failed.") },
       { status: 400 },
     );
   }

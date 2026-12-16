@@ -24,7 +24,16 @@ function first(value: string | string[] | undefined): string | undefined {
 
 /** Only same-origin relative paths are honored — no open redirects. */
 function safeNext(value: string | undefined): string {
-  if (value && value.startsWith("/") && !value.startsWith("//")) return value;
+  if (
+    value &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.startsWith("/\\") &&
+    !value.includes("\\") &&
+    !/[\u0000-\u001f\u007f]/.test(value)
+  ) {
+    return value;
+  }
   return "/onboarding";
 }
 

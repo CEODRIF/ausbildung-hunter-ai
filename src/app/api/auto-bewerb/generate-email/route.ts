@@ -11,6 +11,7 @@ import { parseJsonObject } from "@/lib/studio/prompts";
 import { studioEmailDraftSchema } from "@/lib/studio/schema";
 import { formatProfileForPrompt } from "@/lib/templates/cover-letter";
 import { AIProviderError } from "@/lib/ai-provider";
+import { sanitizePublicError } from "@/lib/ai-security";
 import {
   AUTO_BEWERB_EMAIL_SYSTEM_PROMPT,
   buildAutoBewerbEmailTemplatePrompt,
@@ -155,7 +156,7 @@ export async function POST(request: Request) {
       );
     }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "AI request failed." },
+      { error: sanitizePublicError(error, "AI request failed.") },
       { status: 400 },
     );
   }

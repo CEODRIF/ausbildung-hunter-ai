@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { processCampaignBatch } from "@/lib/email-campaigns";
+import { verifyConstantTimeSecret } from "@/lib/server-secret";
 
 export async function POST(request: Request) {
   const configuredSecret = process.env.EMAIL_WORKER_SECRET;
   const suppliedSecret = request.headers.get("x-email-worker-secret");
-  if (!configuredSecret || suppliedSecret !== configuredSecret)
+  if (!configuredSecret || !verifyConstantTimeSecret(configuredSecret, suppliedSecret))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = (await request.json().catch(() => ({}))) as {
     userId?: string;

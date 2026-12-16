@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { verifyConstantTimeSecret } from "@/lib/server-secret";
 
 /**
  * Phase 14 — worker work-discovery endpoint.
@@ -16,7 +17,7 @@ const claimBody = z.object({}).strict();
 export async function POST(request: Request) {
   const configuredSecret = process.env.EMAIL_WORKER_SECRET;
   const suppliedSecret = request.headers.get("x-email-worker-secret");
-  if (!configuredSecret || suppliedSecret !== configuredSecret)
+  if (!configuredSecret || !verifyConstantTimeSecret(configuredSecret, suppliedSecret))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   let body: unknown;

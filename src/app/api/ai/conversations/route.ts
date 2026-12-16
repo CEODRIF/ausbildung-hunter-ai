@@ -7,9 +7,10 @@ import {
   listConversations,
   renameConversation,
 } from "@/lib/ai-service";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 /**
- * Explicit session gate for every handler.
+ * Explicit session + rate-limit gate for every handler.
  *
  * The service functions check the session themselves, but they THROW, and the
  * catch blocks below answer 400 — so an unauthenticated request used to be
@@ -17,13 +18,15 @@ import {
  * failure from the client). Ownership of the addressed conversation is still
  * enforced inside the service (every statement is scoped to the session user).
  */
-async function isUnauthenticated(): Promise<boolean> {
+async function gateRequest(): Promise<NextResponse | null> {
   const { user, profile } = await getCurrentUserAndProfile();
-  return !user || !profile || profile.account_status !== "active";
+  if (!user || !profile || profile.account_status !== "active") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const limited = await checkRateLimit("ai_conversations", user.id);
+  if (!limited.allowed) return tooManyRequests(limited);
+  return null;
 }
-
-const unauthorized = () =>
-  NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
 const createBodySchema = z
   .object({ title: z.string().trim().min(1).max(200).optional() })
@@ -39,9 +42,12 @@ const renameBodySchema = z
 const deleteBodySchema = z.object({ id: z.string().uuid() }).strict();
 
 export async function GET() {
-  if (await isUnauthenticated()) return unauthorized();
+  const denied = await gateRequest();
+  if (denied) return denied;
   try {
-    return NextResponse.json(await listConversations());
+    return NextResponse.json(await listConversations(), {
+      headers: { "cache-control": "private, no-store" },
+    });
   } catch {
     return NextResponse.json(
       { error: "Unable to load conversations." },
@@ -51,7 +57,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (await isUnauthenticated()) return unauthorized();
+  const denied = await gateRequest();
+  if (denied) return denied;
   const parsed = createBodySchema.safeParse(
     await request.json().catch(() => ({})),
   );
@@ -68,7 +75,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  if (await isUnauthenticated()) return unauthorized();
+  const denied = await gateRequest();
+  if (denied) return denied;
   const parsed = renameBodySchema.safeParse(
     await request.json().catch(() => ({})),
   );
@@ -89,7 +97,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (await isUnauthenticated()) return unauthorized();
+  const denied = await gateRequest();
+  if (denied) return denied;
   const parsed = deleteBodySchema.safeParse(
     await request.json().catch(() => ({})),
   );

@@ -19,6 +19,10 @@ import {
   isResumeRequest,
   SCOPE_REDIRECTS,
 } from "@/lib/ai-scope";
+import {
+  sanitizePublicError,
+  scrubAiOutputLeakage,
+} from "@/lib/ai-security";
 import { buildSearchContextBlock } from "@/lib/germany-knowledge";
 import { researchGermany } from "@/lib/germany-research";
 import {
@@ -211,7 +215,10 @@ export async function POST(request: Request) {
     }
     let complete = "";
     let persisted = false;
+    let leakDetected = false;
+    const replyLang = detectUILanguage(body.content || "");
     const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
     // Settle the dedicated-feature reservation (cover letter or resume)
     // exactly once: a document that was actually generated (any content
     // delivered) is consumed; an empty stream is released so a failed op
@@ -236,11 +243,12 @@ export async function POST(request: Request) {
     const persist = async () => {
       if (persisted || !complete.trim()) return null;
       persisted = true;
+      const scrubbed = scrubAiOutputLeakage(complete, replyLang);
       try {
         return await saveAssistantMessage(
           user.id,
           body.conversationId!,
-          complete,
+          scrubbed.text,
         );
       } catch (error) {
         console.error("[ai-chat] failed to persist assistant message", error);
@@ -255,7 +263,18 @@ export async function POST(request: Request) {
     const transformer: CancelableTransformer = {
       transform(chunk, controller) {
         delivered = true;
-        complete += new TextDecoder().decode(chunk);
+        complete += decoder.decode(chunk, { stream: true });
+        if (leakDetected) return;
+        const checked = scrubAiOutputLeakage(complete, replyLang);
+        if (checked.redacted) {
+          leakDetected = true;
+          console.warn(
+            "[ai-chat] blocked potential prompt leakage in model output",
+            JSON.stringify({ conversationId: body.conversationId }),
+          );
+          controller.enqueue(encoder.encode("\n\n" + checked.text));
+          return;
+        }
         controller.enqueue(chunk);
       },
       async flush(controller) {
@@ -283,7 +302,7 @@ export async function POST(request: Request) {
     return new Response(transformed, {
       headers: {
         "content-type": "text/plain; charset=utf-8",
-        "cache-control": "no-cache",
+        "cache-control": "no-store, no-cache",
         // Never buffer this stream in intermediate proxies (nginx-style
         // gateways) — the first chunk must reach the client immediately.
         "x-accel-buffering": "no",
@@ -304,7 +323,7 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "AI request failed." },
+      { error: sanitizePublicError(error, "AI request failed.") },
       { status: 400 },
     );
   }

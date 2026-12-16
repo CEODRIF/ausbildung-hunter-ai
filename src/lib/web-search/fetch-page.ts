@@ -108,12 +108,61 @@ function isPrivateIPv4(ip: string): boolean {
 function isPrivateIPv6(ip: string): boolean {
   const lower = ip.toLowerCase();
   if (lower === "::" || lower === "::1") return true;
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // ULA
-  if (lower.startsWith("fe8")) return true; // link-local
+  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // ULA (fc00::/7)
+  if (/^fe[89ab]/.test(lower)) return true; // link-local (fe80::/10)
+  if (lower.startsWith("ff")) return true; // multicast (ff00::/8)
+  if (lower.startsWith("64:ff9b:") || lower.startsWith("2002:") || lower.startsWith("100::")) {
+    return true; // NAT64 / 6to4 / discard
+  }
   if (lower.startsWith("::ffff:")) {
     return isPrivateIPv4(lower.slice(7)); // IPv4-mapped
   }
   return false;
+}
+
+const MAX_REDIRECT_HOPS = 5;
+
+/**
+ * Execute an HTTP GET while re-validating EVERY redirect hop against the SSRF
+ * guard (`https:`, no credentials, public DNS target). Prevents open-redirect
+ * SSRF bypasses where a public host 302-redirects to `http://169.254.169.254`
+ * or loopback.
+ */
+async function fetchWithSafeRedirects(
+  initialUrl: URL,
+  init: Omit<RequestInit, "redirect">,
+): Promise<{ response: Response; finalUrl: string } | "unsafe_redirect"> {
+  let current = initialUrl;
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const response = await fetch(current.toString(), {
+      ...init,
+      redirect: "manual",
+    });
+    if (
+      response.status >= 300 &&
+      response.status < 400 &&
+      response.headers.has("location")
+    ) {
+      if (hop === MAX_REDIRECT_HOPS) return "unsafe_redirect";
+      const location = response.headers.get("location") ?? "";
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        return "unsafe_redirect";
+      }
+      if (next.protocol !== "https:" || next.username || next.password) {
+        return "unsafe_redirect";
+      }
+      if (!(await assertPublicTarget(next.hostname))) {
+        return "unsafe_redirect";
+      }
+      current = next;
+      continue;
+    }
+    return { response, finalUrl: current.toString() };
+  }
+  return "unsafe_redirect";
 }
 
 /** Resolve + reject non-public targets BEFORE any HTTP request. */
@@ -149,11 +198,18 @@ export async function fetchRobots(
   const policy: RobotsPolicy = { disallowed: [] };
   let response: Response;
   try {
-    response = await fetch(`${origin}/robots.txt`, {
+    const robotsUrl = new URL(`${origin}/robots.txt`);
+    const fetched = await fetchWithSafeRedirects(robotsUrl, {
       signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS),
       headers: { "user-agent": AGENT },
       cache: "no-store",
     });
+    if (fetched === "unsafe_redirect") {
+      const denyAll: RobotsPolicy = { disallowed: [""] };
+      cache.set(origin, denyAll);
+      return denyAll;
+    }
+    response = fetched.response;
   } catch {
     cache.set(origin, policy); // unreachable → allowed (standard behaviour)
     return policy;
@@ -320,9 +376,9 @@ export async function fetchPublicPage(
     return { ok: false, reason: "blocked_by_robots" };
 
   let response: Response;
+  let resolvedFinalUrl = parsed.toString();
   try {
-    response = await fetch(parsed.toString(), {
-      redirect: "follow",
+    const fetched = await fetchWithSafeRedirects(parsed, {
       signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
       headers: {
         "user-agent": AGENT,
@@ -331,6 +387,11 @@ export async function fetchPublicPage(
       },
       cache: "no-store",
     });
+    if (fetched === "unsafe_redirect") {
+      return { ok: false, reason: "unsafe_url" };
+    }
+    response = fetched.response;
+    resolvedFinalUrl = fetched.finalUrl;
   } catch (error) {
     return {
       ok: false,
@@ -367,12 +428,12 @@ export async function fetchPublicPage(
     ok: true,
     page: {
       url: parsed.toString(),
-      finalUrl: response.url || parsed.toString(),
+      finalUrl: resolvedFinalUrl,
       title: extractTitle(html),
       metaDescription: metaContent(html, "description"),
       siteName: metaContent(html, "og:site_name"),
       text: text.slice(0, textBudget),
-      links: extractSameOriginLinks(html, response.url || parsed.toString()),
+      links: extractSameOriginLinks(html, resolvedFinalUrl),
     },
   };
 }
