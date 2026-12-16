@@ -6,6 +6,7 @@ export default async function RegisterPage() {
   const t = await getServerT();
   return (
     <AuthShell
+      mode="register"
       title={t("auth.registerTitle")}
       subtitle={t("auth.registerSubtitle")}
     >

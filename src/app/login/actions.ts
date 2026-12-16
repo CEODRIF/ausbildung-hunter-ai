@@ -14,8 +14,17 @@ import { safeReturnTo } from "@/lib/return-to";
 const EMAIL_NOT_CONFIRMED =
   "Your email address is not confirmed yet. Click the verification link we sent you, or request a new one.";
 
+/** Safe generic response for password reset (never enumerates emails). */
+const RESET_SENT_MESSAGE =
+  "If an account exists for that email, we sent a password reset link.";
+
 /** Default post-sign-in destination. */
 const DEFAULT_DESTINATION = "/dashboard";
+
+function getPasswordResetCallbackUrl(): string | undefined {
+  const appUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  return appUrl ? `${appUrl}/auth/callback?next=/reset-password` : undefined;
+}
 
 export async function login(
   _previousState: { error?: string; needsVerification?: boolean },
@@ -64,6 +73,49 @@ export async function login(
   // HERE, not just on the login page: only an allowlisted same-origin job
   // search path is honored, everything else falls back to the dashboard.
   redirect(safeReturnTo(formData.get("returnTo")) ?? DEFAULT_DESTINATION);
+}
+
+/**
+ * Initiates a Supabase password-recovery email with per-IP rate limiting
+ * and non-enumerating success response.
+ */
+export async function requestPasswordReset(
+  _previousState: { error?: string; success?: string },
+  formData: FormData,
+) {
+  const parsed = z
+    .object({
+      email: z.string().trim().email("Enter a valid email address."),
+    })
+    .safeParse({ email: formData.get("email") });
+
+  if (!parsed.success) {
+    return {
+      error:
+        parsed.error.issues[0]?.message ?? "Enter a valid email address.",
+    };
+  }
+
+  try {
+    const ipKey = await clientIpKey("verify_resend");
+    if (ipKey) {
+      const limited = await checkRateLimit("verify_resend", ipKey);
+      if (!limited.allowed) return { error: AUTH_RATE_LIMIT_MESSAGE };
+    }
+  } catch {
+    // Fail-open per rate-limiter policy.
+  }
+
+  try {
+    const supabase = await createClient();
+    await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+      redirectTo: getPasswordResetCallbackUrl(),
+    });
+  } catch {
+    // Always return the generic response to avoid email enumeration.
+  }
+
+  return { success: RESET_SENT_MESSAGE };
 }
 
 export async function logout() {
