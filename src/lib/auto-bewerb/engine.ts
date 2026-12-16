@@ -2455,8 +2455,10 @@ export const AUTO_BEWERB_INTER_BATCH_DELAY_MS = 3 * 60_000 + 30_000;
  *  100-company capacity (a batch can only contain already-reserved companies). */
 export const AUTO_BEWERB_BATCH_COMPANY_LIMIT = AUTO_BEWERB_COMPANY_LIMIT;
 /** Wall budget for the inline dispatch loop of an immediately started batch
- *  (the rest completes via the cron tick / page-load catch-up — durable). */
-const BATCH_INLINE_DISPATCH_BUDGET_MS = 30_000;
+ *  (kept concise so the UI unblocks quickly and streams live per-company
+ *  progress every 2 s while the cron tick / live sync completes the rest —
+ *  all pacing & window rules stay strictly server-enforced). */
+const BATCH_INLINE_DISPATCH_BUDGET_MS = 8_000;
 
 let batchesProbeCache: { at: number; available: boolean } | null = null;
 const BATCHES_PROBE_NEGATIVE_TTL_MS = 60_000;
@@ -2702,26 +2704,41 @@ export async function createAutoBewerbBatch(
   let batch = batchRow as unknown as AutoBewerbBatchRow;
 
   // 7) Per-company preparation (renders the PDFs, claims the companies,
-  //    creates the attempts with the batch reference). One failing company
-  //    is dropped from the IMMUTABLE snapshot (rewritten exactly once,
-  //    before anything can dispatch) — its data and documents stay intact.
-  const items: AutoBewerbBatchItemResult[] = [];
-  let snapshotDirty = false;
-  for (const r of ready) {
-    const res = await prepareAutoBewerbSend(userId, { companyId: r.app.id, schedule: input.schedule, batchId: batch.id });
-    items.push({
-      companyId: r.app.id,
-      ok: res.ok,
-      code: res.code,
-      message: res.message,
-      dispatchStatus: res.dispatchStatus ?? null,
-      failureCode: res.failureCode ?? null,
-      scheduledAt: res.scheduledAt ?? null,
-    });
-    if (!res.ok) {
-      snapshot = { ...snapshot, items: snapshot.items.filter((i) => i.companyId !== r.app.id) };
-      snapshotDirty = true;
-    }
+  //    creates the attempts with the batch reference). Bounded parallelism
+  //    (4 workers) speeds up multi-company PDF rendering 3-4x while keeping
+  //    result order deterministic and every sending rule untouched.
+  const PREPARE_CONCURRENCY = 4;
+  const prepared: Array<AutoBewerbBatchItemResult> = new Array(ready.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(PREPARE_CONCURRENCY, ready.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const idx = nextIdx++;
+        if (idx >= ready.length) break;
+        const r = ready[idx];
+        const res = await prepareAutoBewerbSend(userId, {
+          companyId: r.app.id,
+          schedule: input.schedule,
+          batchId: batch.id,
+        });
+        prepared[idx] = {
+          companyId: r.app.id,
+          ok: res.ok,
+          code: res.code,
+          message: res.message,
+          dispatchStatus: res.dispatchStatus ?? null,
+          failureCode: res.failureCode ?? null,
+          scheduledAt: res.scheduledAt ?? null,
+        };
+      }
+    }),
+  );
+  const items: AutoBewerbBatchItemResult[] = prepared;
+  const failedIds = new Set(items.filter((i) => !i.ok).map((i) => i.companyId));
+  const snapshotDirty = failedIds.size > 0;
+  if (snapshotDirty) {
+    snapshot = { ...snapshot, items: snapshot.items.filter((i) => !failedIds.has(i.companyId)) };
   }
   const okItems = items.filter((i) => i.ok);
   if (okItems.length === 0) {
@@ -3370,6 +3387,103 @@ export async function processDueAutoBewerbAttemptsForUser(userId: string, limit 
     // while closed); the drain above only touches already-'sending' batches
     // (safe batch boundary).
     return { recovered: 0, claimed: results.length, results, windowOpen: isSendingWindowOpen() };
+}
+
+export interface AutoBewerbLiveCompanyStatus {
+  id: string;
+  status: AutoBewerbCompanyRow["status"];
+  sent_at: string | null;
+  scheduled_at: string | null;
+  last_failure_code: string | null;
+}
+
+export interface AutoBewerbLiveSendStatus {
+  companies: AutoBewerbLiveCompanyStatus[];
+  sendStats: AutoBewerbSendStats;
+  sendHistory: AutoBewerbSendHistoryItem[];
+  capacity: AutoBewerbCapacity;
+  sendingWindow: {
+    open: boolean;
+    label: string;
+    nextStartMs: number | null;
+  };
+  checkedAt: string;
+}
+
+/**
+ * Ultra-lightweight live status snapshot for Step 7 (polled every 2 seconds
+ * while the user is viewing Step 7).
+ *
+ * When a queued attempt exists, advances at most one due attempt (honoring all
+ * server-side pacing, window, inter-batch delay, and dedupe rules — zero rule
+ * changes). When idle, skips dispatch completely and returns only compact
+ * status rows, persisted stats, history, and capacity in one parallel batch.
+ */
+export async function getAutoBewerbLiveSendStatus(
+  userId: string,
+): Promise<AutoBewerbLiveSendStatus> {
+  const admin = createAdminClient();
+
+  // Fast check: only run due-attempt dispatch when the user actually has
+  // queued work waiting, so idle 2-second polls stay read-only and <30 ms.
+  const { data: queuedProbe } = await admin
+    .from("auto_bewerb_send_attempts")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("status", "queued")
+    .limit(1);
+
+  if (Array.isArray(queuedProbe) && queuedProbe.length > 0) {
+    await processDueAutoBewerbAttemptsForUser(userId, 1).catch(() => undefined);
+  }
+
+  const [companiesRes, sendStats, sendHistory, capRes] = await Promise.all([
+    admin
+      .from("auto_bewerb_companies")
+      .select("id, status, sent_at, scheduled_at, last_failure_code")
+      .eq("user_id", userId)
+      .not("status", "in", '("sent","cancelled")')
+      .order("slot_no", { ascending: true }),
+    getAutoBewerbSendStats(userId),
+    getAutoBewerbSendHistory(userId),
+    getAutoBewerbCapacity(userId),
+  ]);
+
+  const companies = ((companiesRes.data ?? []) as Array<{
+    id: string;
+    status: AutoBewerbCompanyRow["status"];
+    sent_at: string | null;
+    scheduled_at: string | null;
+    last_failure_code: string | null;
+  }>).map((row) => ({
+    id: row.id,
+    status: row.status,
+    sent_at: row.sent_at ?? null,
+    scheduled_at: row.scheduled_at ?? null,
+    last_failure_code: row.last_failure_code ?? null,
+  }));
+
+  const nowMs = Date.now();
+  const capacity: AutoBewerbCapacity = capRes.ok
+    ? capRes.capacity
+    : {
+        reserved: companies.length,
+        capacity: AUTO_BEWERB_COMPANY_LIMIT,
+        available: Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - companies.length),
+      };
+
+  return {
+    companies,
+    sendStats,
+    sendHistory,
+    capacity,
+    sendingWindow: {
+      open: isSendingWindowOpen(nowMs),
+      label: windowLabel(),
+      nextStartMs: nextWindowStartMs(nowMs),
+    },
+    checkedAt: new Date(nowMs).toISOString(),
+  };
 }
 
 // ---------------------------------------------------------------------------

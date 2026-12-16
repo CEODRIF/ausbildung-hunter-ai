@@ -1,8 +1,25 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Ban, Building2, CalendarClock, CheckCircle2, ChevronDown, Clock, FileText, List, Paperclip, Send, ShieldCheck, XCircle } from "lucide-react";
+import {
+  Ban,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  Clock,
+  FileText,
+  List,
+  Loader2,
+  Paperclip,
+  Radio,
+  Search,
+  Send,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { EmptyState, StatusPill, type StatusTone } from "@/components/ui/feedback";
 import { ScheduleForm } from "@/components/schedule-form";
@@ -14,11 +31,13 @@ import {
   resolveAutoBewerbRecipient,
   type AutoBewerbBatchStatus,
   type AutoBewerbCompanyView,
+  type AutoBewerbSendHistoryItem,
 } from "@/lib/auto-bewerb/schema";
 import type {
   AutoBewerbBatchItemError,
   AutoBewerbBatchItemResult,
   AutoBewerbBatchResult,
+  AutoBewerbLiveSendStatus,
   AutoBewerbScheduleInput,
 } from "@/lib/auto-bewerb/engine";
 import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
@@ -31,30 +50,24 @@ import {
 import { Note, companyLabel, statusPill, useAutoBewerb } from "./shared";
 
 /**
- * Step 7 — final review, explicit confirmation, multi-batch send / schedule.
+ * Step 7 — final review, explicit confirmation, multi-batch send / schedule,
+ * and live 2-second background delivery tracking.
  *
-  * Safety contract (mirrors the engine):
-  *  - there is NO manual per-company approval ("Genehmigen" was removed —
-  *    companies are auto-approved, migration 20261223000000); the send gate
-  *    is the explicit CONFIRMATION modal below (exact shared content +
-  *    every verified destination + the companies excluded for gaps);
-  *  - the ONE global e-mail configuration (Step 6) is the exact content for
-  *    EVERY company in the batch — the client passes only company ids;
-  *  - a batch is a persistent unit: an immutable snapshot + per-company
-  *    attempts are stored server-side and survive refresh / logout / restart;
-  *  - partial exclusion: an incomplete selected company is dropped from the
-  *    batch with its exact reason (shown in the results panel) and NEVER
-  *    blocks the eligible subset;
-  *  - the 3:30 inter-batch delay and the 5s per-account e-mail interval are
-  *    enforced SERVER-SIDE (RPC gate + sender slots);
-  *  - there is NO queue panel in this step (removed for UI simplification):
-  *    the review list (scheduled times + per-company states), the persisted
-  *    statistics and the "Versand-Historie" section are the tracking surface.
-  *    The backend (batches, attempts, cron scheduler, batch cancel API) is
-  *    unchanged — only the display section went away;
-  *  - databases without the batches migration fall back to the legacy
-  *    per-company send/schedule path (batchesSupported = false).
-  */
+ * Safety contract (mirrors the engine — zero rule changes):
+ *  - NO manual per-company approval (auto-approved, migration 20261223000000);
+ *    the send gate is the explicit CONFIRMATION modal below;
+ *  - the ONE global e-mail configuration (Step 6) is the exact content for
+ *    EVERY company in the batch — the client passes only company ids;
+ *  - partial exclusion drops incomplete companies with their exact reason;
+ *  - the 3:30 inter-batch delay, 5–6 s per-account interval, 07:30–10:30
+ *    Europe/Berlin sending window, and server-side dedupe stay 100% enforced
+ *    server-side;
+ *  - live 2-second background polling reads `/api/auto-bewerb/send-status`
+ *    without reloading the page so per-company status badges and sending
+ *    statistics stay continuously fresh.
+ */
+
+const LIVE_POLL_INTERVAL_MS = 2_000;
 
 /** The status set a company can still (re-)enter a batch from — sent,
  *  scheduled and sending companies are already committed to a delivery. */
@@ -75,18 +88,50 @@ const BATCH_TONE: Record<AutoBewerbBatchStatus, StatusTone> = {
   cancelled: "skipped",
 };
 
-function StatTile({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
+type ListFilter = "all" | "pending" | "sent" | "failed";
+
+function StatTile({
+  label,
+  value,
+  hint,
+  tone = "neutral",
+}: {
+  label: string;
+  value: number | string;
+  hint?: string;
+  tone?: "neutral" | "success" | "running" | "warning" | "danger";
+}) {
+  const accentClass =
+    tone === "success"
+      ? "border-success/30 bg-success-soft/30"
+      : tone === "running"
+        ? "border-accent/35 bg-accent-soft/30"
+        : tone === "warning"
+          ? "border-warning/35 bg-warning-soft/30"
+          : tone === "danger"
+            ? "border-danger/35 bg-danger-soft/30"
+            : "border-line bg-surface-2/50";
+  const valueClass =
+    tone === "success"
+      ? "text-success"
+      : tone === "running"
+        ? "text-accent"
+        : tone === "warning"
+          ? "text-warning"
+          : tone === "danger"
+            ? "text-danger"
+            : "text-ink";
   return (
-    <div className="rounded-2xl border border-line bg-surface-2/50 px-4 py-3">
-      <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-faint">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-ink">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] font-semibold text-accent">{hint}</p>}
+    <div className={`rounded-2xl border px-3.5 py-2.5 transition-colors ${accentClass}`}>
+      <p className="text-[10px] font-bold uppercase tracking-[0.11em] text-faint">{label}</p>
+      <p className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${valueClass}`}>{value}</p>
+      {hint && <p className="mt-0.5 truncate text-[11px] font-semibold text-accent">{hint}</p>}
     </div>
   );
 }
 
 export function Step7Review() {
-  const { ws, refresh, notify, goToStep } = useAutoBewerb();
+  const { ws, refresh, notify, goToStep, patchWs } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -96,15 +141,118 @@ export function Step7Review() {
   const [results, setResults] = useState<AutoBewerbBatchItemResult[] | null>(null);
   const [batchMeta, setBatchMeta] = useState<AutoBewerbBatchResult | null>(null);
   const [batchErrors, setBatchErrors] = useState<AutoBewerbBatchItemError[] | null>(null);
-  // Versand-Historie: collapsed to a single clickable bar by default so the
-  // page stays compact even with 50+ sent rows; clicking the header arrow
-  // reveals the full history table/cards.
   const [historyOpen, setHistoryOpen] = useState(false);
-  // Versand-Historie: which row's details expansion is open (client-only).
   const [expandedHistory, setExpandedHistory] = useState<string | null>(null);
-  // Section 2 mode switch — "Jetzt senden" (explicit confirmation flow) vs.
-  // "Zeitlich planen" (validated future datetime form). UI state only.
   const [sendMode, setSendMode] = useState<"now" | "schedule">("now");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [listFilter, setListFilter] = useState<ListFilter>("all");
+  // Companies that transitioned to "sent" during THIS active session — kept
+  // visible with an unmistakable green "Sent" badge in the list without
+  // leaking historical collapsed Send History rows.
+  const [sessionSent, setSessionSent] = useState<AutoBewerbSendHistoryItem[]>([]);
+  const [livePulse, setLivePulse] = useState(false);
+
+  // Track company ids seen in the active list during this session so when the
+  // 2-second poll removes a just-delivered company into `sendHistory`, we
+  // display its live green "Sent" badge right in place.
+  const activeIdsRef = useRef<Set<string>>(new Set(ws.companies.map((c) => c.company.id)));
+  const companiesRef = useRef(ws.companies);
+  useEffect(() => {
+    companiesRef.current = ws.companies;
+    for (const c of ws.companies) {
+      activeIdsRef.current.add(c.company.id);
+    }
+  }, [ws.companies]);
+
+  // Live 2-second background polling (no full page reload): refreshes every
+  // company's delivery status, persisted sendStats, sendHistory, and capacity.
+  const pollInFlightRef = useRef(false);
+  useEffect(() => {
+    if (!patchWs || typeof window === "undefined" || typeof fetch !== "function") {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled || pollInFlightRef.current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      pollInFlightRef.current = true;
+      try {
+        const res = await fetch("/api/auto-bewerb/send-status", {
+          method: "GET",
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as AutoBewerbLiveSendStatus;
+        if (!data || !Array.isArray(data.companies) || cancelled) return;
+
+        const statusById = new Map(data.companies.map((c) => [c.id, c]));
+        const historyList = Array.isArray(data.sendHistory) ? data.sendHistory : [];
+
+        // Detect any company that belonged to our active list and just finished
+        // sending so it turns green ("Sent") right in front of the user.
+        const newlySent = historyList.filter(
+          (h) => h.status === "sent" && activeIdsRef.current.has(h.companyId) && !statusById.has(h.companyId),
+        );
+        if (newlySent.length > 0) {
+          setSessionSent((prev) => {
+            const byId = new Map(prev.map((item) => [item.companyId, item]));
+            for (const item of newlySent) byId.set(item.companyId, item);
+            return Array.from(byId.values());
+          });
+        }
+
+        patchWs((prev) => {
+          const updatedCompanies = prev.companies
+            .filter((v) => statusById.has(v.company.id))
+            .map((v) => {
+              const live = statusById.get(v.company.id)!;
+              if (
+                v.company.status === live.status &&
+                v.company.sent_at === live.sent_at &&
+                v.company.scheduled_at === live.scheduled_at &&
+                v.company.last_failure_code === live.last_failure_code
+              ) {
+                return v;
+              }
+              return {
+                ...v,
+                company: {
+                  ...v.company,
+                  status: live.status,
+                  sent_at: live.sent_at,
+                  scheduled_at: live.scheduled_at,
+                  last_failure_code: live.last_failure_code,
+                },
+              };
+            });
+          return {
+            ...prev,
+            companies: updatedCompanies,
+            sendStats: data.sendStats ?? prev.sendStats,
+            sendHistory:
+              historyList.length > 0 || (prev.sendHistory?.length ?? 0) > 0
+                ? historyList
+                : prev.sendHistory,
+            capacity: data.capacity ?? prev.capacity,
+            sendingWindow: data.sendingWindow ?? prev.sendingWindow,
+          };
+        });
+        setLivePulse((p) => !p);
+      } catch {
+        // Silent background poll: keep current UI state on transient hiccup.
+      } finally {
+        pollInFlightRef.current = false;
+      }
+    };
+
+    const id = window.setInterval(() => {
+      void poll();
+    }, LIVE_POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [patchWs]);
 
   const s = ws.emailSettings; // null = legacy database (per-company rows)
   const defaultAccount =
@@ -118,8 +266,6 @@ export function Step7Review() {
       : null) ?? defaultAccount;
   const globalComplete = Boolean(s && s.body.trim() && s.subject.trim() && resolvedGlobalAccount);
   const batchMode = ws.batchesSupported;
-  // GLOBAL capacity from PERSISTED server counters (fallback: the active list
-  // is the same reserved set — honest even pre-migration).
   const cap = ws.capacity ?? {
     reserved: ws.companies.length,
     capacity: AUTO_BEWERB_COMPANY_LIMIT,
@@ -128,8 +274,6 @@ export function Step7Review() {
 
   const fmtTime = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
-  /** The e-mail configuration that will actually be sent for this company —
-   *  global settings (supported) or the legacy stored row values. */
   const emailCfg = (v: AutoBewerbCompanyView) => {
     const r = v.company;
     if (s) {
@@ -152,32 +296,20 @@ export function Step7Review() {
     };
   };
 
-  /** Send-readiness = base status + complete data (verified recipient + the
-   *  documents the attachment flags demand + a complete global
-   *  configuration). NO manual approval: companies are auto-approved — the
-   *  engine re-checks every condition server-side at prepare/dispatch. */
   const sendable = (v: AutoBewerbCompanyView): boolean => {
     const r = v.company;
     const base = r.status === "draft" || r.status === "ready" || r.status === "failed" || r.status === "cancelled";
     if (!base) return false;
     const cfg = emailCfg(v);
     if (s) {
-      // Global configuration: complete settings + a resolvable verified
-      // destination + the documents the global attachment flags demand.
       return globalComplete && Boolean(cfg.dest) && isValidEmail(cfg.dest) && (!cfg.attachCv || Boolean(v.cv)) && (!cfg.attachLetter || Boolean(v.letter));
     }
-    // Legacy (settings migration not applied): stored per-company values.
     return Boolean(cfg.dest) && isValidEmail(cfg.dest) && Boolean(cfg.subject) && Boolean(v.cv) && Boolean(v.letter) && Boolean(cfg.account);
   };
 
-  /** Checkbox eligibility: batch mode allows selecting INCOMPLETE companies
-   *  (the readiness is shown, gaps are actionable); legacy mode only
-   *  fully-ready rows (the old per-company isolation). */
   const selectable = (v: AutoBewerbCompanyView): boolean =>
     batchMode ? BASE_SELECTABLE.includes(v.company.status) : sendable(v);
 
-  /** The REAL send blockers only (recipient, documents, configuration) —
-   *  no approval item exists anymore. */
   const missing = (v: AutoBewerbCompanyView): string[] => {
     const out: string[] = [];
     const cfg = emailCfg(v);
@@ -191,8 +323,6 @@ export function Step7Review() {
     return out;
   };
 
-  /** Attachment count exactly as the engine resolves it: the GLOBAL document
-   *  library + this company's own CV/letter PDF (per the attachment flags). */
   const attachmentCount = (v: AutoBewerbCompanyView): number => {
     const cfg = emailCfg(v);
     let n = ws.attachments.length;
@@ -205,17 +335,11 @@ export function Step7Review() {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      // Per-batch max = the global limit (server: AUTO_BEWERB_BATCH_COMPANY_LIMIT
-      // = AUTO_BEWERB_COMPANY_LIMIT); the reserved set is already bounded by it.
       else if (next.size < AUTO_BEWERB_COMPANY_LIMIT) next.add(id);
       return next;
     });
   };
 
-  // Derived, never an effect: the server row is the truth. Companies that
-  // entered a delivery (scheduled/sending/sent) — e.g. after a refresh —
-  // silently drop out of the selection, so "Current batch" only shows
-  // actionable companies and stale ids never consume the 10-company cap.
   const selection = new Set(
     ws.companies.filter((c) => selectable(c) && selected.has(c.company.id)).map((c) => c.company.id),
   );
@@ -223,8 +347,6 @@ export function Step7Review() {
   const readyViews = selectedViews.filter(sendable);
   const allReady = selectedViews.length > 0 && readyViews.length === selectedViews.length;
   const atCap = selection.size >= AUTO_BEWERB_COMPANY_LIMIT;
-  // Select-all (section 1 header row): toggles every SELECTABLE company in
-  // one gesture, still bounded by the global 100-company cap.
   const selectableViews = ws.companies.filter(selectable);
   const allSelected = selectableViews.length > 0 && selectableViews.every((v) => selection.has(v.company.id));
   const toggleAll = () => {
@@ -232,30 +354,47 @@ export function Step7Review() {
     else setSelected(new Set(selectableViews.slice(0, AUTO_BEWERB_COMPANY_LIMIT).map((v) => v.company.id)));
   };
 
-  // Versand-Historie summary — derived from the EXACT persisted rows shown
-  // below (never hardcoded, never demo numbers).
   const history = ws.sendHistory ?? [];
   const historySentCount = history.filter((h) => h.status === "sent").length;
   const historyFailedCount = history.filter((h) => (h.status as string) === "failed").length;
 
-  /** The ACTUAL, actionable text for a persisted failure code — the ONE
-   *  mapping shared by the results panel, the active list (where the
-   *  engine-persisted `last_failure_code` survives refresh) and the
-   *  pre-validation error list. A bare "failed (reconnect_required)" told
-   *  the user nothing they could act on.
-   *
-   *  Semantics verified against src/lib/email-providers.ts:
-   *  - `token_invalid` = "OAuth access token rejected" (Gmail 401/403 with
-   *    a refresh path) — NOT a rate limit. By the time the code is persisted
-   *    (terminal), the provider's one-shot refresh AND the engine's
-   *    automatic retry budget (3 attempts, 2/4/8 min backoff) are exhausted,
-   *    so the remedy is reconnecting the account.
-   *  - `gmail_scope_missing` = the send permission was never granted —
-   *    reconnecting the account grants it (the provider's own wording).
-   *  - `provider_rate_limited` / `provider_temporary` are retried
-   *    AUTOMATICALLY by the engine (2/4/8 min backoff, max 3 attempts); a
-   *    code that reaches the user has used up those retries — hence
-   *    "please send again later", never "will be retried automatically". */
+  // Compact search & status filtering for Section 1 (keeps large lists tidy).
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchesQuery = (name: string, job: string, email: string) => {
+    if (!normalizedQuery) return true;
+    return (
+      name.toLowerCase().includes(normalizedQuery) ||
+      job.toLowerCase().includes(normalizedQuery) ||
+      email.toLowerCase().includes(normalizedQuery)
+    );
+  };
+
+  const activeCompanyIds = new Set(ws.companies.map((c) => c.company.id));
+  const visibleSessionSent = sessionSent.filter(
+    (item) =>
+      !activeCompanyIds.has(item.companyId) &&
+      (listFilter === "all" || listFilter === "sent") &&
+      matchesQuery(item.company, item.position, item.recipient ?? ""),
+  );
+
+  const filteredActiveCompanies = ws.companies.filter((v) => {
+    const r = v.company;
+    if (listFilter === "sent" && r.status !== "sent") return false;
+    if (listFilter === "failed" && r.status !== "failed") return false;
+    if (listFilter === "pending" && (r.status === "sent" || r.status === "failed")) return false;
+    const { name, job } = companyLabel(r);
+    const cfg = emailCfg(v);
+    return matchesQuery(name, job, cfg.dest);
+  });
+
+  const failedActiveCount = ws.companies.filter((v) => v.company.status === "failed").length;
+  const pendingActiveCount = ws.companies.filter(
+    (v) => v.company.status !== "sent" && v.company.status !== "failed",
+  ).length;
+  const sentDisplayCount =
+    ws.companies.filter((v) => v.company.status === "sent").length +
+    sessionSent.filter((item) => !activeCompanyIds.has(item.companyId)).length;
+
   const failureCodeText = (code: string): string => {
     switch (code) {
       case "already_sent": return t("autoBewerb.alreadySentNote");
@@ -279,7 +418,6 @@ export function Step7Review() {
     }
   };
 
-  /** One honest result line per company of the last accepted batch. */
   const resultText = (r: AutoBewerbBatchItemResult): string => {
     if (r.ok) {
       if (r.scheduledAt) return t("autoBewerb.resultScheduled", { time: fmtTime(r.scheduledAt) });
@@ -291,16 +429,12 @@ export function Step7Review() {
     return failureCodeText(r.failureCode ?? r.code ?? "");
   };
 
-  /** Account/token-related codes get a direct CTA to the e-mail settings. */
   const isAccountFailureCode = (code: string | null | undefined) =>
     code === "no_email_account" ||
     code === "reconnect_required" ||
     code === "token_invalid" ||
     code === "gmail_scope_missing";
 
-  /** Actionable per-company gap text for batch pre-validation failures.
-   *  Provider/document codes (already_sent, reconnect, render/attachment…)
-   *  delegate to the ONE shared failureCodeText mapping. */
   const itemErrorText = (code: string): string => {
     switch (code) {
       case "invalid_recipient": return t("autoBewerb.invalidRecipient");
@@ -328,17 +462,46 @@ export function Step7Review() {
     }
   };
 
+  const recordImmediateSentItems = (items: AutoBewerbBatchItemResult[]) => {
+    const sentNow = items.filter((i) => i.ok && i.dispatchStatus === "sent");
+    if (sentNow.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const mapped: AutoBewerbSendHistoryItem[] = [];
+    for (const item of sentNow) {
+      const view = companiesRef.current.find((c) => c.company.id === item.companyId);
+      if (!view) continue;
+      const { name, job } = companyLabel(view.company);
+      const cfg = emailCfg(view);
+      mapped.push({
+        companyId: item.companyId,
+        company: name,
+        position: job,
+        recipient: cfg.dest || null,
+        status: "sent",
+        sentAt: nowIso,
+        accountId: cfg.account?.id ?? null,
+        accountEmail: cfg.account?.email ?? null,
+        batchId: null,
+      });
+    }
+    if (mapped.length > 0) {
+      setSessionSent((prev) => {
+        const byId = new Map(prev.map((x) => [x.companyId, x]));
+        for (const m of mapped) byId.set(m.companyId, m);
+        return Array.from(byId.values());
+      });
+    }
+  };
+
   const handleBatchCreated = (res: AutoBewerbBatchResult) => {
-    setResults(res.items ?? []);
+    const items = res.items ?? [];
+    recordImmediateSentItems(items);
+    setResults(items);
     setBatchMeta(res);
-    // Partial exclusion: companies dropped server-side for gaps travel with
-    // the SUCCESS result — shown alongside the per-company send results.
     setBatchErrors(res.errors ?? null);
-    setSelected(new Set()); // spec: accepted batch leaves the active selection
-    void refresh();
+    setSelected(new Set());
+    void refresh(true);
     if (res.windowDeferred) {
-      // Honest status: the batch was accepted but starts only inside the
-      // daily sending window (07:30–10:30 Europe/Berlin) — never "started".
       notify("info", t("autoBewerb.windowDeferredNote", { label: ws.sendingWindow?.label ?? windowLabel() }));
       return;
     }
@@ -365,25 +528,21 @@ export function Step7Review() {
     setSending(true);
     setConfirmOpen(false);
     if (batchMode) {
-      // The client passes ONLY company ids + the explicit confirmation —
-      // every e-mail setting is resolved server-side into the batch snapshot.
       const res = await createBatchAction(selectedViews.map((v) => v.company.id), null, true);
       setSending(false);
       if (res.ok) handleBatchCreated(res.value);
       else handleBatchError(res.code, "errors" in res ? res.errors : undefined);
     } else {
-      // Legacy path (batches migration pending): per-company isolation.
       const inputs = selectedViews.map((v) => ({ companyId: v.company.id, confirmed: true }));
       const res = await sendCompaniesAction(inputs);
       setSending(false);
       if (res.ok) {
+        recordImmediateSentItems(res.value);
         setResults(res.value);
         setBatchMeta(null);
         setBatchErrors(null);
         setSelected(new Set());
-        await refresh();
-        // Honest status: an out-of-window "Send Now" is accepted but HELD at
-        // the next window start — never falsely reported as sent.
+        await refresh(true);
         const deferred =
           res.value.some((r) => r.dispatchStatus === "queued" && r.scheduledAt) &&
           !res.value.some((r) => r.dispatchStatus === "sent");
@@ -406,10 +565,7 @@ export function Step7Review() {
         hour: num("scheduleHour"),
         minute: num("scheduleMinute"),
       };
-              // ALL selected ids go to the server: the engine excludes the
-              // not-ready companies itself and reports each with its exact
-              // reason (shown in the results panel) — never a silent drop.
-              void createBatchAction(selectedViews.map((v) => v.company.id), schedule, true).then((res) => {
+      void createBatchAction(selectedViews.map((v) => v.company.id), schedule, true).then((res) => {
         setScheduling(false);
         if (res.ok) handleBatchCreated(res.value);
         else handleBatchError(res.code, "errors" in res ? res.errors : undefined);
@@ -423,7 +579,7 @@ export function Step7Review() {
         setBatchMeta(null);
         setBatchErrors(null);
         setSelected(new Set());
-        void refresh();
+        void refresh(true);
       } else {
         notify("error", t("autoBewerb.saveError"));
       }
@@ -433,7 +589,7 @@ export function Step7Review() {
   const cancelScheduled = async (attemptId: string) => {
     const res = await cancelSendAction(attemptId);
     if (res.ok) {
-      await refresh();
+      await refresh(true);
       notify("success", t("autoBewerb.cancelledNote"));
     } else notify("error", t("autoBewerb.saveError"));
   };
@@ -453,44 +609,94 @@ export function Step7Review() {
                 ? t("autoBewerb.batchStatusFailed")
                 : t("autoBewerb.batchStatusCancelled");
 
-  // Empty ONLY when there is truly nothing: no active companies and no
-  // preserved history. With automatic removal a fully-delivered campaign
-  // leaves the active list — the history must still show. (No queue panel
-  // exists anymore: an active batch implies reserved companies, which are
-  // shown in the review list with their scheduled times.)
   if (ws.companies.length === 0 && (ws.sendHistory?.length ?? 0) === 0) {
-    return <EmptyState title={t("autoBewerb.reviewEmpty")} body={t("autoBewerb.reviewEmptyBody")} illustration={<Send size={34} strokeWidth={1.6} />} ctaIcon={<Button variant="primary" onClick={() => goToStep(2)}>{t("autoBewerb.goToCompanies")}</Button>} />;
+    return (
+      <EmptyState
+        title={t("autoBewerb.reviewEmpty")}
+        body={t("autoBewerb.reviewEmptyBody")}
+        illustration={<Send size={34} strokeWidth={1.6} />}
+        ctaIcon={
+          <Button variant="primary" onClick={() => goToStep(2)}>
+            {t("autoBewerb.goToCompanies")}
+          </Button>
+        }
+      />
+    );
   }
 
   const resultFor = (id: string) => results?.find((r) => r.companyId === id) ?? null;
 
+  // Live progress bar ratio (derived strictly from persisted server counters).
+  const activePipelineTotal = ws.sendStats.sentToday + ws.sendStats.processing + ws.sendStats.scheduled;
+  const activeProgressPct =
+    activePipelineTotal > 0 ? Math.min(100, Math.round((ws.sendStats.sentToday / activePipelineTotal) * 100)) : 0;
+
   return (
-    <div className="space-y-5">
-      <Note kind="info">{t("autoBewerb.draftNote")}</Note>
+    <div className="space-y-4">
+      {/* Unified Command & Rules Header (replaces 4 stacked loose banners) */}
+      <div className="rounded-3xl border border-accent/30 bg-surface p-4 shadow-[var(--shadow-card)] sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="flex items-center gap-2 text-sm font-bold text-ink">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft/70 text-accent">
+                <ShieldCheck size={15} />
+              </span>
+              {t("autoBewerb.rulesTitle")}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
+              <Clock size={12} aria-hidden="true" />
+              {t("autoBewerb.rulesInterval", {
+                n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
+              <CalendarClock size={12} aria-hidden="true" />
+              {t("autoBewerb.rulesWindow", { label: windowLabel() })}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
+              <Ban size={12} aria-hidden="true" />
+              {t("autoBewerb.rulesNoDuplicates")}
+            </span>
+          </div>
 
-      {/* Live sending-window state (server-computed, IANA Europe/Berlin,
-          DST-aware): new batch STARTS only happen while open; waiting
-          batches start automatically in the next window. */}
-       {ws.sendingWindow && (
-         <Note kind={ws.sendingWindow.open ? "success" : "info"}>
-           {ws.sendingWindow.open
-             ? t("autoBewerb.windowBannerOpen", { label: ws.sendingWindow.label })
-             : t("autoBewerb.windowBannerClosed", {
-                 label: ws.sendingWindow.label,
-                 // The instant is correct; format it in the window's OWN zone
-                 // (Europe/Berlin, DST-aware) — never browser-local or UTC.
-                 time: ws.sendingWindow.nextStartMs ? formatWindowTime(ws.sendingWindow.nextStartMs, locale) : "–",
-               })}
-         </Note>
-       )}
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft/40 px-2.5 py-1 text-[11px] font-bold text-success">
+            <Radio size={12} className={livePulse ? "animate-pulse" : ""} aria-hidden="true" />
+            {t("autoBewerb.liveSyncBadge")}
+          </span>
+        </div>
 
-       {/* Admin window bypass (server-computed flag, DISPLAY ONLY — every
-           enforcement point re-checks public.admins server-side): an
-           administrator starts/sends at any time, so the closed-window note
-           above would mislead. */}
-       {ws.isAdmin === true && (
-         <Note kind="success">{t("autoBewerb.adminWindowNote")}</Note>
-       )}
+        {/* Compact status strip: sending window / admin bypass + draft guarantee */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {ws.sendingWindow && (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${
+                  ws.sendingWindow.open
+                    ? "bg-success-soft/60 text-success"
+                    : "bg-surface-2 text-muted"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${ws.sendingWindow.open ? "bg-success" : "bg-faint"}`}
+                />
+                {ws.sendingWindow.open
+                  ? t("autoBewerb.windowBannerOpen", { label: ws.sendingWindow.label })
+                  : t("autoBewerb.windowBannerClosed", {
+                      label: ws.sendingWindow.label,
+                      time: ws.sendingWindow.nextStartMs ? formatWindowTime(ws.sendingWindow.nextStartMs, locale) : "–",
+                    })}
+              </span>
+            )}
+            {ws.isAdmin === true && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 font-semibold text-success">
+                {t("autoBewerb.adminWindowNote")}
+              </span>
+            )}
+          </div>
+          <span className="text-[11px] text-faint">{t("autoBewerb.draftNote")}</span>
+        </div>
+      </div>
 
       {ws.emailAccounts.length === 0 && (
         <Note kind="error">
@@ -501,41 +707,11 @@ export function Step7Review() {
         </Note>
       )}
 
-      {/* A. Versand-Regeln — the SERVER-enforced rules with their REAL values.
-          The system has no per-hour or per-day e-mail counters (verified in
-          email-rate-limit.ts / engine.ts) — only the fixed 5–6 s per-account
-          interval, the daily 07:30–10:30 Europe/Berlin window and the
-          server-side dedupe. Those three are displayed; no fake limits. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-accent/40 bg-accent-soft/25 px-4 py-3">
-        <span className="flex items-center gap-2 text-sm font-bold text-ink">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft/70 text-accent">
-            <ShieldCheck size={15} />
-          </span>
-          {t("autoBewerb.rulesTitle")}
-        </span>
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-          <Clock size={14} aria-hidden="true" />
-          {t("autoBewerb.rulesInterval", { n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}` })}
-        </span>
-        <span className="hidden text-line-strong sm:inline" aria-hidden="true">|</span>
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-          <CalendarClock size={14} aria-hidden="true" />
-          {t("autoBewerb.rulesWindow", { label: windowLabel() })}
-        </span>
-        <span className="hidden text-line-strong sm:inline" aria-hidden="true">|</span>
-        <span className="flex items-center gap-1.5 text-xs font-semibold text-muted">
-          <Ban size={14} aria-hidden="true" />
-          {t("autoBewerb.rulesNoDuplicates")}
-        </span>
-      </div>
-
-      {/* B. The two adjacent sections (reference layout): company selection
-          (wider, left) + the sending & schedule panel (right). Stacks
-          vertically on mobile; no horizontal overflow. */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-        {/* 1. Unternehmen auswählen — selection + full per-company review
-            data (status, recipient, subject, attachments, gaps, scheduled
-            time, legacy per-attempt cancel) — nothing dropped, compact rows. */}
+      {/* Main two-column workspace: compact searchable company list (left) +
+          sticky send controls & live 2s statistics (right). */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,430px)]">
+        {/* 1. Unternehmen auswählen — structured, bounded, searchable list with
+            clear per-company Sent / Sending / Scheduled / Failed / Not-sent badges. */}
         <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -552,141 +728,304 @@ export function Step7Review() {
             </span>
           </div>
 
-          {/* Select-all row + live counter (selection state unchanged — the
-              derived `selection` + the 100-company cap still apply). */}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface-2/40 px-3 py-2">
-            <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
-              <input
-                type="checkbox"
-                aria-label={t("autoBewerb.selectAll")}
-                checked={allSelected}
-                disabled={selectableViews.length === 0}
-                onChange={toggleAll}
-                className="h-4 w-4 accent-[var(--color-accent)]"
-              />
-              {t("autoBewerb.selectAll")}
-            </label>
-            <span className="text-xs font-semibold text-muted">
-              {t("autoBewerb.selectedCountLine", { x: selection.size, y: ws.companies.length })}
-            </span>
+          {/* Compact toolbar: select-all + search + quick status filter pills */}
+          <div className="mt-4 space-y-2.5 rounded-2xl border border-line bg-surface-2/40 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  aria-label={t("autoBewerb.selectAll")}
+                  checked={allSelected}
+                  disabled={selectableViews.length === 0}
+                  onChange={toggleAll}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                {t("autoBewerb.selectAll")}
+              </label>
+              <span className="text-xs font-semibold text-muted">
+                {t("autoBewerb.selectedCountLine", { x: selection.size, y: ws.companies.length })}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search
+                  size={14}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-faint"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t("autoBewerb.filterSearchPlaceholder")}
+                  aria-label={t("autoBewerb.filterSearchPlaceholder")}
+                  className="h-9 w-full rounded-xl border border-line bg-surface pe-3 ps-8 text-xs text-ink outline-none transition placeholder:text-faint focus:border-accent/60 focus:ring-2 focus:ring-accent/20"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {(
+                  [
+                    ["all", t("autoBewerb.filterAll"), ws.companies.length + visibleSessionSent.length],
+                    ["pending", t("autoBewerb.filterNotSent"), pendingActiveCount],
+                    ["sent", t("autoBewerb.filterSentSession"), sentDisplayCount],
+                    ["failed", t("autoBewerb.filterFailed"), failedActiveCount],
+                  ] as Array<[ListFilter, string, number]>
+                ).map(([key, label, count]) => {
+                  const active = listFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setListFilter(key)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? "bg-accent text-white"
+                          : "bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className={`tabular-nums ${active ? "text-white/80" : "text-faint"}`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
-          <ul className="mt-1 divide-y divide-line">
-            {ws.companies.map((v) => {
-              const r = v.company;
-              const { name, job } = companyLabel(r);
-              const canSelect = selectable(v);
-              const gaps = missing(v);
-              const cfg = emailCfg(v);
-              const res = resultFor(r.id);
-              const isReady = sendable(v);
-              return (
-                <li key={r.id} className="py-3">
-                  <div className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      aria-label={name}
-                      checked={selection.has(r.id)}
-                      disabled={!canSelect || (!selection.has(r.id) && atCap)}
-                      onChange={() => toggle(r.id)}
-                      className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-                    />
-                    {/* Monogram tile — the data carries no logo, so the
-                        company initial is the neutral visual anchor (same
-                        convention as the Versand-Historie table). */}
-                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line bg-surface-2/60 text-sm font-bold text-muted">
-                      {(name.trim().charAt(0) || "?").toUpperCase()}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                        <span className="truncate text-sm font-bold text-ink">{name}</span>
-                        {job && <span className="truncate text-xs text-muted">{job}</span>}
-                        <span className={`ml-auto min-w-0 truncate text-xs ${cfg.dest && isValidEmail(cfg.dest) ? "text-muted" : "text-warning"}`}>
-                          {cfg.dest || t("autoBewerb.unavailable")}
+          {/* Bounded scrollable list so 10–100 companies stay neat and never stretch the page */}
+          <div className="mt-3 max-h-[560px] overflow-y-auto pe-1">
+            {filteredActiveCompanies.length === 0 && visibleSessionSent.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-xs text-muted">
+                {t("autoBewerb.filterEmpty")}
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {filteredActiveCompanies.map((v) => {
+                  const r = v.company;
+                  const { name, job } = companyLabel(r);
+                  const canSelect = selectable(v);
+                  const gaps = missing(v);
+                  const cfg = emailCfg(v);
+                  const res = resultFor(r.id);
+                  const isReady = sendable(v);
+                  const isChecked = selection.has(r.id);
+                  const isSent = r.status === "sent" || (res?.ok && res.dispatchStatus === "sent");
+                  const isSendingRow = r.status === "sending";
+                  const isScheduledRow = r.status === "scheduled";
+                  const isFailedRow = r.status === "failed";
+
+                  return (
+                    <li
+                      key={r.id}
+                      className={`rounded-2xl border p-3 transition-colors ${
+                        isSent
+                          ? "border-success/35 bg-success-soft/20"
+                          : isFailedRow
+                            ? "border-danger/30 bg-danger-soft/15"
+                            : isChecked
+                              ? "border-accent/45 bg-accent-soft/15"
+                              : "border-line bg-surface-2/25 hover:bg-surface-2/50"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={name}
+                          checked={isChecked}
+                          disabled={!canSelect || (!isChecked && atCap)}
+                          onChange={() => toggle(r.id)}
+                          className="mt-1.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                        />
+                        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-xs font-bold text-muted">
+                          {(name.trim().charAt(0) || "?").toUpperCase()}
                         </span>
-                      </div>
-                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-                        {statusPill(r.status, t)}
-                        {/* The ENGINE-persisted failure cause (survives refresh,
-                            unlike the last-batch results): a failed company shows
-                            WHY it failed — never just a red "failed" pill. */}
-                        {r.status === "failed" && r.last_failure_code && (
-                          <span className="flex min-w-0 items-center gap-1 font-semibold text-danger">
-                            <span className="truncate">{failureCodeText(r.last_failure_code)}</span>
-                            {isAccountFailureCode(r.last_failure_code) && (
-                              <Link href="/settings/email" className="shrink-0 font-bold underline underline-offset-2">
-                                {t("autoBewerb.emailAccountNoneCta")}
-                              </Link>
+
+                        <div className="min-w-0 flex-1">
+                          {/* Row 1: Company name + clear Sent/Not-Sent indicator right in front of it */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-bold text-ink">{name}</p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                                {job && <span className="truncate">{job}</span>}
+                                {job && <span aria-hidden="true" className="text-line-strong">·</span>}
+                                <span
+                                  dir="ltr"
+                                  className={`truncate ${
+                                    cfg.dest && isValidEmail(cfg.dest) ? "text-muted" : "font-semibold text-warning"
+                                  }`}
+                                >
+                                  {cfg.dest || t("autoBewerb.unavailable")}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Unmistakable per-company delivery badge */}
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {isSent ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success-soft px-2.5 py-1 text-[11px] font-bold text-success">
+                                  <CheckCircle2 size={12} />
+                                  {t("autoBewerb.deliveryBadgeSent")}
+                                </span>
+                              ) : isSendingRow ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-bold text-accent">
+                                  <Loader2 size={12} className="animate-spin" />
+                                  {t("autoBewerb.statusSending")}
+                                </span>
+                              ) : isScheduledRow ? (
+                                statusPill(r.status, t)
+                              ) : isFailedRow ? (
+                                statusPill(r.status, t)
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
+                                  <Circle size={10} />
+                                  {t("autoBewerb.deliveryBadgeNotSent")}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Row 2: Compact metadata line (attachments, subject, scheduled time, selection chip) */}
+                          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
+                            {isChecked &&
+                              (isReady ? (
+                                <span className="rounded-full border border-success/30 bg-success-soft/50 px-2 py-0.5 text-[10px] font-bold text-success">
+                                  {t("autoBewerb.currentBatchReadyChip")}
+                                </span>
+                              ) : (
+                                <span className="rounded-full border border-warning/40 bg-warning-soft/50 px-2 py-0.5 text-[10px] font-bold text-warning">
+                                  {t("autoBewerb.currentBatchNotReady")}
+                                </span>
+                              ))}
+
+                            {res && (
+                              <span className={`font-semibold ${res.ok ? "text-success" : "text-danger"}`}>
+                                {res.ok
+                                  ? res.dispatchStatus === "queued" || res.dispatchStatus === "skipped" || res.scheduledAt
+                                    ? t("autoBewerb.resultQueued")
+                                    : t("autoBewerb.resultSent")
+                                  : resultText(res)}
+                              </span>
                             )}
-                          </span>
-                        )}
-                        {selection.has(r.id) &&
-                          (isReady ? (
-                            <span className="rounded-full border border-success/30 bg-success-soft/50 px-2 py-0.5 text-[10px] font-bold text-success">
-                              {t("autoBewerb.currentBatchReadyChip")}
+
+                            <span className="inline-flex items-center gap-1">
+                              <Paperclip size={11} aria-hidden="true" />
+                              {attachmentCount(v)}
                             </span>
-                          ) : (
-                            <span className="rounded-full border border-warning/40 bg-warning-soft/50 px-2 py-0.5 text-[10px] font-bold text-warning">
-                              {t("autoBewerb.currentBatchNotReady")}
+
+                            <span className="min-w-0 max-w-[220px] truncate">
+                              <span className="text-faint">{t("autoBewerb.subjectLabel")}: </span>
+                              <span className={cfg.subject ? "text-ink-soft" : "text-warning"}>
+                                {cfg.subject || t("autoBewerb.unavailable")}
+                              </span>
                             </span>
-                          ))}
-                        {res && (
-                          <span className={`font-semibold ${res.ok ? "text-success" : "text-danger"}`}>
-                            {res.ok ? (res.dispatchStatus === "queued" || res.dispatchStatus === "skipped" || res.scheduledAt ? t("autoBewerb.resultQueued") : t("autoBewerb.resultSent")) : resultText(res)}
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1">
-                          <Paperclip size={11} aria-hidden="true" />
-                          {attachmentCount(v)}
+
+                            {ws.attachments.length > 0 && (
+                              <span className="min-w-0 max-w-[200px] truncate">
+                                <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
+                                <span className="text-ink-soft">
+                                  {ws.attachments.map((a) => a.display_name).join(", ")}
+                                </span>
+                              </span>
+                            )}
+
+                            {r.scheduled_at && (
+                              <span className="font-medium text-ink-soft">
+                                {t("autoBewerb.scheduledAtLabel")}:{" "}
+                                {new Date(r.scheduled_at).toLocaleString(locale, {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                })}
+                              </span>
+                            )}
+
+                            {!batchMode && r.status === "scheduled" && v.latestAttempt && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-[11px]"
+                                onClick={() => void cancelScheduled(v.latestAttempt!.id)}
+                              >
+                                <XCircle size={12} />
+                                {t("autoBewerb.cancelSchedule")}
+                              </Button>
+                            )}
+                          </div>
+
+                          {/* Failure cause + reconnect CTA (persisted across refreshes) */}
+                          {r.status === "failed" && r.last_failure_code && (
+                            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-danger">
+                              <span>{failureCodeText(r.last_failure_code)}</span>
+                              {isAccountFailureCode(r.last_failure_code) && (
+                                <Link href="/settings/email" className="shrink-0 font-bold underline underline-offset-2">
+                                  {t("autoBewerb.emailAccountNoneCta")}
+                                </Link>
+                              )}
+                            </p>
+                          )}
+
+                          {gaps.length > 0 && (
+                            <p className="mt-1.5 text-xs text-warning">
+                              {gaps.join(" · ")}
+                              {" — "}
+                              <button
+                                type="button"
+                                className="font-semibold underline underline-offset-2"
+                                onClick={() => goToStep(6)}
+                              >
+                                {t("autoBewerb.fixInStep6")}
+                              </button>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+
+                {/* Companies delivered live during this session: stay visible with a green Sent badge */}
+                {visibleSessionSent.map((h) => (
+                  <li
+                    key={`session-sent-${h.companyId}`}
+                    className="rounded-2xl border border-success/35 bg-success-soft/20 p-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-success/30 bg-success-soft text-xs font-bold text-success">
+                          {(h.company.trim().charAt(0) || "?").toUpperCase()}
                         </span>
-                        <span className="min-w-0 truncate">
-                          <span className="text-faint">{t("autoBewerb.subjectLabel")}: </span>
-                          <span className={cfg.subject ? "text-ink-soft" : "text-warning"}>{cfg.subject || t("autoBewerb.unavailable")}</span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-ink">{h.company}</p>
+                          <p className="truncate text-xs text-muted" dir="ltr">
+                            {h.recipient || "—"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success-soft px-2.5 py-1 text-[11px] font-bold text-success">
+                          <CheckCircle2 size={12} />
+                          {t("autoBewerb.deliveryBadgeSent")}
                         </span>
-                        {ws.attachments.length > 0 && (
-                          <span className="min-w-0 truncate">
-                            <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
-                            <span className="text-ink-soft">{ws.attachments.map((a) => a.display_name).join(", ")}</span>
-                          </span>
-                        )}
-                        {r.scheduled_at && (
-                          <span className="text-ink-soft">
-                            {t("autoBewerb.scheduledAtLabel")}: {new Date(r.scheduled_at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}
-                          </span>
-                        )}
-                        {/* Legacy per-attempt cancel (batch mode: the batch
-                            cancel API remains server-side). */}
-                        {!batchMode && r.status === "scheduled" && v.latestAttempt && (
-                          <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => void cancelScheduled(v.latestAttempt!.id)}>
-                            <XCircle size={12} />
-                            {t("autoBewerb.cancelSchedule")}
-                          </Button>
+                        {h.sentAt && (
+                          <span className="text-[10px] text-faint">{fmtTime(h.sentAt)}</span>
                         )}
                       </div>
-                      {gaps.length > 0 && (
-                        <p className="mt-1 text-xs text-warning">
-                          {gaps.join(" · ")}
-                          {" — "}
-                          <button type="button" className="font-semibold underline underline-offset-2" onClick={() => goToStep(6)}>
-                            {t("autoBewerb.fixInStep6")}
-                          </button>
-                        </p>
-                      )}
                     </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {selectedViews.length === 0 && <p className="mt-3 text-xs text-muted">{t("autoBewerb.noneSelectable")}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {selectedViews.length === 0 && (
+            <p className="mt-3 text-xs text-muted">{t("autoBewerb.noneSelectable")}</p>
+          )}
         </section>
 
-        {/* 2. Versand & Zeitplan — mode switch (send now / schedule), the
-            single primary action, the REAL enforced sending settings
-            (read-only), the persisted statistics, the Smart Sending policy
-            and the results of the last accepted batch. Every flow below is
-            the pre-existing logic — only its container changed. */}
-        <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
+        {/* 2. Versand & Zeitplan + Live 2s Sending Statistics (sticky on desktop) */}
+        <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6 lg:sticky lg:top-6">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
               <CalendarClock size={18} />
@@ -697,8 +1036,7 @@ export function Step7Review() {
             </div>
           </div>
 
-          {/* Mode switch — both flows are the pre-existing ones (explicit
-              confirmation for now; validated future datetime for schedule). */}
+          {/* Mode switch */}
           <div className="mt-4 grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface-2/40 p-1">
             <button
               type="button"
@@ -727,21 +1065,26 @@ export function Step7Review() {
           {sendMode === "schedule" &&
             (selectedViews.length > 0 ? (
               <div id="schedule-form" className="mt-4">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">{t("autoBewerb.scheduleTitle")}</p>
-                 <ScheduleForm
-                   action={onSchedule}
-                   submitLabel={scheduling ? t("autoBewerb.scheduling") : t("autoBewerb.scheduleSubmit", { count: selectedViews.length })}
-                   pendingLabel={t("autoBewerb.scheduling")}
-                   // Admins may schedule at ANY time (server re-validates via
-                   // the trusted public.admins membership — this flag is UI
-                   // convenience only).
-                   adminBypass={ws.isAdmin === true}
-                   window={{
-                     timeZone: AUTO_BEWERB_SENDING_WINDOW.timeZone,
-                     startMinute: AUTO_BEWERB_SENDING_WINDOW.startHour * 60 + AUTO_BEWERB_SENDING_WINDOW.startMinute,
-                     endMinute: AUTO_BEWERB_SENDING_WINDOW.endHour * 60 + AUTO_BEWERB_SENDING_WINDOW.endMinute,
-                   }}
-                 />
+                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-faint">
+                  {t("autoBewerb.scheduleTitle")}
+                </p>
+                <ScheduleForm
+                  action={onSchedule}
+                  submitLabel={
+                    scheduling
+                      ? t("autoBewerb.scheduling")
+                      : t("autoBewerb.scheduleSubmit", { count: selectedViews.length })
+                  }
+                  pendingLabel={t("autoBewerb.scheduling")}
+                  adminBypass={ws.isAdmin === true}
+                  window={{
+                    timeZone: AUTO_BEWERB_SENDING_WINDOW.timeZone,
+                    startMinute:
+                      AUTO_BEWERB_SENDING_WINDOW.startHour * 60 + AUTO_BEWERB_SENDING_WINDOW.startMinute,
+                    endMinute:
+                      AUTO_BEWERB_SENDING_WINDOW.endHour * 60 + AUTO_BEWERB_SENDING_WINDOW.endMinute,
+                  }}
+                />
               </div>
             ) : (
               <p className="mt-4 rounded-2xl border border-dashed border-line-strong px-4 py-4 text-center text-xs text-muted">
@@ -760,56 +1103,113 @@ export function Step7Review() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
-                        allReady ? "border-success/30 bg-success-soft/50 text-success" : "border-warning/40 bg-warning-soft/50 text-warning"
+                        allReady
+                          ? "border-success/30 bg-success-soft/50 text-success"
+                          : "border-warning/40 bg-warning-soft/50 text-warning"
                       }`}
                     >
-                      {t("autoBewerb.currentBatchReady", { ready: readyViews.length, total: selectedViews.length })}
+                      {t("autoBewerb.currentBatchReady", {
+                        ready: readyViews.length,
+                        total: selectedViews.length,
+                      })}
                     </span>
-                    {atCap && <span className="text-[11px] text-faint">{t("autoBewerb.currentBatchMaxHint")}</span>}
+                    {atCap && (
+                      <span className="text-[11px] text-faint">{t("autoBewerb.currentBatchMaxHint")}</span>
+                    )}
                   </div>
                   {!allReady && (
                     <p className="text-xs text-warning">
-                      {t("autoBewerb.partialBatchWarning", { ready: readyViews.length, total: selectedViews.length })}
+                      {t("autoBewerb.partialBatchWarning", {
+                        ready: readyViews.length,
+                        total: selectedViews.length,
+                      })}
                     </p>
                   )}
-                  <Button variant="primary" className="w-full" onClick={() => setConfirmOpen(true)} disabled={readyViews.length === 0 || sending}>
+                  <Button
+                    variant="primary"
+                    className="w-full"
+                    onClick={() => setConfirmOpen(true)}
+                    disabled={readyViews.length === 0 || sending}
+                  >
                     <Send size={14} />
-                    {sending ? t("autoBewerb.sendingNote") : t("autoBewerb.sendNowConfirm", { count: readyViews.length })}
+                    {sending
+                      ? t("autoBewerb.sendingNote")
+                      : t("autoBewerb.sendNowConfirm", { count: readyViews.length })}
                   </Button>
                 </>
               )}
             </div>
           )}
 
-          {/* Versand-Einstellungen — read-only mirror of the REAL enforced
-              values (the engine clamps the interval server-side; the window
-              and the dedupe are enforced in Postgres / the worker). */}
-          <div className="mt-5">
-            <p className="text-xs font-bold uppercase tracking-wide text-faint">{t("autoBewerb.settingsTitle")}</p>
-            <dl className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface-2/30 px-4 text-xs">
-              <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsInterval")}</dt>
-                <dd className="text-right font-bold text-ink">
-                  {t("autoBewerb.settingsIntervalValue", { n: String(MIN_SEND_INTERVAL_MS / 1000), range: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}` })}
-                </dd>
+          {/* Upgraded Live Sending Statistics (updates every 2s automatically) */}
+          <div className="mt-5 rounded-2xl border border-line bg-surface-2/25 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-ink">
+                {t("autoBewerb.statsTitle")}
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-soft/60 px-2 py-0.5 text-[10px] font-bold text-success">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" aria-hidden="true" />
+                {t("autoBewerb.liveSyncBadge")}
+              </span>
+            </div>
+
+            {ws.companies.length === 0 && (ws.sendHistory?.length ?? 0) > 0 && (
+              <p className="mt-1 text-[11px] leading-4 text-muted">{t("autoBewerb.sentAutoRemovedNote")}</p>
+            )}
+
+            {/* Live progress bar when emails are actively processing or sent today */}
+            {activePipelineTotal > 0 && (
+              <div className="mt-2.5">
+                <div className="flex items-center justify-between text-[11px] text-muted">
+                  <span>{t("autoBewerb.liveProgressLabel")}</span>
+                  <span className="font-bold tabular-nums text-ink">{activeProgressPct}%</span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                  <div
+                    className="h-full rounded-full bg-success transition-all duration-500"
+                    style={{ width: `${activeProgressPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsWindow")}</dt>
-                <dd className="text-right font-bold text-ink">{windowLabel()}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 py-2.5">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsDedup")}</dt>
-                <dd className="text-right font-bold text-ink">{t("autoBewerb.settingsDedupValue")}</dd>
-              </div>
-            </dl>
+            )}
+
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <StatTile
+                label={t("autoBewerb.statsReserved")}
+                value={`${cap.reserved} / ${cap.capacity}`}
+                hint={t("autoBewerb.capacityAvailable", { count: Math.max(0, cap.available) })}
+              />
+              <StatTile
+                label={t("autoBewerb.statsSentToday")}
+                value={ws.sendStats.sentToday}
+                tone={ws.sendStats.sentToday > 0 ? "success" : "neutral"}
+              />
+              <StatTile
+                label={t("autoBewerb.statsProcessing")}
+                value={ws.sendStats.processing}
+                tone={ws.sendStats.processing > 0 ? "running" : "neutral"}
+              />
+              <StatTile
+                label={t("autoBewerb.statsScheduled")}
+                value={ws.sendStats.scheduled}
+                tone={ws.sendStats.scheduled > 0 ? "warning" : "neutral"}
+              />
+              <StatTile
+                label={t("autoBewerb.statsFailed")}
+                value={ws.sendStats.failed}
+                tone={ws.sendStats.failed > 0 ? "danger" : "neutral"}
+              />
+              <StatTile label={t("autoBewerb.statsTotalToday")} value={ws.sendStats.totalToday} />
+            </div>
           </div>
 
-          {/* Results of the last accepted batch (honest, per company) — the
-              pre-existing results panel, relocated into this column. */}
+          {/* Results of the last accepted batch */}
           {(results || batchErrors) && (
             <div className="mt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wide text-faint">{t("autoBewerb.resultsTitle")}</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-faint">
+                  {t("autoBewerb.resultsTitle")}
+                </p>
                 {batchMeta && batchMeta.status && (
                   <span className="flex items-center gap-2 text-xs font-semibold text-muted">
                     {t("autoBewerb.queueBatchNo", { no: batchMeta.batchNo ?? "" })}
@@ -823,26 +1223,34 @@ export function Step7Review() {
                     const v = ws.companies.find((c) => c.company.id === e.companyId);
                     const label = v ? companyLabel(v.company).name : e.companyId;
                     return (
-                      <li key={e.companyId} className="rounded-2xl border border-danger/25 bg-danger-soft/50 px-4 py-3 text-sm text-danger">
-                        {/* cv_overflow carries the actionable guidance in its message */}
-                        <span className="font-bold">{label}:</span> <span>{e.code === "cv_overflow" ? e.message : itemErrorText(e.code)}</span>
+                      <li
+                        key={e.companyId}
+                        className="rounded-2xl border border-danger/25 bg-danger-soft/50 px-3.5 py-2.5 text-xs text-danger"
+                      >
+                        <span className="font-bold">{label}:</span>{" "}
+                        <span>{e.code === "cv_overflow" ? e.message : itemErrorText(e.code)}</span>
                       </li>
                     );
                   })}
                 </ul>
               )}
               {results && results.length > 0 && (
-                <ul className="mt-2 space-y-2">
+                <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto">
                   {results.map((r) => {
                     const v = ws.companies.find((c) => c.company.id === r.companyId);
                     const label = v ? companyLabel(v.company).name : r.companyId;
                     const tone = r.ok ? "success" : "error";
                     const text = resultText(r);
                     return (
-                      <li key={r.companyId} className={`rounded-2xl border px-4 py-3 text-sm ${tone === "success" ? "border-success/25 bg-success-soft/50 text-success" : "border-danger/25 bg-danger-soft/50 text-danger"}`}>
+                      <li
+                        key={r.companyId}
+                        className={`rounded-xl border px-3 py-2 text-xs ${
+                          tone === "success"
+                            ? "border-success/25 bg-success-soft/40 text-success"
+                            : "border-danger/25 bg-danger-soft/40 text-danger"
+                        }`}
+                      >
                         <span className="font-bold">{label}:</span> <span>{text}</span>
-                        {/* Account-related failures: the actionable fix is the
-                            e-mail settings — a direct link, never just text. */}
                         {!r.ok && isAccountFailureCode(r.failureCode ?? r.code) && (
                           <>
                             {" · "}
@@ -859,57 +1267,73 @@ export function Step7Review() {
             </div>
           )}
 
-          {/* Versand-Statistik — always derived from PERSISTED server
-              counters (never client state, never demo numbers). */}
+          {/* Compact read-only Sending Settings + Smart Sending policy */}
           <div className="mt-5">
-            <p className="text-xs font-bold uppercase tracking-wide text-faint">{t("autoBewerb.statsTitle")}</p>
-            {ws.companies.length === 0 && (ws.sendHistory?.length ?? 0) > 0 && (
-              <p className="mt-1 text-[11px] leading-4 text-muted">{t("autoBewerb.sentAutoRemovedNote")}</p>
-            )}
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              <StatTile
-                label={t("autoBewerb.statsReserved")}
-                value={`${cap.reserved} / ${cap.capacity}`}
-                hint={t("autoBewerb.capacityAvailable", { count: Math.max(0, cap.available) })}
-              />
-              <StatTile label={t("autoBewerb.statsSentToday")} value={ws.sendStats.sentToday} />
-              <StatTile label={t("autoBewerb.statsScheduled")} value={ws.sendStats.scheduled} />
-              <StatTile label={t("autoBewerb.statsProcessing")} value={ws.sendStats.processing} />
-              <StatTile label={t("autoBewerb.statsFailed")} value={ws.sendStats.failed} />
-              <StatTile label={t("autoBewerb.statsTotalToday")} value={ws.sendStats.totalToday} />
-            </div>
+            <p className="text-xs font-bold uppercase tracking-wide text-faint">
+              {t("autoBewerb.settingsTitle")}
+            </p>
+            <dl className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface-2/30 px-3.5 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2">
+                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsInterval")}</dt>
+                <dd className="text-end font-bold text-ink">
+                  {t("autoBewerb.settingsIntervalValue", {
+                    n: String(MIN_SEND_INTERVAL_MS / 1000),
+                    range: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+                  })}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2">
+                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsWindow")}</dt>
+                <dd className="text-end font-bold text-ink">{windowLabel()}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2">
+                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsDedup")}</dt>
+                <dd className="text-end font-bold text-ink">{t("autoBewerb.settingsDedupValue")}</dd>
+              </div>
+            </dl>
           </div>
 
-          {/* Smart Sending — the actual server-enforced policy (no bypass
-              UI), compact: status + real interval constants + footnotes. */}
-          <div className="mt-5 rounded-2xl border border-line bg-surface-2/30 p-4">
+          <div className="mt-4 rounded-2xl border border-line bg-surface-2/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-faint">{t("autoBewerb.smartSendingTitle")}</p>
-              <span className="rounded-full border border-success/40 bg-success-soft/50 px-2.5 py-1 font-mono text-[10px] font-bold tracking-wider text-success">
+              <p className="text-xs font-bold uppercase tracking-wide text-faint">
+                {t("autoBewerb.smartSendingTitle")}
+              </p>
+              <span className="rounded-full border border-success/40 bg-success-soft/50 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-success">
                 {t("autoBewerb.smartSendingAlwaysOn")}
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="mt-1.5 flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
               <span className="text-xs font-bold text-success">{t("autoBewerb.smartSendingEnabled")}</span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-4 text-muted">{t("autoBewerb.smartSendingDesc")}</p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <p className="mt-1 text-[11px] leading-4 text-muted">{t("autoBewerb.smartSendingDesc")}</p>
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
               {(
                 [
-                  [t("autoBewerb.smartSendingMinInterval"), t("autoBewerb.smartSendingSeconds", { n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}` })],
-                  [t("autoBewerb.smartSendingRecommended"), t("autoBewerb.smartSendingSeconds", { n: String(MIN_SEND_INTERVAL_MS / 1000) })],
-                  [t("autoBewerb.smartSendingAllowedMin"), t("autoBewerb.smartSendingSeconds", { n: String(HARD_MIN_SEND_INTERVAL_MS / 1000) })],
+                  [
+                    t("autoBewerb.smartSendingMinInterval"),
+                    t("autoBewerb.smartSendingSeconds", {
+                      n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+                    }),
+                  ],
+                  [
+                    t("autoBewerb.smartSendingRecommended"),
+                    t("autoBewerb.smartSendingSeconds", { n: String(MIN_SEND_INTERVAL_MS / 1000) }),
+                  ],
+                  [
+                    t("autoBewerb.smartSendingAllowedMin"),
+                    t("autoBewerb.smartSendingSeconds", { n: String(HARD_MIN_SEND_INTERVAL_MS / 1000) }),
+                  ],
                 ] as Array<[string, string]>
               ).map(([label, value]) => (
-                <div key={label} className="rounded-2xl border border-line bg-surface-2/50 px-3 py-2">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-faint">{label}</p>
-                  <p className="mt-1 text-xs font-bold text-ink">{value}</p>
+                <div key={label} className="rounded-xl border border-line bg-surface-2/50 px-2.5 py-2">
+                  <p className="truncate text-[9px] font-bold uppercase tracking-[0.1em] text-faint">{label}</p>
+                  <p className="mt-0.5 text-xs font-bold text-ink">{value}</p>
                 </div>
               ))}
             </div>
             <p className="mt-2 text-[11px] leading-4 text-faint">{t("autoBewerb.smartSendingFootnote")}</p>
-            <p className="mt-1 text-[11px] leading-4 text-faint">{t("autoBewerb.smartSendingInterBatch")}</p>
+            <p className="mt-0.5 text-[11px] leading-4 text-faint">{t("autoBewerb.smartSendingInterBatch")}</p>
           </div>
         </section>
       </div>
