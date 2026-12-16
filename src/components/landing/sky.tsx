@@ -1,18 +1,13 @@
 /**
- * CSS-only sky for the landing hero.
+ * Photorealistic Day & Night sky backdrop for the landing hero.
  *
  * Two jobs:
- *   1. The layer UNDER the WebGL canvas in HeroFlight — it paints instantly
- *      (no JS, no model) so there is never a blank hero while the 3D scene
- *      loads, then the canvas fades in on top of it.
+ *   1. The razor-sharp photographic sky UNDER the transparent WebGL aircraft
+ *      canvas in HeroFlight — paints immediately with real clouds, sun rays
+ *      (Day) and starry Milky Way + detailed full moon (Night), crossfading
+ *      smoothly over 2 s whenever the `dark` class on <html> toggles.
  *   2. The complete fallback when WebGL is unavailable (or the context is
- *      lost): a themed gradient sky with the progressive star field and soft
- *      cloud masses — the aircraft is honestly absent rather than faked.
- *
- * Day/night is driven exclusively by the `dark` class on <html> (see
- * src/lib/theme.ts); the pre-paint script applies the persisted theme before
- * the first frame, so there is no flash of the wrong sky and no second theme
- * state.
+ *      lost): a real photographic sky with subtle star twinkle.
  *
  * Server-rendered markup only — zero client JavaScript.
  */
@@ -22,16 +17,22 @@ export function HeroFallbackSky() {
       className="pointer-events-none absolute inset-0 overflow-hidden"
       aria-hidden="true"
     >
-      {/* Gradient sky — bright blue by day, deep navy by night. */}
+      {/* Gradient base fill behind photographic skies (first-byte color) */}
       <div className="hero-fallback-sky" />
 
-      {/* Soft cloud masses — static shapes, theme-tinted. */}
-      <div className="hero-fallback-cloud hero-fallback-cloud--far" />
-      <div className="hero-fallback-cloud hero-fallback-cloud--near" />
+      {/* Photorealistic Day sky (deep blue, radiant sun rays, sculptural cumulus clouds) */}
+      <div
+        className="hero-sky-backdrop hero-sky-backdrop--day"
+        style={{ backgroundImage: 'url("/sky/day-sky.webp")' }}
+      />
 
-      {/* CSS star field — two sparse radial-gradient layers that brighten
-          with staggered delays AFTER the sky has started to darken, so the
-          stars appear progressively rather than in one moment. */}
+      {/* Photorealistic Night sky (Milky Way, crisp stars, detailed glowing full moon & clouds) */}
+      <div
+        className="hero-sky-backdrop hero-sky-backdrop--night"
+        style={{ backgroundImage: 'url("/sky/night-sky.webp")' }}
+      />
+
+      {/* Subtle twinkling star shimmer overlay for Dark Mode */}
       <div className="hero-stars hero-stars--bright">
         <div className="hero-stars__field hero-stars__field--bright" />
       </div>
