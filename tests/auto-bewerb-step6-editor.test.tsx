@@ -421,8 +421,9 @@ describe("Step 6 (simplified layout)", () => {
     expect(companies.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The sending-account label (the explicit reference wording) — exactly ONE:
     expect(screen.getAllByText("Versand-Konto (für alle E-Mails)").length).toBe(1);
-    // AI draft button is still in the template section:
-    expect(screen.getByRole("button", { name: "E-Mail-Entwurf (KI)" })).toBeInTheDocument();
+    // Both AI draft template buttons (Ausbildung + Arbeit) are in the template section:
+    expect(screen.getByRole("button", { name: "KI-Vorlage: Ausbildung" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "KI-Vorlage: Arbeit" })).toBeInTheDocument();
   });
 
   it("NO recipient input anywhere in Step 6 — the shared-recipient override is gone, addresses are read-only", () => {

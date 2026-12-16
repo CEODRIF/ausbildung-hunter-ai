@@ -22,6 +22,7 @@ import type {
   AutoBewerbWorkspace,
 } from "@/lib/auto-bewerb/schema";
 import type { CvDocument } from "@/lib/templates/cv";
+import type { ApplicationMode } from "@/lib/auto-bewerb/email-templates";
 
 /**
  * AUTO BEWERB — shared client plumbing (context, step shell, status mapping).
@@ -70,6 +71,9 @@ export interface AutoBewerbContextValue {
    *  disappears at once). Always followed by refresh() which reconciles
    *  with the server — the database stays the single source of truth. */
   patchWs?: (updater: (prev: AutoBewerbWorkspace) => AutoBewerbWorkspace) => void;
+  /** Target application mode selected in Step 1: Ausbildung vs. regular Job (Arbeit). */
+  applicationMode?: ApplicationMode;
+  setApplicationMode?: (mode: ApplicationMode) => void;
 }
 
 export const AutoBewerbContext = createContext<AutoBewerbContextValue | null>(null);

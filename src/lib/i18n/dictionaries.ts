@@ -2794,6 +2794,16 @@ const de = {
     previewCompanyLabel: "Vorschau für Unternehmen",
     unsavedEmailReminder: "Sie haben ungespeicherte Änderungen an der E-Mail-Vorlage.",
     saveAndContinueStep7: "Speichern & weiter zum Versand",
+    modeSelectorTitle: "Bewerbungsart wählen",
+    modeAusbildung: "Ausbildung",
+    modeJob: "Arbeit / Job",
+    modeAusbildungHint:
+      "Lebensläufe, Anschreiben und E-Mails werden gezielt für Ausbildungsplätze erstellt.",
+    modeJobHint:
+      "Lebensläufe, Anschreiben und E-Mails werden gezielt für reguläre Arbeitsstellen / Festanstellungen erstellt (keine Ausbildung).",
+    emailDraftAusbildungButton: "KI-Vorlage: Ausbildung",
+    emailDraftJobButton: "KI-Vorlage: Arbeit",
+    emailPresetsTitle: "Professionelle E-Mail- & Betreff-Vorlagen (1 Klick)",
     cvStatusNone: "Kein Lebenslauf erstellt",
     cvStatusGenerating: "Wird erstellt …",
     cvStatusReady: "Lebenslauf bereit",
@@ -5888,6 +5898,16 @@ const en: Dict = {
     previewCompanyLabel: "Preview for company",
     unsavedEmailReminder: "You have unsaved changes to the e-mail template.",
     saveAndContinueStep7: "Save & continue to send",
+    modeSelectorTitle: "Application type",
+    modeAusbildung: "Ausbildung",
+    modeJob: "Work / Job",
+    modeAusbildungHint:
+      "CVs, cover letters, and e-mails will be tailored specifically for Ausbildung positions.",
+    modeJobHint:
+      "CVs, cover letters, and e-mails will be tailored for regular employment / jobs (not Ausbildung).",
+    emailDraftAusbildungButton: "AI template: Ausbildung",
+    emailDraftJobButton: "AI template: Job",
+    emailPresetsTitle: "Professional e-mail & subject templates (1 click)",
     cvStatusNone: "No CV created",
     cvStatusGenerating: "Generating …",
     cvStatusReady: "CV ready",
@@ -8996,6 +9016,16 @@ const fr: Dict = {
     previewCompanyLabel: "Aperçu pour l'entreprise",
     unsavedEmailReminder: "Vous avez des modifications non enregistrées dans le modèle d'e-mail.",
     saveAndContinueStep7: "Enregistrer et passer à l'envoi",
+    modeSelectorTitle: "Type de candidature",
+    modeAusbildung: "Ausbildung",
+    modeJob: "Emploi / Travail",
+    modeAusbildungHint:
+      "Les CV, lettres de motivation et e-mails seront rédigés spécialement pour des places d'Ausbildung.",
+    modeJobHint:
+      "Les CV, lettres de motivation et e-mails seront rédigés pour des postes d'emploi classiques (hors Ausbildung).",
+    emailDraftAusbildungButton: "Modèle IA : Ausbildung",
+    emailDraftJobButton: "Modèle IA : Emploi",
+    emailPresetsTitle: "Modèles d'e-mail et d'objet professionnels (1 clic)",
     cvStatusNone: "Aucun CV créé",
     cvStatusGenerating: "Génération en cours …",
     cvStatusReady: "CV prêt",
@@ -12010,6 +12040,16 @@ const ar: Dict = {
     previewCompanyLabel: "معاينة لشركة",
     unsavedEmailReminder: "لديك تعديلات غير محفوظة على قالب البريد الإلكتروني.",
     saveAndContinueStep7: "حفظ والمتابعة للإرسال",
+    modeSelectorTitle: "اختر نوع التقديم",
+    modeAusbildung: "أوسبيلدونغ (Ausbildung)",
+    modeJob: "عمل / وظيفة (Arbeit)",
+    modeAusbildungHint:
+      "سيتم إنشاء السير الذاتية والرسائل التحفيزية والإيميلات مخصّصة لعروض التكوين المهني (Ausbildung).",
+    modeJobHint:
+      "سيتم إنشاء السير الذاتية والرسائل التحفيزية والإيميلات مخصّصة للعمل والوظائف (وليس أوسبيلدونغ).",
+    emailDraftAusbildungButton: "قالب أوسبيلدونغ (ذكاء اصطناعي)",
+    emailDraftJobButton: "قالب عمل (ذكاء اصطناعي)",
+    emailPresetsTitle: "قوالب إيميل وعناوين احترافية جاهزة (بنقرة واحدة)",
     
     cvStatusNone: "لم يتم إنشاء سيرة ذاتية",
     cvStatusGenerating: "جارٍ الإنشاء …",

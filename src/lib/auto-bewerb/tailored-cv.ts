@@ -426,6 +426,7 @@ export interface AdSummaryContext {
   company?: string;
   location?: string;
   startDate?: string;
+  applicationMode?: "ausbildung" | "arbeit";
 }
 
 /** Fixed, non-factual self-description used by the PROFIL fallback. It is
@@ -463,8 +464,25 @@ export function buildFallbackSummary(cv: CvDocument, ctx: AdSummaryContext): str
   const jobTitle = cleanTitle((ctx.jobTitle ?? "").trim());
   const target = occupation || jobTitle;
   const company = (ctx.company ?? "").trim();
-  const akkusativTarget = occupation ? `eine Ausbildung als ${occupation}` : jobTitle ? `eine Position als ${jobTitle}` : "";
-  const dativTarget = occupation ? `einer Ausbildung als ${occupation}` : jobTitle ? `einer Position als ${jobTitle}` : "";
+  const isJob = ctx.applicationMode === "arbeit";
+  const akkusativTarget = isJob
+    ? target
+      ? `eine Position als ${target}`
+      : ""
+    : occupation
+      ? `eine Ausbildung als ${occupation}`
+      : jobTitle
+        ? `eine Position als ${jobTitle}`
+        : "";
+  const dativTarget = isJob
+    ? target
+      ? `einer Position als ${target}`
+      : ""
+    : occupation
+      ? `einer Ausbildung als ${occupation}`
+      : jobTitle
+        ? `einer Position als ${jobTitle}`
+        : "";
   const parts: string[] = [];
 
   // 1) Concise professional opening (grammatically accurate, gendered when known)

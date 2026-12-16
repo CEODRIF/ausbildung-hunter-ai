@@ -18,10 +18,12 @@
  *   any uploaded shared documents).
  */
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
+import type { ApplicationMode } from "./email-templates";
 
 export interface DeterministicEmailDraftInput {
   profile: CandidateProfile | null;
   sharedAttachmentNames: readonly string[];
+  applicationMode?: ApplicationMode;
 }
 
 export interface DeterministicEmailDraft {
@@ -51,17 +53,21 @@ function collectVerifiedSkills(profile: CandidateProfile | null): string[] {
   return out;
 }
 
-function buildMotivationLine(profile: CandidateProfile | null): string {
+function buildMotivationLine(profile: CandidateProfile | null, isWork: boolean): string {
   const skills = collectVerifiedSkills(profile);
   const hasExp = (profile?.experience ?? []).some((e) => Boolean(e.job_title?.trim()));
   if (hasExp && skills.length > 0) {
-    return `Durch meine bisherigen praktischen Erfahrungen sowie meine Kenntnisse in ${skills.join(" und ")} bin ich hochmotiviert, mich engagiert in Ihrem Team einzubringen.`;
+    return isWork
+      ? `Durch meine bisherigen praktischen Erfahrungen sowie meine Kenntnisse in ${skills.join(" und ")} möchte ich Ihr Team zuverlässig und engagiert unterstützen.`
+      : `Durch meine bisherigen praktischen Erfahrungen sowie meine Kenntnisse in ${skills.join(" und ")} bin ich hochmotiviert, mich engagiert in Ihrem Team einzubringen.`;
   }
   if (skills.length > 0) {
     return `Mit meinen Kenntnissen in ${skills.join(" und ")} sowie meiner hohen Lernbereitschaft möchte ich mich engagiert in Ihrem Team einbringen.`;
   }
   if (hasExp) {
-    return "Durch meine bisherigen praktischen Erfahrungen und meine hohe Lernbereitschaft bin ich sehr motiviert, mich engagiert in Ihrem Team einzubringen.";
+    return isWork
+      ? "Durch meine bisherigen praktischen Erfahrungen und meine strukturierte, verlässliche Arbeitsweise möchte ich Ihr Team tatkräftig verstärken."
+      : "Durch meine bisherigen praktischen Erfahrungen und meine hohe Lernbereitschaft bin ich sehr motiviert, mich engagiert in Ihrem Team einzubringen.";
   }
   return "Ich bin hochmotiviert, meine Stärken engagiert in Ihrem Team einzubringen und mich fachlich sowie persönlich weiterzuentwickeln.";
 }
@@ -80,19 +86,21 @@ function buildAttachmentsLine(sharedAttachmentNames: readonly string[]): string 
 export function buildDeterministicEmailDraft(
   input: DeterministicEmailDraftInput,
 ): DeterministicEmailDraft {
-  const isWork = input.profile?.preferences?.target === "arbeit";
+  const isWork =
+    input.applicationMode === "arbeit" ||
+    (!input.applicationMode && input.profile?.preferences?.target === "arbeit");
   const subject = isWork
-    ? "Bewerbung als {{position}} bei {{company_name}}"
+    ? "Bewerbung als {{position}} bei {{company_name}} – {{candidate_name}}"
     : "Bewerbung um einen Ausbildungsplatz bei {{company_name}} – {{position}}";
 
   const opening = isWork
-    ? "hiermit bewerbe ich mich um die Stelle als {{position}} bei {{company_name}}."
-    : "hiermit bewerbe ich mich um einen Ausbildungsplatz als {{position}} bei {{company_name}}.";
+    ? "Ihre Stellenausschreibung als {{position}} bei {{company_name}} hat mein großes Interesse geweckt, weshalb ich mich sehr gerne bei Ihnen bewerbe."
+    : "Ihre Ausschreibung für den Ausbildungsplatz als {{position}} bei {{company_name}} hat mein großes Interesse geweckt, weshalb ich mich sehr gerne bei Ihnen bewerbe.";
 
   const paragraphs = [
     "{{greeting}}",
     opening,
-    buildMotivationLine(input.profile),
+    buildMotivationLine(input.profile, isWork),
     buildAttachmentsLine(input.sharedAttachmentNames),
     "Über die Gelegenheit, mich und meine Motivation in einem persönlichen Gespräch vorzustellen, freue ich mich sehr.",
     "Mit freundlichen Grüßen\n{{candidate_name}}",

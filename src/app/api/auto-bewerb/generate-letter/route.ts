@@ -222,6 +222,22 @@ export async function POST(request: Request) {
     }
     const candidateName = profileName || accountName;
     const hasInternship = (profile.extracted.experience ?? []).some((e) => e.type === "internship");
+    const explicitMode =
+      body.applicationMode === "arbeit" || body.applicationMode === "job"
+        ? "arbeit"
+        : body.applicationMode === "ausbildung"
+          ? "ausbildung"
+          : null;
+    const applicationMode: "ausbildung" | "arbeit" =
+      explicitMode ?? (profile.extracted.preferences?.target === "arbeit" ? "arbeit" : "ausbildung");
+    const forcedContext: "ausbildung" | "erfahrung" | undefined =
+      explicitMode === "arbeit"
+        ? "erfahrung"
+        : explicitMode === "ausbildung"
+          ? "ausbildung"
+          : profile.extracted.preferences?.target === "arbeit"
+            ? "erfahrung"
+            : undefined;
 
     const prepared = valid.map((b) => {
       const extract = b.company.ad_extracted;
@@ -231,6 +247,7 @@ export async function POST(request: Request) {
         adRaw: b.company.ad_raw,
         contactPerson: extract.contactPerson,
         hasInternshipExperience: hasInternship,
+        forcedContext,
       }).template;
       return { bundle: b, extract, template };
     });
@@ -238,6 +255,7 @@ export async function POST(request: Request) {
     const batchPrompt = buildAutoBewerbLetterBatchPrompt({
       profileText: formatProfileForPrompt(profile.extracted),
       candidateName,
+      applicationMode,
       companies: prepared.map((p) => ({
         companyId: p.bundle.company.id,
         extract: p.extract,
@@ -423,8 +441,25 @@ export async function POST(request: Request) {
   accountName = String((prof as { full_name?: string } | null)?.full_name ?? "").trim();
   const candidateName = profileName || accountName;
 
+  const explicitMode =
+    body.applicationMode === "arbeit" || body.applicationMode === "job"
+      ? "arbeit"
+      : body.applicationMode === "ausbildung"
+        ? "ausbildung"
+        : null;
+  const applicationMode: "ausbildung" | "arbeit" =
+    explicitMode ?? (profile.extracted.preferences?.target === "arbeit" ? "arbeit" : "ausbildung");
+  const forcedContext: "ausbildung" | "erfahrung" | undefined =
+    explicitMode === "arbeit"
+      ? "erfahrung"
+      : explicitMode === "ausbildung"
+        ? "ausbildung"
+        : profile.extracted.preferences?.target === "arbeit"
+          ? "erfahrung"
+          : undefined;
+
   // TEMPLATE FOUNDATION (mandatory): the letter is generated FROM one of the
-  // 50 original templates — a manual choice (validated against the library)
+  // 20 professional templates — a manual choice (validated against the library)
   // or the deterministic auto-match. There is no template-free code path.
   const templateId = typeof body.templateId === "string" ? body.templateId.trim() : "";
   let template = templateId ? getCoverLetterTemplate(templateId) : null;
@@ -441,6 +476,7 @@ export async function POST(request: Request) {
       adRaw: bundle.company.ad_raw,
       contactPerson: extract.contactPerson,
       hasInternshipExperience: (profile.extracted.experience ?? []).some((e) => e.type === "internship"),
+      forcedContext,
     }).template;
   }
 
@@ -451,12 +487,13 @@ export async function POST(request: Request) {
     analysis: bundle.company.ad_analysis,
     candidateName,
     currentText: current,
+    applicationMode,
     template,
   });
 
-  // Single-flight is keyed per template as well: a manual template switch is
-  // a different generation and must not receive a cached result of another one.
-  const sfKey = `${user.id}\u0000${companyId}\u0000${template.id}`;
+  // Single-flight is keyed per template + mode as well: switching mode or template
+  // is a different generation and must not receive a cached result of another one.
+  const sfKey = `${user.id}\u0000${companyId}\u0000${template.id}\u0000${applicationMode}`;
   let work = inFlight.get(sfKey);
   if (!work) {
     work = (async () => {

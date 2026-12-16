@@ -33,6 +33,8 @@ export interface TemplateMatchInput {
   contactPerson: string;
   /** Profile: verified internship/practical-experience entries. */
   hasInternshipExperience: boolean;
+  /** Explicit override from the Step-1 Ausbildung vs. Job toggle. */
+  forcedContext?: LetterContext;
 }
 
 export interface TemplateMatch {
@@ -115,7 +117,7 @@ export function matchCoverLetterTemplates(
   input: TemplateMatchInput,
   templates: CoverLetterTemplate[] = COVER_LETTER_TEMPLATES,
 ): TemplateMatch[] {
-  const context = adLetterContext(input.jobTitle, input.occupation, input.adRaw);
+  const context = input.forcedContext ?? adLetterContext(input.jobTitle, input.occupation, input.adRaw);
   const ranked: TemplateMatch[] = [];
   for (const template of templates) {
     // HARD filter: context. A template of the wrong context never wins.

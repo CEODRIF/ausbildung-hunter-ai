@@ -3,9 +3,11 @@
 import { useRef, useState } from "react";
 import {
   AlertTriangle,
+  Briefcase,
   CheckCircle2,
   ClipboardEdit,
   FileText,
+  GraduationCap,
   Image as ImageIcon,
   Pencil,
   RefreshCw,
@@ -119,7 +121,15 @@ const MISSING_LABEL_KEY: Record<ManualProfileMissingField, string> = {
  * (Step 4) and cover letter (Step 5) uses 100% accurate, user-verified facts.
  */
 export function Step1Cv() {
-  const { ws, refresh, notify, goToStep, patchWs } = useAutoBewerb();
+  const {
+    ws,
+    refresh,
+    notify,
+    goToStep,
+    patchWs,
+    applicationMode = "ausbildung",
+    setApplicationMode,
+  } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const photoInput = useRef<HTMLInputElement>(null);
@@ -187,6 +197,10 @@ export function Step1Cv() {
         ed.graduation_year = Number(ed.graduation_year.trim());
       }
     }
+    normalized.preferences = {
+      ...normalized.preferences,
+      target: applicationMode,
+    };
     return normalized;
   };
 
@@ -312,6 +326,55 @@ export function Step1Cv() {
     <div className="space-y-5">
       <input ref={photoInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
       <input ref={photoReplaceInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
+
+      {/* Application target switcher: Ausbildung vs. regular Job (Arbeit) */}
+      <SectionCard
+        title={t("autoBewerb.modeSelectorTitle")}
+        icon="spark"
+        className="bg-gradient-to-br from-accent-soft/35 via-surface to-surface"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-xl text-xs leading-5 text-muted">
+            {applicationMode === "arbeit"
+              ? t("autoBewerb.modeJobHint")
+              : t("autoBewerb.modeAusbildungHint")}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={t("autoBewerb.modeSelectorTitle")}
+            className="inline-grid w-full shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface-2 p-1 sm:w-auto"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={applicationMode === "ausbildung"}
+              onClick={() => setApplicationMode?.("ausbildung")}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                applicationMode === "ausbildung"
+                  ? "bg-accent text-white shadow-sm"
+                  : "text-ink-soft hover:bg-surface hover:text-ink"
+              }`}
+            >
+              <GraduationCap size={15} />
+              <span>{t("autoBewerb.modeAusbildung")}</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={applicationMode === "arbeit"}
+              onClick={() => setApplicationMode?.("arbeit")}
+              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                applicationMode === "arbeit"
+                  ? "bg-accent text-white shadow-sm"
+                  : "text-ink-soft hover:bg-surface hover:text-ink"
+              }`}
+            >
+              <Briefcase size={15} />
+              <span>{t("autoBewerb.modeJob")}</span>
+            </button>
+          </div>
+        </div>
+      </SectionCard>
 
       {/* Top card: Manual CV entry CTA or verified status summary */}
       <SectionCard

@@ -170,10 +170,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const applicationMode: "ausbildung" | "arbeit" =
+      body.applicationMode === "arbeit" || body.applicationMode === "job"
+        ? "arbeit"
+        : body.applicationMode === "ausbildung"
+          ? "ausbildung"
+          : profile.extracted.preferences?.target === "arbeit"
+            ? "arbeit"
+            : "ausbildung";
+
     const profileText = formatProfileForPrompt(profile.extracted);
     const batchPrompt = buildAutoBewerbCvBatchPrompt({
       profileText,
       gender: profile.extracted.candidate?.gender ?? null,
+      applicationMode,
       companies: valid.map((b) => ({
         companyId: b.company.id,
         extract: b.company.ad_extracted,
@@ -193,6 +203,7 @@ export async function POST(request: Request) {
           company: extract.company,
           location: extract.location,
           startDate: extract.startDate,
+          applicationMode,
         },
       };
       const fallbackDoc = buildDeterministicTailoredCv({
@@ -259,6 +270,7 @@ export async function POST(request: Request) {
               company: extract.company,
               location: extract.location,
               startDate: extract.startDate,
+              applicationMode,
             },
           };
           const aiEntry = byId.get(b.company.id);
@@ -376,6 +388,15 @@ export async function POST(request: Request) {
   // The verified candidate facts, formatted exactly as the model sees
   // them — also the ONLY allowed source the platform accepts for new
   // skills/hobbies in the controlled transformation below.
+  const applicationMode: "ausbildung" | "arbeit" =
+    body.applicationMode === "arbeit" || body.applicationMode === "job"
+      ? "arbeit"
+      : body.applicationMode === "ausbildung"
+        ? "ausbildung"
+        : profile.extracted.preferences?.target === "arbeit"
+          ? "arbeit"
+          : "ausbildung";
+
   const profileText = formatProfileForPrompt(profile.extracted);
   const prompt = buildAutoBewerbCvPrompt({
     extract,
@@ -384,9 +405,10 @@ export async function POST(request: Request) {
     profileText,
     templateId,
     gender: profile.extracted.candidate?.gender ?? null,
+    applicationMode,
   });
 
-  const sfKey = `${user.id}\u0000${companyId}`;
+  const sfKey = `${user.id}\u0000${companyId}\u0000${applicationMode}`;
   let work = inFlight.get(sfKey);
   if (!work) {
     work = (async () => {
@@ -428,6 +450,7 @@ export async function POST(request: Request) {
       company: extract.company,
       location: extract.location,
       startDate: extract.startDate,
+      applicationMode,
     },
   };
 

@@ -38,7 +38,7 @@ const CV_BATCH_SIZE = 5;
  * PDF export renders that company's saved CV server-side.
  */
 export function Step4CvGeneration() {
-  const { ws, refresh, patchWs, notify, drafts, setDraft, goToStep } = useAutoBewerb();
+  const { ws, refresh, patchWs, notify, drafts, setDraft, goToStep, applicationMode = "ausbildung" } = useAutoBewerb();
   const { t, lang } = useI18n();
 
   /** Per-company in-flight / failure state (saved CVs derive from ws).
@@ -116,7 +116,7 @@ export function Step4CvGeneration() {
       const res = await fetch("/api/auto-bewerb/generate-cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId: view.company.id }),
+        body: JSON.stringify({ companyId: view.company.id, applicationMode }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -148,7 +148,7 @@ export function Step4CvGeneration() {
       const res = await fetch("/api/auto-bewerb/generate-cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyIds: batch.map((v) => v.company.id) }),
+        body: JSON.stringify({ companyIds: batch.map((v) => v.company.id), applicationMode }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;

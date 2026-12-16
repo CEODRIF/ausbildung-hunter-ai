@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Eye, Mail, Save, Sparkles } from "lucide-react";
+import { AlertTriangle, Briefcase, Eye, GraduationCap, Mail, Save, Sparkles } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
@@ -14,6 +14,10 @@ import {
   resolveAutoBewerbRecipient,
   substituteEmailTokens,
 } from "@/lib/auto-bewerb/schema";
+import {
+  getEmailTemplatesForMode,
+  type ApplicationMode,
+} from "@/lib/auto-bewerb/email-templates";
 import { sanitizeEmailHtml } from "@/lib/email-sanitize";
 import { saveEmailSettingsAction, saveEmailTemplateAction } from "@/app/auto-bewerb/actions";
 import { EmailRichEditor } from "./email-rich-editor";
@@ -27,8 +31,9 @@ import { Note, SectionCard, companyLabel, useAutoBewerb } from "./shared";
  *
  * Layout (matches the reference design):
  *   1. Shared e-mail template — subject + rich-text body (+ toolbar, tokens,
- *      character counter, AI draft, live preview) and the remaining shared
- *      options (attach-CV / attach-letter flags).
+ *      character counter, TWO AI draft buttons for Ausbildung & Job, curated
+ *      1-click German e-mail/subject presets, live preview) and the remaining
+ *      shared options (attach-CV / attach-letter flags).
  *   2. Companies and attachments — a clean read-only list: company, position,
  *      its OWN cover-letter PDF + the shared supporting documents as chips;
  *      a warning (→ Step 2) when a verified recipient is missing.
@@ -58,8 +63,8 @@ function plainToHtmlSafe(s: string): string {
 }
 
 export function Step6Email() {
-  const { ws, refresh, notify, goToStep } = useAutoBewerb();
-  const { t } = useI18n();
+  const { ws, refresh, notify, goToStep, applicationMode = "ausbildung" } = useAutoBewerb();
+  const { t, lang } = useI18n();
   const supported = ws.emailSettingsSupported;
   const s = ws.emailSettings;
 
@@ -73,7 +78,9 @@ export function Step6Email() {
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingAccount, setSavingAccount] = useState(false);
-  const [drafting, setDrafting] = useState(false);
+  const [draftingMode, setDraftingMode] = useState<ApplicationMode | null>(null);
+  const [presetMode, setPresetMode] = useState<ApplicationMode>(applicationMode);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [draftResult, setDraftResult] = useState<{ subject: string; body: string } | null>(null);
   const [previewCompanyId, setPreviewCompanyId] = useState<string>("");
 
@@ -165,15 +172,17 @@ export function Step6Email() {
   }
 
   const sharedDocNames = ws.attachments.map((a) => a.display_name);
+  const drafting = draftingMode !== null;
 
-  const generateDraft = async () => {
-    setDrafting(true);
+  const generateDraft = async (mode: ApplicationMode) => {
+    setDraftingMode(mode);
+    setPresetMode(mode);
     setDraftResult(null);
     try {
       const res = await fetch("/api/auto-bewerb/generate-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attachmentNames: sharedDocNames.slice(0, 10) }),
+        body: JSON.stringify({ attachmentNames: sharedDocNames.slice(0, 10), applicationMode: mode }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; subject?: string; body?: string };
       if (!res.ok || !data.subject || !data.body) notify("error", data.error ?? t("autoBewerb.generateError"));
@@ -181,15 +190,18 @@ export function Step6Email() {
     } catch {
       notify("error", t("autoBewerb.generateError"));
     } finally {
-      setDrafting(false);
+      setDraftingMode(null);
     }
   };
 
-  /** The AI draft is PLAIN text → convert to HTML for the rich editor. */
-  const applyDraft = (d: { subject: string; body: string }) => {
+  /** The AI draft / curated preset is PLAIN text → convert to HTML for the rich editor. */
+  const applyDraft = (d: { subject: string; body: string }, presetId?: string) => {
     setTemplateDraft(plainToHtmlSafe(d.body));
     if (supported) setSubject(d.subject);
+    setActivePresetId(presetId ?? null);
   };
+
+  const curatedPresets = getEmailTemplatesForMode(presetMode);
 
   // Live preview: the SAME sanitized template, personalized for the selected
   // company (defaults to the first company). Rendered as sanitized HTML only.
@@ -231,10 +243,14 @@ export function Step6Email() {
         title={t("autoBewerb.templateTitle")}
         icon="mail"
         aside={
-          <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" onClick={() => void generateDraft()} disabled={drafting}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => void generateDraft("ausbildung")} disabled={drafting}>
               <Sparkles size={14} />
-              {drafting ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftButton")}
+              {draftingMode === "ausbildung" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftAusbildungButton")}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void generateDraft("arbeit")} disabled={drafting}>
+              <Sparkles size={14} />
+              {draftingMode === "arbeit" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftJobButton")}
             </Button>
             {supported ? (
               globalDirty && (
@@ -253,6 +269,60 @@ export function Step6Email() {
         }
       >
         <p className="mb-3 text-xs leading-5 text-muted">{t("autoBewerb.emailMessageIntro")}</p>
+
+        {/* Curated 1-click professional German e-mail + subject presets (Ausbildung & Job) */}
+        <div className="mb-4 rounded-2xl border border-line bg-surface-2/40 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink-soft">
+              {t("autoBewerb.emailPresetsTitle")}
+            </span>
+            <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => setPresetMode("ausbildung")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  presetMode === "ausbildung"
+                    ? "bg-accent text-white"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <GraduationCap size={12} />
+                {t("autoBewerb.modeAusbildung")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPresetMode("arbeit")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  presetMode === "arbeit"
+                    ? "bg-accent text-white"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Briefcase size={12} />
+                {t("autoBewerb.modeJob")}
+              </button>
+            </div>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {curatedPresets.map((preset) => {
+              const selected = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyDraft({ subject: preset.subject, body: preset.body }, preset.id)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
+                    selected
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
+                  }`}
+                >
+                  {preset.labels[lang] ?? preset.labels.de}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
           {supported && (

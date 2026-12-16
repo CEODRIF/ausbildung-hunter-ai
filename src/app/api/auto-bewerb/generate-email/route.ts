@@ -89,9 +89,17 @@ export async function POST(request: Request) {
   // The verified candidate profile grounds the motivation — never invented
   // facts (a missing profile yields an explicit "no data" marker).
   const profile = await getAutoBewerbProfile(user.id);
+  const applicationMode: "ausbildung" | "arbeit" =
+    body.applicationMode === "arbeit" || body.applicationMode === "job"
+      ? "arbeit"
+      : body.applicationMode === "ausbildung"
+        ? "ausbildung"
+        : profile?.extracted?.preferences?.target === "arbeit"
+          ? "arbeit"
+          : "ausbildung";
 
   const prompt =
-    buildAutoBewerbEmailTemplatePrompt({ sharedAttachmentNames }) +
+    buildAutoBewerbEmailTemplatePrompt({ sharedAttachmentNames, applicationMode }) +
     `\n\n${formatProfileForPrompt(profile?.extracted ?? null)}`;
 
   const genOpts = {
@@ -133,6 +141,7 @@ export async function POST(request: Request) {
       const fallback = buildDeterministicEmailDraft({
         profile: profile?.extracted ?? null,
         sharedAttachmentNames,
+        applicationMode,
       });
       console.warn("[auto-bewerb-email] transient AI outage — served deterministic template fallback", {
         code: (error as AIProviderError).code,

@@ -9,7 +9,8 @@ import type {
   AutoBewerbWorkspace,
 } from "@/lib/auto-bewerb/schema";
 import type { CvDocument } from "@/lib/templates/cv";
-import { refreshWorkspaceAction } from "@/app/auto-bewerb/actions";
+import type { ApplicationMode } from "@/lib/auto-bewerb/email-templates";
+import { refreshWorkspaceAction, saveProfileExtractAction } from "@/app/auto-bewerb/actions";
 import {
   AutoBewerbContext,
   StepShell,
@@ -91,6 +92,9 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     initial.companies[0]?.company.id ?? null,
   );
   const [drafts, setDrafts] = useState<AutoBewerbDrafts>({ cv: {}, letter: {} });
+  const [applicationMode, setApplicationModeState] = useState<ApplicationMode>(
+    initial.profile?.extracted?.preferences?.target === "arbeit" ? "arbeit" : "ausbildung",
+  );
 
   const notify = useCallback((kind: ToastKind, text: string) => {
     setToast({ kind, text });
@@ -141,9 +145,9 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setWs((prev) => updater(prev));
   }, []);
 
-  // Restore last active step across page reloads without SSR mismatch.
-  // The state update runs in a microtask callback (not synchronously in the
-  // effect body) to avoid cascading renders.
+  // Restore last active step + local application mode (when profile hasn't stored one yet).
+  // Runs in a microtask callback (not synchronously in effect body) to avoid cascading renders.
+  const initialStoredTarget = initial.profile?.extracted?.preferences?.target ?? null;
   useEffect(() => {
     let cancelled = false;
     void Promise.resolve().then(() => {
@@ -153,14 +157,48 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
         if (Number.isInteger(saved) && saved >= 1 && saved <= 7) {
           setStep(saved);
         }
+        if (!initialStoredTarget) {
+          const savedMode = window.localStorage.getItem("auto-bewerb:application-mode");
+          if (savedMode === "arbeit" || savedMode === "ausbildung") {
+            setApplicationModeState(savedMode);
+          }
+        }
       } catch {
-        /* sessionStorage unavailable */
+        /* storage unavailable */
       }
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialStoredTarget]);
+
+  const setApplicationMode = useCallback(
+    (mode: ApplicationMode) => {
+      setApplicationModeState(mode);
+      try {
+        window.localStorage.setItem("auto-bewerb:application-mode", mode);
+      } catch {
+        /* localStorage unavailable */
+      }
+      // If a verified Step-1 profile exists, persist preferences.target silently
+      // so server-side CV/letter/email generators always agree with the toggle.
+      const existing = ws.profile?.extracted;
+      if (existing && existing.preferences?.target !== mode) {
+        const updated = {
+          ...existing,
+          preferences: {
+            ...existing.preferences,
+            target: mode,
+          },
+        };
+        patchWs((prev) =>
+          prev.profile ? { ...prev, profile: { ...prev.profile, extracted: updated } } : prev,
+        );
+        void saveProfileExtractAction(updated);
+      }
+    },
+    [patchWs, ws.profile?.extracted],
+  );
 
   // Page-load catch-up: only hit the server immediately on mount when there
   // are scheduled/sending companies or active batches that may have advanced
@@ -245,8 +283,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       drafts,
       setDraft,
       patchWs,
+      applicationMode,
+      setApplicationMode,
     }),
-    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs],
+    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs, applicationMode, setApplicationMode],
   );
 
   // SETUP PENDING: the database is not ready. Be honest about WHY —
