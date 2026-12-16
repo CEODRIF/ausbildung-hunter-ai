@@ -30,8 +30,8 @@ const MIN_X = -34;
  * 8–13 % from the frame top — fully visible, clear of the header — while the
  * fuselage sweeps the band just above the headline.
  */
-const ALTITUDE = 4.9;
-const WOBBLE = 0.6;
+const ALTITUDE = 10.6;
+const WOBBLE = 0.5;
 
 /**
  * @param t elapsed seconds

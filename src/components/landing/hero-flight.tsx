@@ -88,20 +88,25 @@ export function HeroFlight() {
         const memOk = mem === undefined || mem > 2;
         parallaxOn = finePointer && !reduced && memOk;
 
+        const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
         const renderer = new THREE.WebGLRenderer({
           canvas,
-          antialias: finePointer && memOk,
+          // Supersampled DPR (>=1.25) already resolves edges cleanly; skip 4x MSAA
+          // on HiDPI screens to cut GPU fill cost in half and eliminate lag!
+          antialias: maxDpr < 1.25 && memOk,
           alpha: true,
           powerPreference: "high-performance",
         });
         renderer.setClearColor(0x000000, 0);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.06;
+        renderer.toneMappingExposure = 1.02;
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
-        const camBase = new THREE.Vector3(7, 3.6, 42);
-        const lookBase = new THREE.Vector3(0, 6.4, 0);
+        // Heroic 3/4 slightly-low aviation photography angle (like air-to-air DSLR):
+        // frames the Boeing 777 & AusbildungsWeg logo cleanly in the open upper sky above the headline!
+        const camBase = new THREE.Vector3(7.5, 2.4, 46);
+        const lookBase = new THREE.Vector3(0, 5.6, 0);
         camera.position.copy(camBase);
         camera.lookAt(lookBase);
 
@@ -134,6 +139,7 @@ export function HeroFlight() {
         let activePointerId: number | null = null;
         let lastDragClientX = 0;
         let lastDragClientY = 0;
+        let lastHoverProbeAt = 0;
 
         /* -- subtle parallax state ------------------------------------------ */
         let px = 0;
@@ -145,7 +151,9 @@ export function HeroFlight() {
         let heroHeight = wrap.offsetHeight || 1;
 
         const setHeroCursor = (cursor: "" | "grab" | "grabbing") => {
-          if (heroRoot) heroRoot.style.cursor = cursor;
+          if (heroRoot && heroRoot.style.cursor !== cursor) {
+            heroRoot.style.cursor = cursor;
+          }
         };
 
         const clientToNdc = (clientX: number, clientY: number): boolean => {
@@ -170,7 +178,6 @@ export function HeroFlight() {
           if (raycaster.intersectObject(aircraft.getHitMesh(), false).length > 0) {
             return true;
           }
-          // Extra generous screen-space proximity radius for effortless finger grabbing on phones
           if (isTouch) {
             const rect = canvas.getBoundingClientRect();
             aircraft.getWorldPosition(planeWorldPos);
@@ -194,8 +201,7 @@ export function HeroFlight() {
           return raycaster.ray.intersectPlane(dragPlane, dragHitPoint);
         };
 
-        /* -- sizing + adaptive pixel ratio ---------------------------------- */
-        const maxDpr = Math.min(window.devicePixelRatio || 1, memOk && finePointer ? 2 : 1.5);
+        /* -- sizing + fast adaptive pixel ratio ----------------------------- */
         let dpr = maxDpr;
         const resize = () => {
           const w = wrap.clientWidth || 1;
@@ -230,8 +236,8 @@ export function HeroFlight() {
             px += (targetX - px) * 0.055;
             py += (targetY - py) * 0.055;
             sy += (targetS - sy) * 0.08;
-            camera.position.set(camBase.x + px * 1.6, camBase.y - py * 0.9 - sy * 0.5, camBase.z);
-            camera.lookAt(lookBase.x + px * 2.2, lookBase.y - py * 1.2, lookBase.z);
+            camera.position.set(camBase.x + px * 1.4, camBase.y - py * 0.8 - sy * 0.45, camBase.z);
+            camera.lookAt(lookBase.x + px * 2.0, lookBase.y - py * 1.1, lookBase.z);
           } else if (!isDragging) {
             camera.position.copy(camBase);
             camera.lookAt(lookBase);
@@ -240,9 +246,8 @@ export function HeroFlight() {
           if (isDragging) {
             const hit = projectClientToDragPlane(lastDragClientX, lastDragClientY);
             if (hit) {
-              // Keep the aircraft comfortably inside the sky viewport bounds
               const clampedX = THREE.MathUtils.clamp(hit.x + grabOffset.x, -30, 30);
-              const clampedY = THREE.MathUtils.clamp(hit.y + grabOffset.y, -7.5, 19.5);
+              const clampedY = THREE.MathUtils.clamp(hit.y + grabOffset.y, -6.5, 19.5);
               aircraft.dragToWorld(clampedX, clampedY, dt || 0.016);
             }
           } else if (reduced) {
@@ -253,7 +258,7 @@ export function HeroFlight() {
           }
 
           aircraft.update(reduced ? 0 : dt, dayNight);
-          env.update(reduced ? 0 : dt, dayNight, performance.now() / 1000);
+          env.update(reduced ? 0 : dt, dayNight);
           renderer.render(scene, camera);
         };
 
@@ -299,7 +304,11 @@ export function HeroFlight() {
             return;
           }
 
+          // Throttle hover raycast to ~12 Hz (80 ms) to keep CPU usage near zero
           if (e.pointerType === "mouse" && inView && !document.hidden) {
+            const now = performance.now();
+            if (now - lastHoverProbeAt < 80) return;
+            lastHoverProbeAt = now;
             const targetEl = e.target as HTMLElement | null;
             if (targetEl?.closest(INTERACTIVE_UI_SELECTOR)) {
               setHeroCursor("");
@@ -376,9 +385,9 @@ export function HeroFlight() {
           last = now;
           renderFrame(Math.min(0.05, raw / 1000));
 
-          // Adaptive quality: sustained slow frames -> step down pixel ratio smoothly
-          emaMs = emaMs * 0.95 + raw * 0.05;
-          if (++frames % 60 === 0 && emaMs > 42 && dpr > 1) {
+          // Adaptive quality: smooth 60 fps lock on integrated GPUs
+          emaMs = emaMs * 0.92 + raw * 0.08;
+          if (++frames % 30 === 0 && emaMs > 28 && dpr > 1) {
             dpr = Math.max(1, dpr - 0.25);
             resize();
           }

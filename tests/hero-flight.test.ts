@@ -165,16 +165,14 @@ describe("3D flight hero", () => {
     expect(license).toContain("airbornescience.nasa.gov");
   });
 
-  it("uses three.js with photorealistic skies, clearcoat aircraft, working lights, and interactive grab-and-drag", () => {
+  it("uses three.js with photorealistic skies, official livery aircraft, working lights, and interactive grab-and-drag", () => {
     const pkg = JSON.parse(read("package.json"));
     expect(pkg.dependencies).toHaveProperty("three");
     expect(pkg.devDependencies).toHaveProperty("@types/three");
     const aircraft = read("src/lib/flight/aircraft.ts");
     expect(aircraft).toContain("three/examples/jsm/loaders/GLTFLoader.js");
-    expect(aircraft).toContain("MeshPhysicalMaterial");
-    expect(aircraft).toContain("clearcoat: 1.0");
-    expect(aircraft).toContain("Ausbildungs");
-    expect(aircraft).toContain("GERMANY");
+    expect(aircraft).toContain("MeshStandardMaterial");
+    expect(aircraft).toContain("/sky/aircraft-livery.png");
     expect(aircraft).toContain("GlassM"); // night cabin glow (777 airframe glass)
     expect(aircraft).toContain("beginDrag");
     expect(aircraft).toContain("dragToWorld");
@@ -187,11 +185,12 @@ describe("3D flight hero", () => {
     expect(env).toMatch(/z: -18/);
     expect(env).toMatch(/z: 9/);
     expect(env).toMatch(/z: 16/);
-    // Photorealistic Day & Night sky assets exist and are wired into HeroFallbackSky
+    // Photorealistic Day & Night sky assets + official livery exist
     expect(sky).toContain("/sky/day-sky.webp");
     expect(sky).toContain("/sky/night-sky.webp");
     expect(readFileSync(resolve(root, "public/sky/day-sky.webp")).length).toBeGreaterThan(50_000);
     expect(readFileSync(resolve(root, "public/sky/night-sky.webp")).length).toBeGreaterThan(50_000);
+    expect(readFileSync(resolve(root, "public/sky/aircraft-livery.png")).length).toBeGreaterThan(20_000);
     // Interactive mouse + touch grab-and-drag wiring in HeroFlight
     expect(flight).toContain("pointerdown");
     expect(flight).toContain("pointerup");
