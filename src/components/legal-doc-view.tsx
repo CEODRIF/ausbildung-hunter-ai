@@ -1,14 +1,57 @@
 import Link from "next/link";
-import type { LegalDoc, Language } from "@/lib/legal";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Cookie,
+  FileText,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import type { Language, LegalDoc, LegalSlug } from "@/lib/legal";
+
+const SLUG_ICON: Record<LegalSlug, typeof ShieldCheck> = {
+  privacy: ShieldCheck,
+  terms: FileText,
+  cookies: Cookie,
+  "ai-usage": Sparkles,
+  "data-deletion": Trash2,
+  contact: Mail,
+};
+
+const QUICK_HELP_COPY: Record<
+  Language,
+  { title: string; body: string; cta: string }
+> = {
+  de: {
+    title: "Noch Fragen?",
+    body: "Unser Team hilft Ihnen direkt per E-Mail weiter.",
+    cta: "Kontakt aufnehmen",
+  },
+  en: {
+    title: "Still have questions?",
+    body: "Our team is happy to help directly by email.",
+    cta: "Contact support",
+  },
+  fr: {
+    title: "D'autres questions ?",
+    body: "Notre équipe vous répond directement par e-mail.",
+    cta: "Nous contacter",
+  },
+  ar: {
+    title: "هل لديك استفسار آخر؟",
+    body: "فريقنا جاهز لمساعدتك مباشرة عبر البريد الإلكتروني.",
+    cta: "تواصل معنا",
+  },
+};
 
 /**
- * Server-rendered legal document view (no client JS):
- *  - h1 + intro
- *  - sticky table of contents (desktop) / collapsible <details> (mobile)
- *  - sections with anchor ids (scroll-mt for the sticky header)
- *  - optional contact email card (Contact page)
- *
- * Layout uses logical properties only, so Arabic (dir=rtl) mirrors cleanly.
+ * Server-rendered Trust Center document view:
+ *  - Modern hero header with icon badge, eyebrow, h1, intro, and key highlight pills
+ *  - Sticky numbered table of contents (desktop) + collapsible <details> (mobile)
+ *  - Clean card-based sections with logical RTL properties and clear CTA buttons
  */
 export function LegalDocView({
   doc,
@@ -23,114 +66,215 @@ export function LegalDocView({
   tocAriaLabel: string;
   emailLabel: string;
 }) {
+  const HeroIcon = SLUG_ICON[doc.slug];
+  const quickHelp = QUICK_HELP_COPY[lang];
+
   return (
-    <div className="grid gap-10 lg:grid-cols-[230px_minmax(0,1fr)]">
-      {/* Table of contents — desktop (sticky) */}
-      <nav className="hidden lg:block" aria-label={tocAriaLabel}>
-        <div className="sticky top-8">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-faint">
-            {tocLabel}
-          </p>
-          <ul className="space-y-0.5 border-s-2 border-line ps-4">
-            {doc.sections.map((section) => (
-              <li key={section.id}>
-                <a
-                  href={`#${section.id}`}
-                  className="block rounded-lg px-2 py-1 text-[13px] leading-5 text-muted transition-colors hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/10"
-                >
-                  {section.title[lang]}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </nav>
-
-      {/* Content */}
-      <article className="min-w-0">
-        {/* Table of contents — mobile (collapsible, no JS) */}
-        <details className="mb-8 rounded-xl border border-line bg-surface lg:hidden">
-          <summary className="cursor-pointer select-none list-none px-4 py-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
-            {tocLabel}
-          </summary>
-          <ul className="space-y-0.5 border-t border-line p-3">
-            {doc.sections.map((section) => (
-              <li key={section.id}>
-                <a
-                  href={`#${section.id}`}
-                  className="block rounded-lg px-2 py-1 text-[13px] leading-5 text-muted hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/10"
-                >
-                  {section.title[lang]}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </details>
-
-        <h1 className="text-3xl font-bold tracking-[-0.03em] text-ink sm:text-4xl">
-          {doc.title[lang]}
-        </h1>
-        <p className="mt-4 text-[15px] leading-7 text-muted">{doc.intro[lang]}</p>
-
-        {/* Contact card (Contact page only) */}
-        {doc.contactEmail && (
-          <div className="mt-6 rounded-xl border border-accent/30 bg-accent-soft/50 p-5">
-            <p className="text-xs font-bold uppercase tracking-wider text-accent">
-              {emailLabel}
-            </p>
-            <a
-              href={`mailto:${doc.contactEmail}`}
-              className="mt-1.5 inline-block break-all text-lg font-bold text-accent underline-offset-4 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/20"
-            >
-              {doc.contactEmail}
-            </a>
+    <div className="space-y-8">
+      {/* Hero Banner Card */}
+      <section className="relative overflow-hidden rounded-3xl border border-line bg-surface p-6 card-shadow sm:p-8 lg:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -end-20 -top-20 h-60 w-60 rounded-full bg-accent/10 blur-3xl"
+        />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-soft text-accent ring-1 ring-accent/20">
+              <HeroIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            {doc.eyebrow && (
+              <span className="inline-flex items-center rounded-full border border-accent/20 bg-accent-soft/70 px-3 py-1 text-xs font-bold tracking-wide text-accent">
+                {doc.eyebrow[lang]}
+              </span>
+            )}
           </div>
-        )}
 
-        {doc.sections.map((section) => (
-          <section key={section.id} id={section.id} className="mt-10 scroll-mt-24 sm:mt-12">
-            <h2 className="text-xl font-bold tracking-[-0.02em] text-ink sm:text-[22px]">
-              {section.title[lang]}
-            </h2>
-            {section.p?.map((paragraph, i) => (
-              <p key={i} className="mt-3 text-[15px] leading-7 text-ink/85">
-                {paragraph[lang]}
+          <h1 className="mt-5 text-2xl font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">
+            {doc.title[lang]}
+          </h1>
+          <p className="mt-3 max-w-3xl text-[15px] leading-7 text-muted sm:text-base">
+            {doc.intro[lang]}
+          </p>
+
+          {doc.highlights && doc.highlights.length > 0 && (
+            <div className="mt-6 flex flex-wrap gap-2">
+              {doc.highlights.map((item, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/80 px-3 py-1.5 text-xs font-semibold text-ink-soft"
+                >
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 shrink-0 text-accent"
+                    aria-hidden="true"
+                  />
+                  <span>{item[lang]}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {doc.contactEmail && (
+            <div className="mt-6 inline-flex flex-wrap items-center gap-3 rounded-2xl border border-accent/25 bg-accent-soft/50 px-4 py-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-accent">
+                {emailLabel}
+              </span>
+              <a
+                href={`mailto:${doc.contactEmail}`}
+                className="break-all text-sm font-bold text-ink underline-offset-4 hover:text-accent hover:underline sm:text-base"
+              >
+                {doc.contactEmail}
+              </a>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Body Grid */}
+      <div className="grid gap-6 lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-8">
+        {/* Desktop Sticky Table of Contents */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-24 space-y-4">
+            <nav
+              aria-label={tocAriaLabel}
+              className="rounded-2xl border border-line bg-surface p-4 card-shadow"
+            >
+              <p className="mb-3 px-2 text-[11px] font-bold uppercase tracking-wider text-faint">
+                {tocLabel}
               </p>
-            ))}
-            {section.li && (
-              <ul className="mt-4 space-y-2.5">
-                {section.li.map((bullet, i) => (
-                  <li
-                    key={i}
-                    className="flex gap-3 text-[15px] leading-7 text-ink/85"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                    />
-                    <span>{bullet[lang]}</span>
+              <ul className="space-y-1">
+                {doc.sections.map((section, idx) => (
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      className="group flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-[13px] leading-5 text-muted transition-colors hover:bg-surface-2 hover:text-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/15"
+                    >
+                      <span className="mt-0.5 text-[11px] font-bold tabular-nums text-faint group-hover:text-accent">
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                      <span className="font-medium">{section.title[lang]}</span>
+                    </a>
                   </li>
                 ))}
               </ul>
-            )}
-            {section.pAfter?.map((paragraph, i) => (
-              <p key={`after-${i}`} className="mt-3 text-[15px] leading-7 text-ink/85">
-                {paragraph[lang]}
-              </p>
-            ))}
-            {section.to && (
-              <p className="mt-5">
+            </nav>
+
+            {doc.slug !== "contact" && (
+              <div className="rounded-2xl border border-line bg-surface p-4 card-shadow">
+                <div className="flex items-center gap-2 text-ink">
+                  <Mail className="h-4 w-4 text-accent" aria-hidden="true" />
+                  <p className="text-sm font-bold">{quickHelp.title}</p>
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-muted">
+                  {quickHelp.body}
+                </p>
                 <Link
-                  href={section.to}
-                  className="inline-block rounded-lg font-semibold text-accent underline-offset-4 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/10"
+                  href="/contact"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-accent hover:underline"
                 >
-                  {section.toLabel?.[lang]}
+                  <span>{quickHelp.cta}</span>
+                  <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
                 </Link>
-              </p>
+              </div>
             )}
-          </section>
-        ))}
-      </article>
+          </div>
+        </aside>
+
+        {/* Sections Column */}
+        <article className="min-w-0 space-y-5">
+          {/* Mobile Collapsible TOC */}
+          <details className="group rounded-2xl border border-line bg-surface card-shadow lg:hidden">
+            <summary className="flex cursor-pointer select-none list-none items-center justify-between px-5 py-3.5 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
+              <span>{tocLabel}</span>
+              <ChevronDown
+                className="h-4 w-4 text-muted transition-transform group-open:rotate-180"
+                aria-hidden="true"
+              />
+            </summary>
+            <ul className="space-y-1 border-t border-line p-3">
+              {doc.sections.map((section, idx) => (
+                <li key={section.id}>
+                  <a
+                    href={`#${section.id}`}
+                    className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-[13px] leading-5 text-muted hover:bg-surface-2 hover:text-ink"
+                  >
+                    <span className="mt-0.5 text-[11px] font-bold tabular-nums text-faint">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    <span className="font-medium">{section.title[lang]}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+
+          {doc.sections.map((section, idx) => (
+            <section
+              key={section.id}
+              id={section.id}
+              className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 card-shadow sm:p-7"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-bold tabular-nums text-accent">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+                <h2 className="text-lg font-bold tracking-[-0.02em] text-ink sm:text-xl">
+                  {section.title[lang]}
+                </h2>
+              </div>
+
+              {section.p?.map((paragraph, i) => (
+                <p
+                  key={i}
+                  className="mt-3.5 text-[15px] leading-7 text-ink-soft"
+                >
+                  {paragraph[lang]}
+                </p>
+              ))}
+
+              {section.li && (
+                <ul className="mt-4 space-y-2.5">
+                  {section.li.map((bullet, i) => (
+                    <li
+                      key={i}
+                      className="flex items-start gap-3 rounded-xl bg-surface-2/55 px-3.5 py-2.5 text-[14.5px] leading-6 text-ink-soft sm:text-[15px] sm:leading-7"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                      />
+                      <span>{bullet[lang]}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {section.pAfter?.map((paragraph, i) => (
+                <p
+                  key={`after-${i}`}
+                  className="mt-3.5 text-[15px] leading-7 text-ink-soft"
+                >
+                  {paragraph[lang]}
+                </p>
+              ))}
+
+              {section.to && section.toLabel && (
+                <div className="mt-5">
+                  <Link
+                    href={section.to}
+                    className="inline-flex items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/60 px-4 py-2 text-sm font-semibold text-accent transition-colors hover:bg-accent hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-accent/15"
+                  >
+                    <span>{section.toLabel[lang]}</span>
+                    <ArrowRight
+                      className="h-4 w-4 rtl:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              )}
+            </section>
+          ))}
+        </article>
+      </div>
     </div>
   );
 }

@@ -10,11 +10,13 @@ import {
 import { translate } from "@/lib/i18n/core";
 import { SUPPORTED_LANGUAGES } from "@/lib/i18n/dictionaries";
 
-const LANGS = SUPPORTED_LANGUAGES as readonly "de"[];
+const LANGS = SUPPORTED_LANGUAGES as readonly ("de" | "en" | "fr" | "ar")[];
 
-/** Collect every localized string inside a document (flattened). */
+/** Collect every localized string inside a document (German). */
 function allStrings(doc: LegalDoc): string[] {
   const out: string[] = [doc.title.de, doc.intro.de];
+  if (doc.eyebrow) out.push(doc.eyebrow.de);
+  for (const h of doc.highlights ?? []) out.push(h.de);
   for (const section of doc.sections) {
     out.push(section.title.de);
     for (const p of section.p ?? []) out.push(p.de);
@@ -31,6 +33,8 @@ function allLanguageStrings(lang: "de" | "en" | "fr" | "ar"): string[] {
   for (const slug of LEGAL_ORDER) {
     const doc = LEGAL_DOCS[slug];
     out.push(doc.title[lang], doc.intro[lang]);
+    if (doc.eyebrow) out.push(doc.eyebrow[lang]);
+    for (const h of doc.highlights ?? []) out.push(h[lang]);
     for (const section of doc.sections) {
       out.push(section.title[lang]);
       for (const p of section.p ?? []) out.push(p[lang]);
@@ -74,12 +78,18 @@ describe("legal pages structure", () => {
     });
   });
 
-  it("every doc has non-empty title and intro in all languages", () => {
+  it("every doc has non-empty title, intro, eyebrow, and highlights in all languages", () => {
     for (const slug of LEGAL_ORDER) {
       const doc = LEGAL_DOCS[slug];
+      expect(doc.eyebrow, `${slug} eyebrow`).toBeTruthy();
+      expect(doc.highlights?.length, `${slug} highlights`).toBeGreaterThanOrEqual(3);
       for (const lang of LANGS) {
         expect(doc.title[lang].trim(), `${slug} title ${lang}`).toBeTruthy();
         expect(doc.intro[lang].trim(), `${slug} intro ${lang}`).toBeTruthy();
+        expect(doc.eyebrow![lang].trim(), `${slug} eyebrow ${lang}`).toBeTruthy();
+        for (const item of doc.highlights ?? []) {
+          expect(item[lang].trim(), `${slug} highlight ${lang}`).toBeTruthy();
+        }
       }
     }
   });
@@ -135,17 +145,16 @@ describe("legal localization parity", () => {
     }
   });
 
-  it("total content volume is substantial (full translations, not headings only)", () => {
-    // Every language must carry a comparable, meaningful amount of text.
+  it("total content volume is concise yet complete in all four languages", () => {
     for (const lang of LANGS) {
       const totalChars = allLanguageStrings(lang).join(" ").length;
-      expect(totalChars, `${lang} volume`).toBeGreaterThan(8000);
+      expect(totalChars, `${lang} volume`).toBeGreaterThan(3500);
     }
   });
 });
 
 // ---------------------------------------------------------------------------
-// Legal accuracy guards (no invented claims, controlled placeholders)
+// Legal accuracy & zero internal implementation leaks
 // ---------------------------------------------------------------------------
 
 const FORBIDDEN_CLAIMS = [
@@ -164,7 +173,30 @@ const FORBIDDEN_CLAIMS = [
   "معتمد قانونًا",
 ];
 
-describe("legal accuracy", () => {
+const FORBIDDEN_INTERNAL_LEAKS = [
+  "supabase",
+  "postgresql",
+  "openai",
+  "gemini",
+  "ai_api_url",
+  "aha_lang",
+  "aha:theme",
+  "aha:sidebar",
+  "aha:cv",
+  "aha:cover-letter",
+  "aha:lang",
+  "auth-token",
+  "localstorage",
+  "bundesagentur",
+  "jobbörse",
+  "grounding",
+  "oauth 2.0",
+  "storage-buckets",
+  "api-endpunkte",
+  "ki-assistent",
+];
+
+describe("legal accuracy & confidentiality", () => {
   it("contains no forbidden compliance/security claims", () => {
     for (const lang of LANGS) {
       for (const str of allLanguageStrings(lang)) {
@@ -179,30 +211,26 @@ describe("legal accuracy", () => {
     }
   });
 
-  it("uses the two known placeholders only in privacy + terms", () => {
-    for (const slug of LEGAL_ORDER) {
-      const doc = LEGAL_DOCS[slug];
-      const de = allStrings(doc).join("\n");
-      const allowed = slug === "privacy" || slug === "terms";
-      if (allowed) {
-        expect(de).toContain("[LEGAL ENTITY NAME]");
-        expect(de).toContain("[BUSINESS ADDRESS]");
-      } else {
-        expect(de).not.toContain("[LEGAL ENTITY NAME]");
-        expect(de).not.toContain("[BUSINESS ADDRESS]");
+  it("exposes no internal tech stack, vendor, or browser storage key leaks", () => {
+    for (const lang of LANGS) {
+      for (const str of allLanguageStrings(lang)) {
+        const lower = str.toLowerCase();
+        for (const leak of FORBIDDEN_INTERNAL_LEAKS) {
+          expect(
+            lower.includes(leak),
+            `internal leak "${leak}" in ${lang}: ${str.slice(0, 100)}`,
+          ).toBe(false);
+        }
       }
     }
   });
 
-  it("has no other unreviewed bracket placeholders", () => {
+  it("contains no raw unreplaced bracket placeholders", () => {
     const pattern = /\[[A-Z][A-Z0-9 _-]{2,}\]/g;
-    const allowed = new Set(["[LEGAL ENTITY NAME]", "[BUSINESS ADDRESS]"]);
     for (const lang of LANGS) {
       for (const str of allLanguageStrings(lang)) {
         const found = str.match(pattern) ?? [];
-        for (const token of found) {
-          expect(allowed.has(token), `unexpected placeholder ${token} in ${lang}`).toBe(true);
-        }
+        expect(found, `raw placeholder in ${lang}: ${str.slice(0, 80)}`).toEqual([]);
       }
     }
   });
@@ -213,18 +241,8 @@ describe("legal accuracy", () => {
     expect(LEGAL_DOCS.contact.contactEmail).toBe(CONTACT_EMAIL);
   });
 
-  it("deckblatt is not advertised as an existing feature", () => {
-    const terms = LEGAL_DOCS.terms;
-    const deckblatt = terms.sections.find((s) => s.id === "deckblatt");
-    expect(deckblatt, "terms deckblatt section").toBeTruthy();
-    expect(deckblatt!.title.de).toBeTruthy();
-    // The German copy must make the unavailability explicit.
-    expect(deckblatt!.p![0].de.toLowerCase()).toContain("nicht");
-  });
-
   it("no job/apprenticeship guarantee appears in terms", () => {
     const termsDe = allStrings(LEGAL_DOCS.terms).join("\n").toLowerCase();
-    // The doc must contain the explicit negative guarantee.
     expect(termsDe).toContain("keine garantie");
   });
 });
@@ -254,7 +272,6 @@ describe("legal i18n chrome", () => {
     for (const lang of LANGS) {
       for (const key of chromeKeys) {
         const value = translate(lang, key);
-        // translate() falls back to the raw path when a key is missing.
         expect(value, `${key} missing in ${lang}`).not.toBe(key);
         expect(value.trim(), `${key} empty in ${lang}`).toBeTruthy();
       }

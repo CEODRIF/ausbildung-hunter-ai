@@ -1,6 +1,6 @@
-import { getRequestLang, getServerT } from "@/lib/i18n/server";
-import { LegalDocView } from "@/components/legal-doc-view";
-import { LEGAL_DOCS } from "@/lib/legal";
+import { getRequestLang } from "@/lib/i18n/server";
+import { ContactHub } from "@/components/contact-hub";
+import { CONTACT_EMAIL, LEGAL_DOCS } from "@/lib/legal";
 
 export async function generateMetadata() {
   const lang = await getRequestLang();
@@ -9,14 +9,12 @@ export async function generateMetadata() {
 }
 
 export default async function ContactPage() {
-  const [lang, t] = await Promise.all([getRequestLang(), getServerT()]);
+  const lang = await getRequestLang();
   return (
-    <LegalDocView
+    <ContactHub
       doc={LEGAL_DOCS.contact}
       lang={lang}
-      tocLabel={t("legal.toc")}
-      tocAriaLabel={t("legal.tocAria")}
-      emailLabel={t("legal.emailLabel")}
+      email={CONTACT_EMAIL}
     />
   );
 }
