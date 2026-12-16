@@ -24,6 +24,7 @@ export interface DeterministicEmailDraftInput {
   profile: CandidateProfile | null;
   sharedAttachmentNames: readonly string[];
   applicationMode?: ApplicationMode;
+  applyingFromAbroad?: boolean;
 }
 
 export interface DeterministicEmailDraft {
@@ -97,12 +98,16 @@ export function buildDeterministicEmailDraft(
     ? "Ihre Stellenausschreibung als {{position}} bei {{company_name}} hat mein großes Interesse geweckt, weshalb ich mich sehr gerne bei Ihnen bewerbe."
     : "Ihre Ausschreibung für den Ausbildungsplatz als {{position}} bei {{company_name}} hat mein großes Interesse geweckt, weshalb ich mich sehr gerne bei Ihnen bewerbe.";
 
+  const closingInvite = input.applyingFromAbroad
+    ? "Auf meinen Umzug nach Deutschland bin ich vollständig vorbereitet. Über die Gelegenheit, mich in einem persönlichen Online- oder Telefongespräch vorzustellen, freue ich mich sehr."
+    : "Über die Gelegenheit, mich und meine Motivation in einem persönlichen Gespräch vorzustellen, freue ich mich sehr.";
+
   const paragraphs = [
     "{{greeting}}",
     opening,
     buildMotivationLine(input.profile, isWork),
     buildAttachmentsLine(input.sharedAttachmentNames),
-    "Über die Gelegenheit, mich und meine Motivation in einem persönlichen Gespräch vorzustellen, freue ich mich sehr.",
+    closingInvite,
     "Mit freundlichen Grüßen\n{{candidate_name}}",
   ];
 

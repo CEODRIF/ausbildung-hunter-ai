@@ -95,6 +95,7 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
   const [applicationMode, setApplicationModeState] = useState<ApplicationMode>(
     initial.profile?.extracted?.preferences?.target === "arbeit" ? "arbeit" : "ausbildung",
   );
+  const [applyingFromAbroad, setApplyingFromAbroadState] = useState(false);
 
   const notify = useCallback((kind: ToastKind, text: string) => {
     setToast({ kind, text });
@@ -145,7 +146,7 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setWs((prev) => updater(prev));
   }, []);
 
-  // Restore last active step + local application mode (when profile hasn't stored one yet).
+  // Restore last active step + local application mode & abroad flag.
   // Runs in a microtask callback (not synchronously in effect body) to avoid cascading renders.
   const initialStoredTarget = initial.profile?.extracted?.preferences?.target ?? null;
   useEffect(() => {
@@ -163,6 +164,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
             setApplicationModeState(savedMode);
           }
         }
+        const savedAbroad = window.localStorage.getItem("auto-bewerb:applying-from-abroad");
+        if (savedAbroad === "1") {
+          setApplyingFromAbroadState(true);
+        }
       } catch {
         /* storage unavailable */
       }
@@ -171,6 +176,15 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       cancelled = true;
     };
   }, [initialStoredTarget]);
+
+  const setApplyingFromAbroad = useCallback((value: boolean) => {
+    setApplyingFromAbroadState(value);
+    try {
+      window.localStorage.setItem("auto-bewerb:applying-from-abroad", value ? "1" : "0");
+    } catch {
+      /* localStorage unavailable */
+    }
+  }, []);
 
   const setApplicationMode = useCallback(
     (mode: ApplicationMode) => {
@@ -285,8 +299,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       patchWs,
       applicationMode,
       setApplicationMode,
+      applyingFromAbroad,
+      setApplyingFromAbroad,
     }),
-    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs, applicationMode, setApplicationMode],
+    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs, applicationMode, setApplicationMode, applyingFromAbroad, setApplyingFromAbroad],
   );
 
   // SETUP PENDING: the database is not ready. Be honest about WHY —

@@ -35,7 +35,17 @@ const LETTER_BATCH_SIZE = 3;
  * that company's saved letter server-side (same bytes as the preview).
  */
 export function Step5CoverLetter() {
-  const { ws, refresh, patchWs, notify, drafts, setDraft, goToStep, applicationMode = "ausbildung" } = useAutoBewerb();
+  const {
+    ws,
+    refresh,
+    patchWs,
+    notify,
+    drafts,
+    setDraft,
+    goToStep,
+    applicationMode = "ausbildung",
+    applyingFromAbroad = false,
+  } = useAutoBewerb();
   const { t, lang } = useI18n();
 
   /** Per-company in-flight / failure state (saved letters derive from ws).
@@ -111,7 +121,12 @@ export function Step5CoverLetter() {
       const res = await fetch("/api/auto-bewerb/generate-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId: view.company.id, currentText: draftText, applicationMode }),
+        body: JSON.stringify({
+          companyId: view.company.id,
+          currentText: draftText,
+          applicationMode,
+          applyingFromAbroad,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -143,7 +158,11 @@ export function Step5CoverLetter() {
       const res = await fetch("/api/auto-bewerb/generate-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyIds: batch.map((v) => v.company.id), applicationMode }),
+        body: JSON.stringify({
+          companyIds: batch.map((v) => v.company.id),
+          applicationMode,
+          applyingFromAbroad,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;

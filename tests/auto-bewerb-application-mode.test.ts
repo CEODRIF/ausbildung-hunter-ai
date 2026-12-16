@@ -167,11 +167,115 @@ describe("Ausbildung vs. Arbeit / Job mode (Steps 1, 4, 5, 6)", () => {
     const jobEmailPrompt = buildAutoBewerbEmailTemplatePrompt({
       sharedAttachmentNames: [],
       applicationMode: "arbeit",
+      applyingFromAbroad: true,
     });
     expect(jobEmailPrompt).toContain("REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG");
+    expect(jobEmailPrompt).toContain("Umzugsbereitschaft nach Deutschland");
+
+    const fallbackAbroadEmail = buildDeterministicEmailDraft({
+      profile: null,
+      sharedAttachmentNames: [],
+      applicationMode: "ausbildung",
+      applyingFromAbroad: true,
+    });
+    expect(fallbackAbroadEmail.body).toContain("Umzug nach Deutschland");
+    expect(fallbackAbroadEmail.body).toContain("Online- oder Telefongespräch");
   });
 
-  it("all new mode & email preset i18n keys exist in all 4 languages", () => {
+  it("applyingFromAbroad adds dignified relocation readiness to cover letters (AI prompts + fallback)", async () => {
+    const { buildDeterministicTemplateLetter } = await import("@/lib/auto-bewerb/letter-fallback");
+    const tpl = selectBestCoverLetterTemplate({
+      jobTitle: SAMPLE_EXTRACT.jobTitle,
+      occupation: SAMPLE_EXTRACT.occupation,
+      adRaw: "",
+      contactPerson: "",
+      hasInternshipExperience: false,
+    }).template;
+
+    const letterPrompt = buildAutoBewerbLetterPrompt({
+      profileText: "KANDIDATENPROFIL",
+      adFenced: "AD",
+      extract: SAMPLE_EXTRACT,
+      analysis: null,
+      candidateName: "Mustapha Drif",
+      template: tpl,
+      applyingFromAbroad: true,
+    });
+    expect(letterPrompt).toContain("BEWERBUNG AUS DEM AUSLAND");
+    expect(letterPrompt).toContain("Umzugsbereitschaft nach Deutschland");
+
+    const batchPrompt = buildAutoBewerbLetterBatchPrompt({
+      profileText: "KANDIDATENPROFIL",
+      candidateName: "Mustapha Drif",
+      companies: [{ companyId: "c1", extract: SAMPLE_EXTRACT, analysis: null, adRaw: "AD", template: tpl }],
+      applyingFromAbroad: true,
+    });
+    expect(batchPrompt).toContain("BEWERBUNG AUS DEM AUSLAND");
+
+    const fallbackText = buildDeterministicTemplateLetter({
+      template: tpl,
+      extract: SAMPLE_EXTRACT,
+      analysis: null,
+      profile: {
+        candidate: { full_name: "Mustapha Drif", contact: {} },
+        education: [],
+        experience: [],
+        skills: { technical: [], software_tools: [], marketing: [], it: [], soft: [] },
+        languages: [{ language: "Deutsch", level: "B2" }],
+        certifications: [],
+      } as never,
+      candidateName: "Mustapha Drif",
+      applyingFromAbroad: true,
+    });
+    expect(fallbackText).toContain("Umzug nach Deutschland");
+    expect(fallbackText).toContain("B2");
+  });
+
+  it("diversityKey rotates deterministically across templates for multiple companies in the same field", () => {
+    const picked = new Set<string>();
+    for (let i = 1; i <= 12; i++) {
+      const sel = selectBestCoverLetterTemplate({
+        jobTitle: "Ausbildung Pflegefachmann",
+        occupation: "Pflegefachmann",
+        adRaw: "Ausbildung in der Pflege im Krankenhaus.",
+        contactPerson: "",
+        hasInternshipExperience: false,
+        forcedContext: "ausbildung",
+        diversityKey: `company-pflege-${i}`,
+      }).template;
+      expect(sel.context).toBe("ausbildung");
+      expect(sel.salutationStyle).toBe("neutral");
+      picked.add(sel.id);
+    }
+    expect(picked.size).toBeGreaterThanOrEqual(2);
+    // Same diversityKey always selects the exact same template (deterministic).
+    const first = selectBestCoverLetterTemplate({
+      jobTitle: "Ausbildung Pflegefachmann",
+      occupation: "Pflegefachmann",
+      adRaw: "Ausbildung in der Pflege im Krankenhaus.",
+      contactPerson: "",
+      hasInternshipExperience: false,
+      forcedContext: "ausbildung",
+      diversityKey: "company-pflege-1",
+    }).template.id;
+    const second = selectBestCoverLetterTemplate({
+      jobTitle: "Ausbildung Pflegefachmann",
+      occupation: "Pflegefachmann",
+      adRaw: "Ausbildung in der Pflege im Krankenhaus.",
+      contactPerson: "",
+      hasInternshipExperience: false,
+      forcedContext: "ausbildung",
+      diversityKey: "company-pflege-1",
+    }).template.id;
+    expect(first).toBe(second);
+  });
+
+  it("export-pdf route uses Job-appropriate fallback subject (Fachkraft) for Job cover letters", () => {
+    const src = readFileSync("src/app/api/auto-bewerb/export-pdf/route.ts", "utf8");
+    expect(src).toContain('const fallbackRole = isJobLetter ? "Fachkraft" : "Auszubildende:r";');
+  });
+
+  it("all new mode, abroad, & email preset i18n keys exist in all 4 languages", () => {
     const dict = readFileSync("src/lib/i18n/dictionaries.ts", "utf8");
     for (const key of [
       "modeSelectorTitle",
@@ -182,6 +286,8 @@ describe("Ausbildung vs. Arbeit / Job mode (Steps 1, 4, 5, 6)", () => {
       "emailDraftAusbildungButton",
       "emailDraftJobButton",
       "emailPresetsTitle",
+      "abroadToggleLabel",
+      "abroadToggleHint",
     ]) {
       expect(dict.split(`${key}:`).length - 1, key).toBe(4);
     }

@@ -61,6 +61,8 @@ export function buildAutoBewerbLetterPrompt(input: {
   template: import("./letter-templates").CoverLetterTemplate;
   /** Target mode from Step 1: Ausbildung (default) vs. Arbeit (regular job). */
   applicationMode?: "ausbildung" | "arbeit";
+  /** Optional Step-1 flag: applicant applies from abroad (relocation readiness). */
+  applyingFromAbroad?: boolean;
 }): string {
   const extract = input.extract;
   const template = input.template;
@@ -94,6 +96,10 @@ export function buildAutoBewerbLetterPrompt(input: {
     ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe ein professionelles Bewerbungsschreiben für eine Arbeitsstelle (KEINE Ausbildung, KEIN Ausbildungsplatz, KEIN Auszubildender, KEIN Probearbeitstag)."
     : "";
 
+  const abroadDirective = input.applyingFromAbroad
+    ? "- BEWERBUNG AUS DEM AUSLAND (wichtig): Ergänze EINEN kurzen, sachlichen und selbstbewussten Satz zur vollen Umzugsbereitschaft nach Deutschland und langfristigen Perspektive (nenne dabei nur das im KANDIDATENPROFIL verifizierte Deutsch-Sprachniveau, falls angegeben — kein Bitten/Flehen, kein Erfinden von Visa- oder Sprachnachweisen, KEIN Probearbeitstag)."
+    : "";
+
   const templateBlock = [
     `ORIGINAL-VORLAGE (Bewerbungsvorlagen_50 (1).pdf, SEITE ${template.page} — „${template.title}", Beruf: ${template.profession} / ${template.field}):`,
     '"""',
@@ -101,6 +107,7 @@ export function buildAutoBewerbLetterPrompt(input: {
     '"""',
     "VORLAGE VERWENDEN (verbindlich):",
     modeDirective,
+    abroadDirective,
     "- Der Brief MUSS auf der vorgegebenen ORIGINAL-VORLAGE basieren: gleiche Struktur, Absatzreihenfolge und Ton; Beruf/Bereich und Unternehmensbezug exakt auf ZIELSTELLE anpassen.",
     "- Variablen {{…}} NUR mit verifizierten Werten aus KANDIDATENPROFIL/ZIELSTELLE füllen (ohne Ansprechpartner: 'Sehr geehrte Damen und Herren,'; ohne Startdatum: 'zum nächstmöglichen Termin'); fehlende Variablen neutral umformulieren oder streichen (keine Platzhalter im Ergebnis).",
     "- Fit-Argumentation: 2–3 Punkte aus 'vorhanden und passend' konkret mit Profil-Fakten verknüpfen; 'NICHT abgedeckt' niemals als erfüllt behaupten.",
@@ -318,6 +325,8 @@ export function buildAutoBewerbEmailTemplatePrompt(input: {
   sharedAttachmentNames: string[];
   /** Target mode: Ausbildung (default) vs. Arbeit (regular employment). */
   applicationMode?: "ausbildung" | "arbeit";
+  /** Optional Step-1 flag: applicant applies from outside Germany. */
+  applyingFromAbroad?: boolean;
 }): string {
   const isJob = input.applicationMode === "arbeit";
   const attachments = [
@@ -334,13 +343,20 @@ export function buildAutoBewerbEmailTemplatePrompt(input: {
     ? "Betreff: modern & überzeugend für eine Arbeitsstelle mit {{position}} und {{company_name}} (z. B. 'Bewerbung als {{position}} bei {{company_name}} – {{candidate_name}}', KEIN 'Ausbildung')."
     : "Betreff: modern & überzeugend für eine Ausbildung mit {{position}} und {{company_name}} (z. B. 'Bewerbung um einen Ausbildungsplatz als {{position}} bei {{company_name}}').";
 
+  const abroadLine = input.applyingFromAbroad
+    ? "Auslandsbewerbung: Erwähne kurz und selbstbewusst volle Umzugsbereitschaft nach Deutschland und die Bereitschaft zu einem Online-/Videogespräch (sachlich, kein Bitten)."
+    : "";
+
   const task = [
     modeTask,
+    abroadLine,
     "Erlaubte Platzhalter (nur diese verwenden): {{greeting}}, {{company_name}}, {{position}}, {{contact_person}}, {{candidate_name}}.",
     "Aufbau: 1) '{{greeting}}' · 2) moderner, natürlicher Einstieg ohne veraltetes 'hiermit bewerbe ich mich' (mit {{company_name}} und {{position}}) · 3) 1–2 Sätze Motivation nur aus KANDIDATENPROFIL · 4) klarer Verweis auf Anhänge im Anhang · 5) freundlicher Wunsch nach einem persönlichen Gespräch (KEIN Probearbeitstag) + 'Mit freundlichen Grüßen' + '{{candidate_name}}'.",
     subjectRule,
     'Ausgabe: NUR JSON { "subject": string, "body": string } (Absätze durch Leerzeile getrennt).',
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   return [
     "STRICT RULES: Erfinde NIEMALS Qualifikationen, Erfahrungen, Daten oder hartkodierte Firmennamen. NUR Fakten aus KANDIDATENPROFIL.",
@@ -458,6 +474,7 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
   candidateName: string;
   companies: readonly LetterBatchCompanyInput[];
   applicationMode?: "ausbildung" | "arbeit";
+  applyingFromAbroad?: boolean;
 }): string {
   const isJob = input.applicationMode === "arbeit";
   const companyBlocks = input.companies.map((c, idx) => {
@@ -490,10 +507,15 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
     ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe jedes Anschreiben für eine reguläre Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz', 'Auszubildender' oder 'Probearbeitstag')."
     : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — schreibe jedes Anschreiben für eine Ausbildung (KEIN Probearbeitstag).";
 
+  const abroadRule = input.applyingFromAbroad
+    ? "- BEWERBUNG AUS DEM AUSLAND: Ergänze in jedem Brief EINEN kurzen, seriösen und selbstbewussten Satz zur vollen Umzugsbereitschaft nach Deutschland und langfristigen Perspektive (nur verifiziertes Sprachniveau aus KANDIDATENPROFIL erwähnen, kein Flehen/Bitten)."
+    : "";
+
   return [
     "AUFGABE: Schreibe für JEDES der folgenden Unternehmen ein eigenständiges, professionelles deutsches Anschreiben (DIN 5008, max. ~260 Wörter pro Brief für eine A4-Seite).",
     "VERBINDLICHE QUALITÄTSREGELN:",
     modeRule,
+    abroadRule,
     "- Jedes Anschreiben MUSS exakt den Unternehmensnamen, die Zielposition und (falls angegeben) den Ansprechpartner DIESES Unternehmens enthalten (sonst 'Sehr geehrte Damen und Herren,').",
     "- UNTERNEHMENSBEZUG (Pflicht): Begründe in 1–2 konkreten, natürlichen deutschen Sätzen direkt aus der STELLENANZEIGE dieses Unternehmens, WARUM der Bewerber genau bei diesem Unternehmen arbeiten/lernen möchte (z. B. angebotene Leistungen, Ausbildungsbereiche, Aufgaben oder Schwerpunkte aus der Anzeige — streng faktenbasiert, niemals erfunden).",
     "- Verknüpfe 2–3 verifizierte Fakten aus KANDIDATENPROFIL mit den konkreten Anforderungen dieser Stelle.",
@@ -502,5 +524,7 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
     '- AUSGABE: EXAKT EIN gültiges JSON-Objekt {"items":[{"companyId":"...","text":"..."}]}.',
     input.profileText,
     companyBlocks.join("\n\n"),
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

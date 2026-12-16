@@ -63,7 +63,14 @@ function plainToHtmlSafe(s: string): string {
 }
 
 export function Step6Email() {
-  const { ws, refresh, notify, goToStep, applicationMode = "ausbildung" } = useAutoBewerb();
+  const {
+    ws,
+    refresh,
+    notify,
+    goToStep,
+    applicationMode = "ausbildung",
+    applyingFromAbroad = false,
+  } = useAutoBewerb();
   const { t, lang } = useI18n();
   const supported = ws.emailSettingsSupported;
   const s = ws.emailSettings;
@@ -182,7 +189,11 @@ export function Step6Email() {
       const res = await fetch("/api/auto-bewerb/generate-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attachmentNames: sharedDocNames.slice(0, 10), applicationMode: mode }),
+        body: JSON.stringify({
+          attachmentNames: sharedDocNames.slice(0, 10),
+          applicationMode: mode,
+          applyingFromAbroad,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; subject?: string; body?: string };
       if (!res.ok || !data.subject || !data.body) notify("error", data.error ?? t("autoBewerb.generateError"));

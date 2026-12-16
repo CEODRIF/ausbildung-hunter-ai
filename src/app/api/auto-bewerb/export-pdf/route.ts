@@ -126,6 +126,10 @@ export async function GET(request: Request) {
     // the closing and the verified name. The preview and the export render
     // the SAME bytes (same renderer call).
     const signatureImage = await getAutoBewerbSignatureImage(user.id);
+    const isJobLetter =
+      (letter.data.templatePage ?? 0) >= 17 ||
+      Boolean(letter.data.templateId && /^tpl-(1[7-9]|20)-/.test(letter.data.templateId));
+    const fallbackRole = isJobLetter ? "Fachkraft" : "Auszubildende:r";
     const folio = buildLetterFolio({
       applicantName: pr.full_name ?? null,
       applicantEmail: pr.email ?? null,
@@ -137,7 +141,9 @@ export async function GET(request: Request) {
       companyName: extract?.company ?? bundle.company.company,
       companyContactName: extract?.contactPerson || null,
       companyAddress: extract?.companyAddress || null,
-      subject: bundle.company.email_subject || `Bewerbung als ${extract?.jobTitle || extract?.occupation || "Auszubildende:r"}`,
+      subject:
+        bundle.company.email_subject ||
+        `Bewerbung als ${extract?.jobTitle || extract?.occupation || fallbackRole}`,
       bodyHtml: emailBodyToHtml(letter.data.text),
       signatureImage,
     });

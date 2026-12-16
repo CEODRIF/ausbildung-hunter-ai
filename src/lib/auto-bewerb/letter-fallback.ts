@@ -31,6 +31,7 @@ export interface DeterministicLetterInput {
   } | null;
   profile: CandidateProfile;
   candidateName: string;
+  applyingFromAbroad?: boolean;
 }
 
 /** Clean noisy job-board decorators (e.g. "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich"). */
@@ -285,6 +286,17 @@ export function buildDeterministicTemplateLetter(
   if (expPara && !insertedExp) extras.push(expPara);
   const fitBlock = [fitSentence, langSentence].filter(Boolean).join(" ");
   if (fitBlock) extras.push(fitBlock);
+  if (input.applyingFromAbroad) {
+    const germanEntry = (profile.languages ?? []).find((l) =>
+      /^(deutsch|german|allemand)$/i.test((l.language ?? "").trim()),
+    );
+    const deLevel = (germanEntry?.level ?? "").trim();
+    extras.push(
+      deLevel
+        ? `Auf meinen Umzug nach Deutschland bereite ich mich gezielt vor; meine Deutschkenntnisse (${deLevel}) sowie meine volle örtliche Flexibilität bilden dafür eine verlässliche Grundlage.`
+        : "Auf einen Umzug nach Deutschland bin ich vollständig vorbereitet und bringe volle örtliche Flexibilität sowie eine langfristige Perspektive für Ihr Unternehmen mit.",
+    );
+  }
   if (!insertedCompany && companyName) {
     extras.push(
       `Die ausgeschriebene Position als ${targetRole} bei ${companyName} interessiert mich sehr, da ich meine Stärken gezielt in Ihrem Team einbringen möchte.`,

@@ -35,6 +35,9 @@ export interface TemplateMatchInput {
   hasInternshipExperience: boolean;
   /** Explicit override from the Step-1 Ausbildung vs. Job toggle. */
   forcedContext?: LetterContext;
+  /** Optional per-company key (e.g. company id) for deterministic stylistic
+   *  rotation across multiple companies in the same sector. */
+  diversityKey?: string;
 }
 
 export interface TemplateMatch {
@@ -172,8 +175,18 @@ export function matchCoverLetterTemplates(
   return ranked;
 }
 
-/** The auto-selected template (top of the ranking). Never null for the
- *  shipped library: every context has candidates. */
+function stableHash(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** The auto-selected template (top of the ranking, or a deterministic
+ *  stylistic rotation among top-tier fits when `diversityKey` is supplied so
+ *  20+ applications in the same field never all share identical openings). */
 export function selectBestCoverLetterTemplate(
   input: TemplateMatchInput,
   templates: CoverLetterTemplate[] = COVER_LETTER_TEMPLATES,
@@ -181,5 +194,34 @@ export function selectBestCoverLetterTemplate(
   const ranked = matchCoverLetterTemplates(input, templates);
   const top = ranked[0];
   if (!top) throw new Error("template library is empty");
-  return top;
+
+  const key = input.diversityKey?.trim();
+  if (!key || ranked.length < 2) return top;
+
+  const hasContact = Boolean(input.contactPerson.trim());
+  // Collect up to 3 top-tier templates close in relevance (within 8 pts)
+  // that never violate salutation fit (no named template without contact).
+  const pool = ranked
+    .filter(
+      (m) =>
+        top.score - m.score <= 8 &&
+        (hasContact || m.template.salutationStyle !== "named"),
+    )
+    .slice(0, 3);
+
+  // If the primary domain had only 1 ultra-specific template (e.g. exact +30),
+  // include the universal template of the SAME context as a clean 2nd variant
+  // so bulk applicants in one niche still get natural variety across employers.
+  if (pool.length === 1) {
+    const universal = ranked.find(
+      (m) =>
+        m.template.id.includes("universal") &&
+        m.template.id !== top.template.id &&
+        (hasContact || m.template.salutationStyle !== "named"),
+    );
+    if (universal) pool.push(universal);
+  }
+
+  if (pool.length <= 1) return top;
+  return pool[stableHash(key) % pool.length];
 }

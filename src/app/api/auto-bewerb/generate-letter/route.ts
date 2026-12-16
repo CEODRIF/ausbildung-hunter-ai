@@ -239,6 +239,8 @@ export async function POST(request: Request) {
             ? "erfahrung"
             : undefined;
 
+    const applyingFromAbroad = body.applyingFromAbroad === true;
+
     const prepared = valid.map((b) => {
       const extract = b.company.ad_extracted;
       const template = selectBestCoverLetterTemplate({
@@ -248,6 +250,7 @@ export async function POST(request: Request) {
         contactPerson: extract.contactPerson,
         hasInternshipExperience: hasInternship,
         forcedContext,
+        diversityKey: b.company.id,
       }).template;
       return { bundle: b, extract, template };
     });
@@ -256,6 +259,7 @@ export async function POST(request: Request) {
       profileText: formatProfileForPrompt(profile.extracted),
       candidateName,
       applicationMode,
+      applyingFromAbroad,
       companies: prepared.map((p) => ({
         companyId: p.bundle.company.id,
         extract: p.extract,
@@ -272,6 +276,7 @@ export async function POST(request: Request) {
         analysis: p.bundle.company.ad_analysis,
         profile: profile.extracted!,
         candidateName,
+        applyingFromAbroad,
       });
       const checked = autoBewerbLetterSchema.safeParse({ text: fallbackText, tone: "professional" });
       if (!checked.success) return null;
@@ -458,6 +463,8 @@ export async function POST(request: Request) {
           ? "erfahrung"
           : undefined;
 
+  const applyingFromAbroad = body.applyingFromAbroad === true;
+
   // TEMPLATE FOUNDATION (mandatory): the letter is generated FROM one of the
   // 20 professional templates — a manual choice (validated against the library)
   // or the deterministic auto-match. There is no template-free code path.
@@ -477,6 +484,7 @@ export async function POST(request: Request) {
       contactPerson: extract.contactPerson,
       hasInternshipExperience: (profile.extracted.experience ?? []).some((e) => e.type === "internship"),
       forcedContext,
+      diversityKey: companyId,
     }).template;
   }
 
@@ -488,12 +496,13 @@ export async function POST(request: Request) {
     candidateName,
     currentText: current,
     applicationMode,
+    applyingFromAbroad,
     template,
   });
 
   // Single-flight is keyed per template + mode as well: switching mode or template
   // is a different generation and must not receive a cached result of another one.
-  const sfKey = `${user.id}\u0000${companyId}\u0000${template.id}\u0000${applicationMode}`;
+  const sfKey = `${user.id}\u0000${companyId}\u0000${template.id}\u0000${applicationMode}\u0000${applyingFromAbroad ? "abroad" : "local"}`;
   let work = inFlight.get(sfKey);
   if (!work) {
     work = (async () => {
@@ -561,6 +570,7 @@ export async function POST(request: Request) {
         analysis: bundle.company.ad_analysis,
         profile: profile.extracted,
         candidateName,
+        applyingFromAbroad,
       });
       const checkedFallback = autoBewerbLetterSchema.safeParse({
         text: fallbackText,

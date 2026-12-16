@@ -98,8 +98,10 @@ export async function POST(request: Request) {
           ? "arbeit"
           : "ausbildung";
 
+  const applyingFromAbroad = body.applyingFromAbroad === true;
+
   const prompt =
-    buildAutoBewerbEmailTemplatePrompt({ sharedAttachmentNames, applicationMode }) +
+    buildAutoBewerbEmailTemplatePrompt({ sharedAttachmentNames, applicationMode, applyingFromAbroad }) +
     `\n\n${formatProfileForPrompt(profile?.extracted ?? null)}`;
 
   const genOpts = {
@@ -142,6 +144,7 @@ export async function POST(request: Request) {
         profile: profile?.extracted ?? null,
         sharedAttachmentNames,
         applicationMode,
+        applyingFromAbroad,
       });
       console.warn("[auto-bewerb-email] transient AI outage — served deterministic template fallback", {
         code: (error as AIProviderError).code,

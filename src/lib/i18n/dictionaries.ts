@@ -2804,6 +2804,9 @@ const de = {
     emailDraftAusbildungButton: "KI-Vorlage: Ausbildung",
     emailDraftJobButton: "KI-Vorlage: Arbeit",
     emailPresetsTitle: "Professionelle E-Mail- & Betreff-Vorlagen (1 Klick)",
+    abroadToggleLabel: "Ich bewerbe mich aus dem Ausland",
+    abroadToggleHint:
+      "Betont sachlich und professionell volle Umzugsbereitschaft nach Deutschland und die Bereitschaft zum Online-Gespräch (ohne Bitten oder erfundene Angaben).",
     cvStatusNone: "Kein Lebenslauf erstellt",
     cvStatusGenerating: "Wird erstellt …",
     cvStatusReady: "Lebenslauf bereit",
@@ -5908,6 +5911,9 @@ const en: Dict = {
     emailDraftAusbildungButton: "AI template: Ausbildung",
     emailDraftJobButton: "AI template: Job",
     emailPresetsTitle: "Professional e-mail & subject templates (1 click)",
+    abroadToggleLabel: "I am applying from outside Germany",
+    abroadToggleHint:
+      "Professionally highlights full readiness to relocate to Germany and availability for an online interview (confident, zero invented claims).",
     cvStatusNone: "No CV created",
     cvStatusGenerating: "Generating …",
     cvStatusReady: "CV ready",
@@ -9026,6 +9032,9 @@ const fr: Dict = {
     emailDraftAusbildungButton: "Modèle IA : Ausbildung",
     emailDraftJobButton: "Modèle IA : Emploi",
     emailPresetsTitle: "Modèles d'e-mail et d'objet professionnels (1 clic)",
+    abroadToggleLabel: "Je postule depuis l'étranger (hors d'Allemagne)",
+    abroadToggleHint:
+      "Met en valeur avec sérieux votre pleine disposition à déménager en Allemagne et à passer un entretien en ligne (ton professionnel, sans exagération).",
     cvStatusNone: "Aucun CV créé",
     cvStatusGenerating: "Génération en cours …",
     cvStatusReady: "CV prêt",
@@ -12050,6 +12059,9 @@ const ar: Dict = {
     emailDraftAusbildungButton: "قالب أوسبيلدونغ (ذكاء اصطناعي)",
     emailDraftJobButton: "قالب عمل (ذكاء اصطناعي)",
     emailPresetsTitle: "قوالب إيميل وعناوين احترافية جاهزة (بنقرة واحدة)",
+    abroadToggleLabel: "أقدّم من خارج ألمانيا",
+    abroadToggleHint:
+      "يضيف صياغة ألمانية واثقة وراقية تُبرز جاهزيتك الكاملة للانتقال إلى ألمانيا وإجراء مقابلة أونلاين (بدون استعطاف أو معلومات مخترعة).",
     
     cvStatusNone: "لم يتم إنشاء سيرة ذاتية",
     cvStatusGenerating: "جارٍ الإنشاء …",

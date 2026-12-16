@@ -74,6 +74,9 @@ export interface AutoBewerbContextValue {
   /** Target application mode selected in Step 1: Ausbildung vs. regular Job (Arbeit). */
   applicationMode?: ApplicationMode;
   setApplicationMode?: (mode: ApplicationMode) => void;
+  /** Optional Step-1 flag: applicant is applying from outside Germany (adds dignified relocation readiness). */
+  applyingFromAbroad?: boolean;
+  setApplyingFromAbroad?: (value: boolean) => void;
 }
 
 export const AutoBewerbContext = createContext<AutoBewerbContextValue | null>(null);

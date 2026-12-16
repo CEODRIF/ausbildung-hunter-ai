@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardEdit,
   FileText,
+  Globe,
   GraduationCap,
   Image as ImageIcon,
   Pencil,
@@ -129,6 +130,8 @@ export function Step1Cv() {
     patchWs,
     applicationMode = "ausbildung",
     setApplicationMode,
+    applyingFromAbroad = false,
+    setApplyingFromAbroad,
   } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
@@ -374,6 +377,25 @@ export function Step1Cv() {
             </button>
           </div>
         </div>
+
+        {/* Optional: applying from outside Germany (adds dignified relocation readiness) */}
+        <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-2xl border border-line bg-surface/80 px-3.5 py-2.5 transition-colors hover:border-accent/40">
+          <input
+            type="checkbox"
+            checked={applyingFromAbroad}
+            onChange={(e) => setApplyingFromAbroad?.(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+          />
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Globe size={13} className="shrink-0 text-accent" />
+              {t("autoBewerb.abroadToggleLabel")}
+            </span>
+            <span className="mt-0.5 block text-[11px] leading-4 text-muted">
+              {t("autoBewerb.abroadToggleHint")}
+            </span>
+          </span>
+        </label>
       </SectionCard>
 
       {/* Top card: Manual CV entry CTA or verified status summary */}
