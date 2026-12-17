@@ -28,12 +28,14 @@ export const BRAND_LOGO_DARK_WORDMARK_URL = "/branding/logo-dark-wordmark.png";
 export const BRAND_LOGO_URL = BRAND_LOGO_LIGHT_EMBLEM_URL;
 export const BRAND_LOGO_WORDMARK_URL = BRAND_LOGO_LIGHT_WORDMARK_URL;
 export const BRAND_LOGO_MARK_URL = "/branding/icon-512.png";
+export const BRAND_FAVICON_LIGHT_URL = "/branding/favicon-light.png";
+export const BRAND_FAVICON_DARK_URL = "/branding/favicon-dark.png";
 
 /* Transparent crops taken from the supplied theme-specific logos. The full
- * lockup remains horizontal at header scale to match the previous footprint. */
-const EMBLEM_RATIO = 1129 / 522;
-const WORDMARK_RATIO = 2211 / 318;
-const WORDMARK_SCALE = 0.45;
+ * lockup remains horizontal at header scale with the exact new aspect ratios. */
+const EMBLEM_RATIO = 632 / 556;
+const WORDMARK_RATIO = 1180 / 168;
+const WORDMARK_SCALE = 0.52;
 
 const LOGO_CLASS = "block shrink-0 object-contain";
 
@@ -47,14 +49,22 @@ export interface BrandLogoProps {
   href?: string;
   /** Accessible label. */
   label?: string;
-  /** Retained for API compatibility; image theme follows the root .dark class. */
+  /** "auto" follows the root .dark class; "light" forces light-on-dark artwork for permanently dark panels. */
   tone?: "auto" | "light";
   /** Optional classes for the lockup wrapper. */
   wordmarkClassName?: string;
 }
 
-function Emblem({ size }: { size: number }) {
+function Emblem({ size, tone = "auto" }: { size: number; tone?: "auto" | "light" }) {
   const width = Math.round(size * EMBLEM_RATIO);
+  if (tone === "light") {
+    return (
+      <span className="relative block shrink-0" style={{ width, height: size }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- light-on-dark logo asset for dark surfaces */}
+        <img src={BRAND_LOGO_DARK_EMBLEM_URL} alt="" width={width} height={size} className={`absolute inset-0 h-full w-full ${LOGO_CLASS}`} />
+      </span>
+    );
+  }
   return (
     <span className="relative block shrink-0" style={{ width, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- theme-specific transparent logo asset */}
@@ -65,8 +75,24 @@ function Emblem({ size }: { size: number }) {
   );
 }
 
-function Wordmark({ height, wordmarkClassName = "" }: { height: number; wordmarkClassName?: string }) {
+function Wordmark({
+  height,
+  tone = "auto",
+  wordmarkClassName = "",
+}: {
+  height: number;
+  tone?: "auto" | "light";
+  wordmarkClassName?: string;
+}) {
   const width = Math.round(height * WORDMARK_RATIO);
+  if (tone === "light") {
+    return (
+      <span className={`relative block min-w-0 ${wordmarkClassName}`} style={{ width, height }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- light-on-dark wordmark asset for dark surfaces */}
+        <img src={BRAND_LOGO_DARK_WORDMARK_URL} alt="AusbildungsWeg" width={width} height={height} className={`absolute inset-0 h-full w-full ${LOGO_CLASS}`} />
+      </span>
+    );
+  }
   return (
     <span className={`relative block min-w-0 ${wordmarkClassName}`} style={{ width, height }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- theme-specific transparent logo asset */}
@@ -83,16 +109,17 @@ export function BrandLogo({
   className = "",
   href = "/",
   label = "AusbildungsWeg",
+  tone = "auto",
   wordmarkClassName = "",
 }: BrandLogoProps) {
   const wordmarkHeight = Math.max(12, Math.round(size * WORDMARK_SCALE));
   const content =
     variant === "mark" ? (
-      <Emblem size={size} />
+      <Emblem size={size} tone={tone} />
     ) : (
       <span className="flex min-w-0 items-center gap-2.5">
-        <Emblem size={size} />
-        <Wordmark height={wordmarkHeight} wordmarkClassName={wordmarkClassName} />
+        <Emblem size={size} tone={tone} />
+        <Wordmark height={wordmarkHeight} tone={tone} wordmarkClassName={wordmarkClassName} />
       </span>
     );
 

@@ -22,6 +22,22 @@ export const metadata: Metadata = {
   },
   description:
     "AusbildungsWeg is an AI-powered platform for discovering Ausbildung opportunities, researching companies and preparing applications in Germany.",
+  icons: {
+    icon: [
+      {
+        url: "/branding/favicon-light.png",
+        type: "image/png",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        url: "/branding/favicon-dark.png",
+        type: "image/png",
+        media: "(prefers-color-scheme: dark)",
+      },
+    ],
+    shortcut: ["/favicon.ico"],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 /** iOS Safari: `viewport-fit=cover` extends the layout into the safe areas

@@ -16,6 +16,7 @@ import {
   DEFAULT_THEME_MODE,
   resolveEffectiveTheme,
   resolveThemeMode,
+  syncThemeFavicon,
   THEME_STORAGE_KEY,
   type ThemeMode,
 } from "@/lib/theme";
@@ -43,10 +44,9 @@ export function ThemeSwitcher({ dropUp = false }: { dropUp?: boolean }) {
   }, [mode]);
 
   const applyMode = useCallback((next: ThemeMode, dark: boolean) => {
-    document.documentElement.classList.toggle(
-      "dark",
-      resolveEffectiveTheme(next, dark) === "dark",
-    );
+    const isDark = resolveEffectiveTheme(next, dark) === "dark";
+    document.documentElement.classList.toggle("dark", isDark);
+    syncThemeFavicon(isDark);
   }, []);
 
   // Restore persisted mode + follow OS changes while in system mode.

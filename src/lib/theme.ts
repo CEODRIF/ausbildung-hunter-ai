@@ -40,10 +40,32 @@ export function resolveEffectiveTheme(
   return osPrefersDark ? "dark" : "light";
 }
 
+export const FAVICON_LIGHT_HREF = "/branding/favicon-light.png";
+export const FAVICON_DARK_HREF = "/branding/favicon-dark.png";
+
+/** Update the active browser tab favicon to match the current effective theme
+ *  (covers both OS-driven and manual site light/dark theme switches). */
+export function syncThemeFavicon(isDark: boolean): void {
+  if (typeof document === "undefined") return;
+  const href = isDark ? FAVICON_DARK_HREF : FAVICON_LIGHT_HREF;
+  let link = document.getElementById("app-theme-favicon") as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement("link");
+    link.id = "app-theme-favicon";
+    link.rel = "icon";
+    link.type = "image/png";
+    document.head.appendChild(link);
+  }
+  if (link.getAttribute("href") !== href) {
+    link.setAttribute("href", href);
+  }
+}
+
 /**
  * Inline script placed in <head> *before* any paint. It reads the persisted
  * mode and, for `system`, the OS media query, then sets the `dark` class on
- * <html>. This prevents a flash of the wrong theme on first load.
+ * <html> and syncs the light/dark favicon. This prevents a flash of the wrong
+ * theme on first load.
  */
 export const themePreloadScript = `
 (function(){
@@ -56,6 +78,15 @@ export const themePreloadScript = `
       dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
     }
     if (dark) document.documentElement.classList.add("dark");
+    var fav = document.getElementById("app-theme-favicon");
+    if (!fav) {
+      fav = document.createElement("link");
+      fav.id = "app-theme-favicon";
+      fav.rel = "icon";
+      fav.type = "image/png";
+      document.head.appendChild(fav);
+    }
+    fav.setAttribute("href", dark ? "${FAVICON_DARK_HREF}" : "${FAVICON_LIGHT_HREF}");
   } catch (e) {}
 })();
 `;

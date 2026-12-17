@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { existsSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   BrandLogo,
+  BRAND_FAVICON_DARK_URL,
+  BRAND_FAVICON_LIGHT_URL,
   BRAND_LOGO_DARK_EMBLEM_URL,
   BRAND_LOGO_DARK_WORDMARK_URL,
   BRAND_LOGO_LIGHT_EMBLEM_URL,
@@ -31,13 +34,31 @@ describe("BrandLogo theme-aware transparent artwork", () => {
     }
   });
 
-  it("keeps the compact mark variant within the previous square footprint", () => {
+  it("keeps the compact mark variant within a balanced square footprint", () => {
     const { container } = render(<BrandLogo variant="mark" href={null as never} size={30} />);
     const images = container.querySelectorAll("img");
     expect(images).toHaveLength(2);
     expect(images[0]).toHaveAttribute("src", BRAND_LOGO_LIGHT_EMBLEM_URL);
     expect(images[1]).toHaveAttribute("src", BRAND_LOGO_DARK_EMBLEM_URL);
     expect(images[0].parentElement).toHaveStyle({ height: "30px" });
-    expect(images[0].parentElement).toHaveStyle({ width: "65px" });
+    expect(images[0].parentElement).toHaveStyle({ width: "34px" });
+  });
+
+  it("renders light-on-dark artwork when tone='light' is requested on dark surfaces", () => {
+    const { container } = render(<BrandLogo tone="light" href={null as never} size={34} />);
+    const images = container.querySelectorAll("img");
+    expect(images).toHaveLength(2);
+    expect(images[0]).toHaveAttribute("src", BRAND_LOGO_DARK_EMBLEM_URL);
+    expect(images[1]).toHaveAttribute("src", BRAND_LOGO_DARK_WORDMARK_URL);
+  });
+
+  it("ships dedicated light and dark favicons plus app icons", () => {
+    expect(BRAND_FAVICON_LIGHT_URL).toBe("/branding/favicon-light.png");
+    expect(BRAND_FAVICON_DARK_URL).toBe("/branding/favicon-dark.png");
+    expect(existsSync("public/branding/favicon-light.png")).toBe(true);
+    expect(existsSync("public/branding/favicon-dark.png")).toBe(true);
+    expect(existsSync("src/app/icon.png")).toBe(true);
+    expect(existsSync("src/app/apple-icon.png")).toBe(true);
+    expect(existsSync("src/app/favicon.ico")).toBe(true);
   });
 });
