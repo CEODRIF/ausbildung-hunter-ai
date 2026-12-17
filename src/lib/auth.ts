@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { isPlatformAdminId } from "@/lib/platform-admin";
@@ -103,7 +104,10 @@ async function withPlatformAdminFlag(
   return { ...profile, isPlatformAdmin: isPlatform };
 }
 
-export async function getCurrentUserAndProfile() {
+/** Request-scoped deduplication: layout.tsx and page.tsx within the same
+ *  Next.js server request share ONE supabase.auth.getUser() + profiles lookup
+ *  instead of running 2–3 redundant auth & DB round-trips per page load. */
+const loadCurrentUserAndProfile = cache(async () => {
   const supabase = await createClient();
   const {
     data: { user },
@@ -179,6 +183,10 @@ export async function getCurrentUserAndProfile() {
       ? await withPlatformAdminFlag(user.id, resolvedAdminProfile)
       : null,
   };
+});
+
+export async function getCurrentUserAndProfile() {
+  return loadCurrentUserAndProfile();
 }
 
 export async function requireActiveUser() {

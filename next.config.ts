@@ -15,6 +15,11 @@ const securityHeaders = buildSecurityHeaders(
 );
 
 const nextConfig: NextConfig = {
+  // Anti-fingerprinting & anti-reverse-engineering hardening:
+  // - Hide Next.js framework signature (`X-Powered-By`).
+  // - Never emit client browser source maps in production bundles.
+  poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   // Container deployment (Azure Container Apps / any OCI runner): emit the
   // self-contained `.next/standalone` server. The Dockerfile copies it plus
   // `.next/static` and `public/` only — no dev tooling, no tests, no
@@ -28,8 +33,34 @@ const nextConfig: NextConfig = {
   // back to a path referencing the bare browser global →
   // `DOMMatrix is not defined` (see src/lib/pdf-extract.ts).
   serverExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas"],
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    const staticAssetHeader = [
+      {
+        key: "Cache-Control",
+        value: "public, max-age=86400, stale-while-revalidate=604800",
+      },
+    ];
+    const fontAssetHeader = [
+      {
+        key: "Cache-Control",
+        value: "public, max-age=2592000, stale-while-revalidate=86400",
+      },
+    ];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/branding/:path*", headers: staticAssetHeader },
+      { source: "/avatars/:path*", headers: staticAssetHeader },
+      { source: "/pdfjs/:path*", headers: fontAssetHeader },
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "x-robots-tag", value: "noindex, nofollow, noarchive" },
+        ],
+      },
+    ];
   },
 };
 

@@ -8,6 +8,13 @@ export async function proxy(request: NextRequest) {
 
   if (!supabaseUrl || !supabaseAnonKey) return response;
 
+  // Fast path: anonymous visitors / crawlers with no Supabase session cookie
+  // have no session to refresh — skip the network round-trip to Supabase Auth.
+  const hasSupabaseSessionCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+  if (!hasSupabaseSessionCookie) return response;
+
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
       getAll() {
@@ -31,6 +38,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ttf|pfb|woff|woff2)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|ttf|pfb|woff|woff2|glb|gltf|mp4|webm|json|xml|txt|map)$).*)",
   ],
 };

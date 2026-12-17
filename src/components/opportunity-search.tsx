@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -2254,242 +2255,41 @@ export function OpportunitySearch({
               )}
             {!(loading && emailOnly) &&
               visibleResults?.map((opportunity) => {
-              const company = opportunity.company_name || t("search.companyNotListed");
-              const isSaved = savedIds.has(opportunity.id);
-              const alreadySent = isOpportunityAlreadySent(
-                opportunity,
-                sentMatcherSets,
-              );
-              const isInCenter =
-                addedIds.has(opportunity.id) ||
-                isOpportunityAlreadySent(opportunity, activeCenterSets);
-              const isAddingThis = addingIds.has(opportunity.id);
-              const meta = [
-                formatDay(opportunity.posted_at, locale)
-                  ? t("search.posted", { date: formatDay(opportunity.posted_at, locale) ?? "" })
-                  : null,
-                formatDay(opportunity.valid_from, locale)
-                  ? t("search.start", { date: formatDay(opportunity.valid_from, locale) ?? "" })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ");
+                const isSaved = savedIds.has(opportunity.id);
+                const alreadySent = isOpportunityAlreadySent(
+                  opportunity,
+                  sentMatcherSets,
+                );
+                const isAddedJustNow = addedIds.has(opportunity.id);
+                const isInCenter =
+                  isAddedJustNow ||
+                  isOpportunityAlreadySent(opportunity, activeCenterSets);
+                const isAddingThis = addingIds.has(opportunity.id);
+                const isHighlighted =
+                  returnHighlightId === opportunity.id ||
+                  openingId === opportunity.id;
+                const rowAddErrorCode =
+                  addError?.id === opportunity.id ? addError.code : null;
 
-              return (
-              <article
-                key={opportunity.id}
-                data-opportunity-id={opportunity.id}
-                data-already-sent={alreadySent ? "true" : undefined}
-                tabIndex={0}
-                onClick={(event) => {
-                  const target = event.target as HTMLElement | null;
-                  if (target?.closest("a, button, input, select, textarea, label")) {
-                    return;
-                  }
-                  if (
-                    typeof window !== "undefined" &&
-                    window.getSelection()?.toString().trim()
-                  ) {
-                    return;
-                  }
-                  openDetails(opportunity.id, opportunity);
-                }}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    openDetails(opportunity.id, opportunity);
-                  }
-                }}
-                className={`group relative min-w-0 w-full rounded-3xl cursor-pointer border bg-surface p-4 shadow-[var(--shadow-card)] outline-none transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[var(--shadow-float)] focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 [content-visibility:auto] [contain-intrinsic-size:auto_210px] sm:p-5 ${
-                  returnHighlightId === opportunity.id || openingId === opportunity.id
-                    ? "border-accent ring-2 ring-accent/40"
-                    : alreadySent
-                      ? "border-danger/40"
-                      : "border-line"
-                }`}
-              >
-                  {/* Bookmark floats in the corner so the company row and the
-                      German job title get the full card width. */}
-                  <div
-                    className="absolute end-3 top-3 z-10"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <SaveOpportunityButton
-                      opportunityKey={opportunity.id}
-                      initialSaved={isSaved}
-                      compact
-                      onSavedChange={markSaved(opportunity.id)}
-                    />
-                  </div>
-                  {alreadySent && (
-                    <div className="mb-3 pe-12">
-                      <p
-                        role="status"
-                        className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3 py-1 text-xs font-bold leading-snug text-danger"
-                      >
-                        <Icon name="check" size={13} className="shrink-0" />
-                        <span>{t("search.alreadySentBefore")}</span>
-                      </p>
-                    </div>
-                  )}
-                  {/* Avatar: company initials — turns into the saved-state
-                      brand gradient with a bookmark icon (reference look). */}
-                  <div className="flex min-w-0 items-center gap-3.5 pe-12">
-                    <span
-                      aria-hidden="true"
-                      className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl transition-colors duration-300 ${
-                        isSaved ? "text-white" : "bg-accent-soft text-accent"
-                      }`}
-                      style={isSaved ? { backgroundImage: "var(--gradient-neon)" } : undefined}
-                    >
-                      {isSaved ? (
-                        <Icon name="bookmark" size={20} />
-                      ) : (
-                        <span className="text-sm font-extrabold">{initials(company)}</span>
-                      )}
-                    </span>
-                    <p className="min-w-0 truncate text-sm font-bold text-ink">{company}</p>
-                  </div>
-                  <h2 className="mt-2.5 break-words text-[15px] font-semibold leading-6 text-ink transition-colors group-hover:text-accent sm:text-base">
-                    {opportunity.title}
-                  </h2>
-
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    {/* Application-type indicators first (reference: "Online
-                        form" chip) — derived from real per-opportunity data. */}
-                    {opportunity.application_url && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-accent">
-                        <Icon name="file" size={11} />
-                        {t("opp.typeOnline")}
-                      </span>
-                    )}
-                    {opportunity.contact?.email && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-muted">
-                        <Icon name="mail" size={11} />
-                        {t("opp.typeEmail")}
-                      </span>
-                    )}
-                    {opportunity.profession && (
-                      <span className="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[10px] font-bold text-muted">
-                        {opportunity.profession}
-                      </span>
-                    )}
-                    {opportunity.salary?.label && (
-                      <span className="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">
-                        {opportunity.salary.label}
-                      </span>
-                    )}
-                    {opportunity.employment_type && (
-                      <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[10px] font-bold text-muted">
-                        {opportunity.employment_type}
-                      </span>
-                    )}
-                    {opportunity.home_office === true && (
-                      <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[10px] font-bold text-muted">
-                        {t("search.homeOfficeBadge")}
-                      </span>
-                    )}
-                    {opportunity.career_change_friendly === true && (
-                      <span className="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">
-                        {t("search.careerChanger")}
-                      </span>
-                    )}
-                    {opportunity.training_type &&
-                      !(
-                        opportunity.goal === "ausbildung" &&
-                        opportunity.training_type === "AUSBILDUNG"
-                      ) && (
-                        <span className="rounded-full bg-ai-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-ai">
-                          {opportunity.training_type.toLowerCase().replaceAll("_", " ")}
-                        </span>
-                      )}
-                  </div>
-
-                  <div className="mt-4 flex flex-col items-stretch gap-3 border-t border-line pt-3 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="min-w-0 sm:flex-1">
-                      <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
-                        <Pin size={13} strokeWidth={2} aria-hidden="true" className="shrink-0 text-faint" />
-                        <span className="truncate">
-                          {opportunity.location || t("search.locationNotListed")}
-                        </span>
-                        {opportunity.distance_km !== null && (
-                          <span className="shrink-0 text-faint">· {opportunity.distance_km} km</span>
-                        )}
-                      </p>
-                      {meta && <p className="mt-1 truncate text-[11px] text-faint">{meta}</p>}
-                    </div>
-
-                    <div
-                      className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      {/* "Add to application center" — ONLY on offers the
-                          source documents an application e-mail for (the
-                          server re-checks on every add; the e-mail gate is
-                          the feature's contract). */}
-                      {cardHasApplicationEmail(opportunity) &&
-                        (isInCenter ? (
-                          // Transferred (or already active in center): flips to
-                          // the inline success state and links to the center.
-                          <Link
-                            href="/auto-bewerb"
-                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
-                          >
-                            <Icon name="check" size={12} />
-                            {t("search.addedToCenter")}
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={isAddingThis}
-                            aria-busy={isAddingThis}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void addToCenter(opportunity.id);
-                            }}
-                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
-                          >
-                            <Icon name="send" size={12} />
-                            {isAddingThis
-                              ? t("search.addingToCenter")
-                              : t("search.addToCenter")}
-                          </button>
-                        ))}
-                      <a
-                        href={opportunity.application_url ?? opportunity.source_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => event.stopPropagation()}
-                        className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl px-3 py-2 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
-                      >
-                        {t("search.apply")}
-                        <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />
-                      </a>
-                    </div>
-                  </div>
-
-                  {addError?.id === opportunity.id && (
-                    <p role="alert" className="mt-2 text-xs font-semibold text-danger">
-                      {t(`search.addToCenterErrors.${addError.code}`)}
-                    </p>
-                  )}
-                  {addedIds.has(opportunity.id) && (
-                    <p className="mt-2 text-xs font-semibold text-accent">
-                      {t("search.addedToCenterNote")}
-                    </p>
-                  )}
-
-                  {opportunity.match && (
-                    <MatchSummaryPanel
-                      match={opportunity.match}
-                      t={t}
-                      variant="full"
-                    />
-                  )}
-                </article>
-              );
-            })}
+                return (
+                  <OpportunityResultCard
+                    key={opportunity.id}
+                    opportunity={opportunity}
+                    locale={locale}
+                    t={t}
+                    isSaved={isSaved}
+                    alreadySent={alreadySent}
+                    isInCenter={isInCenter}
+                    isAddedJustNow={isAddedJustNow}
+                    isAddingThis={isAddingThis}
+                    isHighlighted={isHighlighted}
+                    addErrorCode={rowAddErrorCode}
+                    markSaved={markSaved}
+                    openDetails={openDetails}
+                    addToCenter={addToCenter}
+                  />
+                );
+              })}
           </div>
 
           {/* Email-only mode: allow scanning the next 200-offer batch when more results exist */}
@@ -2576,3 +2376,274 @@ export function OpportunitySearch({
     </div>
   );
 }
+
+interface OpportunityResultCardProps {
+  opportunity: Opportunity;
+  locale: string;
+  t: ReturnType<typeof useI18n>["t"];
+  isSaved: boolean;
+  alreadySent: boolean;
+  isInCenter: boolean;
+  isAddedJustNow: boolean;
+  isAddingThis: boolean;
+  isHighlighted: boolean;
+  addErrorCode: string | null;
+  markSaved: (opportunityId: string) => (saved: boolean) => void;
+  openDetails: (opportunityId: string, opportunity: Opportunity) => void;
+  addToCenter: (
+    opportunityId: string,
+  ) => Promise<"ok" | "workflow_full" | "error">;
+}
+
+/**
+ * Memoized opportunity card — prevents all 20–200 visible cards from
+ * re-rendering on every search keystroke, filter toggle, or single-card
+ * save/add interaction.
+ */
+const OpportunityResultCard = memo(function OpportunityResultCard({
+  opportunity,
+  locale,
+  t,
+  isSaved,
+  alreadySent,
+  isInCenter,
+  isAddedJustNow,
+  isAddingThis,
+  isHighlighted,
+  addErrorCode,
+  markSaved,
+  openDetails,
+  addToCenter,
+}: OpportunityResultCardProps) {
+  const company = opportunity.company_name || t("search.companyNotListed");
+  const meta = [
+    formatDay(opportunity.posted_at, locale)
+      ? t("search.posted", { date: formatDay(opportunity.posted_at, locale) ?? "" })
+      : null,
+    formatDay(opportunity.valid_from, locale)
+      ? t("search.start", { date: formatDay(opportunity.valid_from, locale) ?? "" })
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const handleSavedChange = useMemo(
+    () => markSaved(opportunity.id),
+    [markSaved, opportunity.id],
+  );
+
+  return (
+    <article
+      data-opportunity-id={opportunity.id}
+      data-already-sent={alreadySent ? "true" : undefined}
+      tabIndex={0}
+      onClick={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("a, button, input, select, textarea, label")) {
+          return;
+        }
+        if (
+          typeof window !== "undefined" &&
+          window.getSelection()?.toString().trim()
+        ) {
+          return;
+        }
+        openDetails(opportunity.id, opportunity);
+      }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openDetails(opportunity.id, opportunity);
+        }
+      }}
+      className={`group relative min-w-0 w-full rounded-3xl cursor-pointer border bg-surface p-4 shadow-[var(--shadow-card)] outline-none transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[var(--shadow-float)] focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 [content-visibility:auto] [contain-intrinsic-size:auto_210px] sm:p-5 ${
+        isHighlighted
+          ? "border-accent ring-2 ring-accent/40"
+          : alreadySent
+            ? "border-danger/40"
+            : "border-line"
+      }`}
+    >
+      {/* Bookmark floats in the corner so the company row and the
+          German job title get the full card width. */}
+      <div
+        className="absolute end-3 top-3 z-10"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <SaveOpportunityButton
+          opportunityKey={opportunity.id}
+          initialSaved={isSaved}
+          compact
+          onSavedChange={handleSavedChange}
+        />
+      </div>
+      {alreadySent && (
+        <div className="mb-3 pe-12">
+          <p
+            role="status"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-3 py-1 text-xs font-bold leading-snug text-danger"
+          >
+            <Icon name="check" size={13} className="shrink-0" />
+            <span>{t("search.alreadySentBefore")}</span>
+          </p>
+        </div>
+      )}
+      {/* Avatar: company initials — turns into the saved-state
+          brand gradient with a bookmark icon (reference look). */}
+      <div className="flex min-w-0 items-center gap-3.5 pe-12">
+        <span
+          aria-hidden="true"
+          className={`flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl transition-colors duration-300 ${
+            isSaved ? "text-white" : "bg-accent-soft text-accent"
+          }`}
+          style={isSaved ? { backgroundImage: "var(--gradient-neon)" } : undefined}
+        >
+          {isSaved ? (
+            <Icon name="bookmark" size={20} />
+          ) : (
+            <span className="text-sm font-extrabold">{initials(company)}</span>
+          )}
+        </span>
+        <p className="min-w-0 truncate text-sm font-bold text-ink">{company}</p>
+      </div>
+      <h2 className="mt-2.5 break-words text-[15px] font-semibold leading-6 text-ink transition-colors group-hover:text-accent sm:text-base">
+        {opportunity.title}
+      </h2>
+
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {/* Application-type indicators first (reference: "Online
+            form" chip) — derived from real per-opportunity data. */}
+        {opportunity.application_url && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-accent">
+            <Icon name="file" size={11} />
+            {t("opp.typeOnline")}
+          </span>
+        )}
+        {opportunity.contact?.email && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-muted">
+            <Icon name="mail" size={11} />
+            {t("opp.typeEmail")}
+          </span>
+        )}
+        {opportunity.profession && (
+          <span className="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-[10px] font-bold text-muted">
+            {opportunity.profession}
+          </span>
+        )}
+        {opportunity.salary?.label && (
+          <span className="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">
+            {opportunity.salary.label}
+          </span>
+        )}
+        {opportunity.employment_type && (
+          <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[10px] font-bold text-muted">
+            {opportunity.employment_type}
+          </span>
+        )}
+        {opportunity.home_office === true && (
+          <span className="rounded-full bg-surface-2 px-2.5 py-1 text-[10px] font-bold text-muted">
+            {t("search.homeOfficeBadge")}
+          </span>
+        )}
+        {opportunity.career_change_friendly === true && (
+          <span className="rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">
+            {t("search.careerChanger")}
+          </span>
+        )}
+        {opportunity.training_type &&
+          !(
+            opportunity.goal === "ausbildung" &&
+            opportunity.training_type === "AUSBILDUNG"
+          ) && (
+            <span className="rounded-full bg-ai-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-ai">
+              {opportunity.training_type.toLowerCase().replaceAll("_", " ")}
+            </span>
+          )}
+      </div>
+
+      <div className="mt-4 flex flex-col items-stretch gap-3 border-t border-line pt-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 sm:flex-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
+            <Pin size={13} strokeWidth={2} aria-hidden="true" className="shrink-0 text-faint" />
+            <span className="truncate">
+              {opportunity.location || t("search.locationNotListed")}
+            </span>
+            {opportunity.distance_km !== null && (
+              <span className="shrink-0 text-faint">· {opportunity.distance_km} km</span>
+            )}
+          </p>
+          {meta && <p className="mt-1 truncate text-[11px] text-faint">{meta}</p>}
+        </div>
+
+        <div
+          className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {/* "Add to application center" — ONLY on offers the
+              source documents an application e-mail for (the
+              server re-checks on every add; the e-mail gate is
+              the feature's contract). */}
+          {cardHasApplicationEmail(opportunity) &&
+            (isInCenter ? (
+              // Transferred (or already active in center): flips to
+              // the inline success state and links to the center.
+              <Link
+                href="/auto-bewerb"
+                className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
+              >
+                <Icon name="check" size={12} />
+                {t("search.addedToCenter")}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={isAddingThis}
+                aria-busy={isAddingThis}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void addToCenter(opportunity.id);
+                }}
+                className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
+              >
+                <Icon name="send" size={12} />
+                {isAddingThis
+                  ? t("search.addingToCenter")
+                  : t("search.addToCenter")}
+              </button>
+            ))}
+          <a
+            href={opportunity.application_url ?? opportunity.source_url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => event.stopPropagation()}
+            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl px-3 py-2 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
+          >
+            {t("search.apply")}
+            <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />
+          </a>
+        </div>
+      </div>
+
+      {addErrorCode && (
+        <p role="alert" className="mt-2 text-xs font-semibold text-danger">
+          {t(`search.addToCenterErrors.${addErrorCode}`)}
+        </p>
+      )}
+      {isAddedJustNow && (
+        <p className="mt-2 text-xs font-semibold text-accent">
+          {t("search.addedToCenterNote")}
+        </p>
+      )}
+
+      {opportunity.match && (
+        <MatchSummaryPanel
+          match={opportunity.match}
+          t={t}
+          variant="full"
+        />
+      )}
+    </article>
+  );
+});
+
