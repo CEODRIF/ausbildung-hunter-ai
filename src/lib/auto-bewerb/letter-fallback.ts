@@ -230,15 +230,15 @@ export function buildDeterministicTemplateLetter(
     // Handle source/portal placeholders without inventing a portal name.
     if (/\{\{application_source\}\}|Agentur für Arbeit/i.test(para)) {
       para = companyName
-        ? `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} bei ${companyName}.`
-        : `mit großem Interesse habe ich Ihre Stellenanzeige gelesen und bewerbe mich um die ${template.context === "ausbildung" ? "Ausbildungsstelle" : "Stelle"} als ${targetRole} in Ihrem Unternehmen.`;
+        ? `die ausgeschriebene ${template.context === "ausbildung" ? "Ausbildung" : "Position"} als ${targetRole} bei ${companyName} verbindet genau die fachlichen Aufgaben, in denen ich meine Stärken gezielt einbringen möchte.`
+        : `die ausgeschriebene ${template.context === "ausbildung" ? "Ausbildung" : "Position"} als ${targetRole} verbindet genau die fachlichen Aufgaben, in denen ich meine Stärken gezielt einbringen möchte.`;
       insertedCompany = true;
     } else if (i === 0 && companyName && !para.includes(companyName)) {
       const replaced = para.replace(/in Ihrem (Betrieb|Unternehmen|Haus)/i, `bei ${companyName}`);
       if (replaced !== para) {
         para = replaced;
       } else {
-        para = `${para} Die ausgeschriebene Position als ${targetRole} bei ${companyName} spricht mich besonders an.`;
+        para = `${para} Die ausgeschriebene ${template.context === "ausbildung" ? "Ausbildung" : "Position"} als ${targetRole} bei ${companyName} entspricht genau meinem Ziel.`;
       }
       insertedCompany = true;
     }
@@ -299,7 +299,7 @@ export function buildDeterministicTemplateLetter(
   }
   if (!insertedCompany && companyName) {
     extras.push(
-      `Die ausgeschriebene Position als ${targetRole} bei ${companyName} interessiert mich sehr, da ich meine Stärken gezielt in Ihrem Team einbringen möchte.`,
+      `Die ausgeschriebene ${template.context === "ausbildung" ? "Ausbildung" : "Position"} als ${targetRole} bei ${companyName} überzeugt mich besonders, da ich meine Stärken gezielt in Ihrem Team einbringen möchte.`,
     );
   }
   if (extras.length > 0) {
@@ -311,5 +311,82 @@ export function buildDeterministicTemplateLetter(
   outParas.push(templateClosing);
   outParas.push(candidateName.trim() || "[Ihr Name]");
 
-  return outParas.join("\n\n");
+  return polishGermanCoverLetter(outParas.join("\n\n"), {
+    applicationMode: template.context === "erfahrung" ? "arbeit" : "ausbildung",
+    candidateName,
+  });
+}
+
+/**
+ * Deterministic German HR Quality Polish Guard applied to BOTH AI-generated
+ * and fallback cover letters:
+ *  1. Strips outdated German clichés ("hiermit bewerbe ich mich") and weak
+ *     Konjunktiv closings ("Ich würde mich freuen" → active "Ich freue mich").
+ *  2. Cleans stray job-board artifacts ("(m/w/d)", "***", leftover {{tokens}}).
+ *  3. Removes any accidental on-site trial-day ("Probearbeitstag") mentions.
+ *  4. Enforces strict mode isolation so an `arbeit` (Job) letter never
+ *     accidentally asks for an `Ausbildungsplatz` / `Ausbildungsbeginn`.
+ *  5. Normalizes paragraph spacing for a clean, 1-page DIN-5008 layout.
+ */
+export function polishGermanCoverLetter(
+  rawText: string,
+  opts?: {
+    applicationMode?: "ausbildung" | "arbeit";
+    candidateName?: string;
+  },
+): string {
+  let text = (rawText ?? "").replace(/\r\n/g, "\n").trim();
+  if (!text) return text;
+
+  // 1. Clean stray template tokens & noisy job-board decorators in body prose.
+  text = text
+    .replace(/\{\{[^}]+\}\}/g, "")
+    .replace(/\*+/g, "")
+    .replace(/\s*\((?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w|m\s*\/\s*f\s*\/\s*d|all genders)\)/gi, "");
+
+  // 2. Replace outdated German HR clichés and weak Konjunktiv with confident active German.
+  text = text
+    .replace(/\bHiermit bewerbe ich mich\b/g, "Ich bewerbe mich")
+    .replace(/\bhiermit bewerbe ich mich\b/g, "ich bewerbe mich")
+    .replace(/\bIch würde mich sehr freuen\b/g, "Ich freue mich sehr")
+    .replace(/\bIch würde mich freuen\b/g, "Ich freue mich")
+    .replace(/\bwürde ich mich sehr freuen\b/g, "freue ich mich sehr")
+    .replace(/\bwürde ich mich freuen\b/g, "freue ich mich");
+
+  // 3. Remove any accidental Probearbeitstag / Probetag clauses.
+  text = text.replace(
+    /[^.!?\n]*\b(?:probearbeitstag|probearbeit|probetag|hospitation)\b[^.!?\n]*[.!?]?/gi,
+    "",
+  );
+
+  // 4. Mode isolation: in regular job ("arbeit") mode, replace accidental Ausbildung terms.
+  if (opts?.applicationMode === "arbeit") {
+    text = text
+      .replace(/\beinen Ausbildungsplatz\b/g, "eine Position")
+      .replace(/\bein Ausbildungsplatz\b/g, "eine Position")
+      .replace(/\bAusbildungsplatz\b/g, "Position")
+      .replace(/\bAusbildungsstelle\b/g, "Stelle")
+      .replace(/\bAusbildungsbetrieb\b/g, "Unternehmen")
+      .replace(/\bAusbildungsbeginn\b/g, "Einstieg")
+      .replace(/\bAusbildungsstart\b/g, "Einstieg")
+      .replace(/\bAuszubildender\b/g, "Mitarbeiter")
+      .replace(/\bAuszubildende\b/g, "Mitarbeiterin")
+      .replace(/\bdie Ausbildung\b/g, "die Tätigkeit")
+      .replace(/\beine Ausbildung\b/g, "eine Anstellung")
+      .replace(/\bmeiner Ausbildung\b/g, "meiner Tätigkeit");
+  }
+
+  // 5. Clean whitespace within paragraphs & preserve clean DIN-5008 double-newline breaks.
+  const paragraphs = text
+    .split(/\n{2,}/)
+    .map((p) =>
+      p
+        .split("\n")
+        .map((line) => line.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim())
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .filter(Boolean);
+
+  return paragraphs.join("\n\n").trim();
 }

@@ -93,8 +93,8 @@ export function buildAutoBewerbLetterPrompt(input: {
       : "PROFIL-ABGLEICH: nicht vorhanden — leite die Passung direkt aus ZIELSTELLE und STELLENANZEIGE ab (nur vorhandene Qualifikationen betonen).";
 
   const modeDirective = isJob
-    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe ein professionelles Bewerbungsschreiben für eine Arbeitsstelle (KEINE Ausbildung, KEIN Ausbildungsplatz, KEIN Auszubildender, KEIN Probearbeitstag)."
-    : "";
+    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe ein überzeugendes, modernes deutsches Bewerbungsschreiben für eine Arbeitsstelle mit klarem Fokus auf sofortigen Mehrwert, Fachpraxis und Eigenständigkeit (NIEMALS 'Ausbildung', 'Ausbildungsplatz', 'Auszubildender' oder 'Probearbeitstag')."
+    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — schreibe ein modernes, überzeugendes deutsches Ausbildungsschreiben mit Fokus auf solide Basis, hohe Lernbereitschaft, praktische Stärken und langfristige Perspektive im Betrieb (KEIN Probearbeitstag).";
 
   const abroadDirective = input.applyingFromAbroad
     ? "- BEWERBUNG AUS DEM AUSLAND (wichtig): Ergänze EINEN kurzen, sachlichen und selbstbewussten Satz zur vollen Umzugsbereitschaft nach Deutschland und langfristigen Perspektive (nenne dabei nur das im KANDIDATENPROFIL verifizierte Deutsch-Sprachniveau, falls angegeben — kein Bitten/Flehen, kein Erfinden von Visa- oder Sprachnachweisen, KEIN Probearbeitstag)."
@@ -105,15 +105,16 @@ export function buildAutoBewerbLetterPrompt(input: {
     '"""',
     template.text,
     '"""',
-    "VORLAGE VERWENDEN (verbindlich):",
+    "VORLAGE VERWENDEN (verbindlich) — deutsche HR-Qualität für maximale Einladungsquote:",
     modeDirective,
     abroadDirective,
-    "- Der Brief MUSS auf der vorgegebenen ORIGINAL-VORLAGE basieren: gleiche Struktur, Absatzreihenfolge und Ton; Beruf/Bereich und Unternehmensbezug exakt auf ZIELSTELLE anpassen.",
+    "- Der Brief MUSS auf der vorgegebenen ORIGINAL-VORLAGE basieren: gleiche 5-Absatz-Mehrwert-Struktur (Einstieg → Qualifikation/Praxisbeweis → Unternehmensbezug → Arbeitsweise/Teamwert → aktiver Abschluss) und natürlicher Ton; Beruf/Bereich und Unternehmensbezug exakt auf ZIELSTELLE anpassen.",
+    "- Moderner, aktiver Stil (DIN 5008): KEINE veralteten Floskeln ('hiermit bewerbe ich mich', 'mit großem Interesse habe ich Ihre Anzeige gelesen', 'Ich bin X Jahre alt', 'Schon als Kind…'), KEIN schwacher Konjunktiv am Schluss (immer aktiv 'Ich freue mich auf ein persönliches Gespräch', niemals 'Ich würde mich freuen'), KEIN '(m/w/d)' oder '***' im Fließtext.",
     "- Variablen {{…}} NUR mit verifizierten Werten aus KANDIDATENPROFIL/ZIELSTELLE füllen (ohne Ansprechpartner: 'Sehr geehrte Damen und Herren,'; ohne Startdatum: 'zum nächstmöglichen Termin'); fehlende Variablen neutral umformulieren oder streichen (keine Platzhalter im Ergebnis).",
-    "- Fit-Argumentation: 2–3 Punkte aus 'vorhanden und passend' konkret mit Profil-Fakten verknüpfen; 'NICHT abgedeckt' niemals als erfüllt behaupten.",
-    "- Unternehmensbezug (wichtig): Nenne den exakten Unternehmensnamen aus ZIELSTELLE und begründe in 1–2 konkreten Sätzen aus STELLENANZEIGE / Unternehmens-Fakten (z. B. angebotene Leistungen, Ausbildungsbereiche oder Aufgaben), warum der Bewerber genau bei diesem Unternehmen arbeiten/lernen möchte — streng aus der Anzeige, niemals erfunden.",
-    "- Strikte Faktenregel: NIEMALS erfinden — KEIN 'ich habe Ihre Website besucht', KEINE Aussagen über die Unternehmenskultur oder Team, KEINE behaupteten Kontakte zu Mitarbeiter:innen, KEIN 'über <Portal/Plattform> gesehen', keine unbewiesenen Produkte, Jobs, Abschlüsse oder Noten.",
-    "- Ausgabe: NUR der fertige deutsche Brief (Anrede bis Unterschrift, max. ~280 Wörter für eine A4-Seite, kein Markdown, keine Anführungszeichen). Schluss: 'Mit freundlichen Grüßen' + letzte Zeile: " + (input.candidateName || "[Ihr Name]"),
+    "- Fit-Argumentation: 2–3 Punkte aus 'vorhanden und passend' konkret mit verifizierten Profil-Fakten (Erfahrung, Abschluss, Kenntnisse, Sprache) verknüpfen; 'NICHT abgedeckt' niemals als erfüllt behaupten.",
+    "- Unternehmensbezug (entscheidend): Nenne den exakten Unternehmensnamen aus ZIELSTELLE und begründe in 1–2 konkreten, natürlichen Sätzen direkt aus STELLENANZEIGE / Aufgaben / Leistungen, WARUM genau dieses Unternehmen überzeugt — streng aus der Anzeige, niemals erfunden.",
+    "- Strikte Faktenregel: NIEMALS erfinden — KEIN 'ich habe Ihre Website besucht', KEINE Aussagen über die Unternehmenskultur oder Team, KEINE behaupteten Kontakte zu Mitarbeiter:innen, KEIN 'über <Portal/Plattform> gesehen', keine unbewiesenen Produkte, Abschlüsse oder Noten.",
+    "- Ausgabe: NUR der fertige deutsche Brief (Anrede bis Unterschrift, 190–255 Wörter für exakt eine gepflegte A4-Seite DIN 5008, kein Markdown, keine Anführungszeichen). Schluss: 'Mit freundlichen Grüßen' + letzte Zeile: " + (input.candidateName || "[Ihr Name]"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -266,19 +267,19 @@ export function buildAutoBewerbCvPrompt(input: {
   })();
 
   const jobModeLine = isJob
-    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — formuliere das Kurzprofil (summary) ausdrücklich für eine Arbeitsstelle/Festanstellung (KEINE Ausbildung, KEIN Ausbildungsplatz, KEIN Auszubildender)."
-    : "";
+    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — formuliere das Kurzprofil (summary) klar auf sofortigen Mehrwert, Fachpraxis und Eigenständigkeit für eine Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz' oder 'Auszubildender')."
+    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — formuliere das Kurzprofil (summary) überzeugend auf fundierte schulische/sprachliche Basis, hohe Lernbereitschaft und langfristige Motivation für die jeweilige Ausbildung.";
 
   const task = [
-    "AUFGABE: Erstelle einen deutschen Lebenslauf als JSON — EXAKT auf diese Stelle zugeschnitten.",
+    "AUFGABE: Erstelle einen deutschen Lebenslauf als JSON — EXAKT auf diese Stelle zugeschnitten (Ziel: maximale Einladungsquote bei deutschen Personalverantwortlichen & ATS-Systemen).",
     "STRUKTUR (EXAKT diese JSON-Schlüssel, CvDocument version 1):",
     `{"version":1,"templateId": "${input.templateId}","personal":{"fullName":"","professionalTitle":"","email":"","phone":"","location":"","linkedin":"","website":"","nationality":"","dateOfBirth":"","availability":"","photo": null},"summary":"","education":[{"id":"e1","degree":"","institution":"","location":"","start":"","end":"","description":""}],"experience":[{"id":"x1","jobTitle":"","company":"","location":"","start":"","end":"","isCurrent":false,"responsibilities":[],"achievements":[]}],"skills":[],"languages":[{"id":"l1","language":"","level":""}],"certificates":[{"id":"c1","name":"","issuer":"","date":"","description":""}],"projects":[{"id":"p1","name":"","role":"","date":"","description":"","technologies":""}],"interests":[]}`,
     "VOLLSTÄNDIGKEIT: Nimm jede Ausbildung, jede Tätigkeit/Erfahrung, jede Fähigkeit, Sprache, jedes Zertifikat, Projekt und Interesse aus dem KANDIDATENPROFIL auf (Umordnung und Betonung — niemals das Streichen vorhandener, verifizierter Fakten).",
     "ZUSCHNEIDUNG & PLATFORM-STEUERUNG:",
     jobModeLine,
     "- PLATFORM-STEUERUNG: Aus deiner Ausgabe übernimmt die Plattform NUR summary (PROFIL), skills (KENNTNISSE/EDV-KENNTNISSE) und interests (HOBBYS). Alle übrigen Felder (personal inkl. professionalTitle, education, experience, languages, certificates, projects) werden 1:1 aus dem KANDIDATENPROFIL übernommen. Gib das JSON vollständig aus.",
-    "- skills: relevanteste vorhandene Profil-Fähigkeiten voran, nichts streichen, nichts erfinden. Fehlende Anforderungen nicht erfinden — die PLATFORM fügt fehlende, skill-artige Anforderungen der Anzeige automatisch in den Lebenslauf ein.",
-    "- summary (Kurzprofil, 2–3 prägnante Sätze, max. 350 Zeichen / ca. 3 Zeilen): Kompakter, professioneller Einstieg ohne Floskeln und ohne Fragmente wie 'Abschluss: ...'. Nenne die exakte Berufsbezeichnung und das Unternehmen AUS DIESER ANZEIGE (ZIELSTELLE — das ist erlaubt und erwartet), verbinde sie mit verifizierten Profil-Fakten (keine erfundenen Anforderungen, kein Kandidatenname, keine Klammern, keine '/r' oder ':in' Schreibweisen) und schließe kurz zielorientiert ab." + genderLine,
+    "- skills (6-Sekunden-Recruiter-Check & ATS): Die 4–6 relevantesten vorhandenen Fach- und EDV-Kenntnisse für GENAU diese Stelle ganz nach vorne sortieren, klare einheitliche deutsche Fachbegriffe nutzen, nichts streichen, nichts erfinden. Fehlende Anforderungen nicht erfinden — die PLATFORM fügt fehlende, skill-artige Anforderungen der Anzeige automatisch in den Lebenslauf ein.",
+    "- summary (Kurzprofil, 2–3 starke, kompakte Sätze, 220–340 Zeichen / ca. 3 Zeilen): Professioneller deutscher Lebenslauf-Stil (ohne schwaches 'Ich bin…', ohne Floskeln, ohne Fragmente wie 'Abschluss: ...', ohne '(m/w/d)' oder '***'). Nenne die bereinigte Berufsbezeichnung und das Unternehmen AUS DIESER ANZEIGE (ZIELSTELLE — das ist erlaubt und erwartet), verknüpfe sie mit 2–3 verifizierten Profil-Fakten (Erfahrung, Abschluss, Kernkenntnisse) und schließe klar zielorientiert ab (kein Kandidatenname, keine Klammern, keine '/r' oder ':in' Schreibweisen)." + genderLine,
     "- professionalTitle: wird von der Plattform 1:1 aus dem KANDIDATENPROFIL übernommen.",
     "- interests: NUR ausdrücklich im KANDIDATENPROFIL genannte Hobbys (sonst []).",
     "DEUTSCHE QUALITÄT: poliertes, NATÜRLICHES Deutsch; Ergebnis- und leistungsorientiert; parallele Formulierung aller Aufzählungspunkte; Nennformen statt Ich-Stil; Keine Füllsätze; keine wörtlich aus der Anzeige kopierten Sätze; education absteigend.",
@@ -428,18 +429,18 @@ export function buildAutoBewerbCvBatchPrompt(input: {
   });
 
   const modeRule = isJob
-    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — formuliere jedes `summary` (PROFIL) ausdrücklich für eine reguläre Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz' oder 'Auszubildender')."
-    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — formuliere jedes `summary` (PROFIL) passend für die jeweilige Ausbildung.";
+    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — formuliere jedes `summary` (PROFIL) klar auf sofortigen Mehrwert, Praxiserfahrung und Eigenständigkeit für eine reguläre Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz' oder 'Auszubildender')."
+    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — formuliere jedes `summary` (PROFIL) überzeugend auf fundierte schulische/sprachliche Basis, hohe Lernbereitschaft und langfristige Motivation für die jeweilige Ausbildung.";
 
   return [
     "DU BIST EIN BEWERBUNGSTEXT-ASSISTENT FÜR DEUTSCHLAND.",
-    "AUFGABE: Erstelle für JEDES der folgenden Unternehmen NUR die beiden zugeschnittenen Lebenslauf-Bereiche: `summary` (PROFIL) und `skills` (KENNTNISSE + EDV-KENNTNISSE). Alle anderen Lebenslauf-Bereiche (persönliche Daten, Erfahrung, Ausbildung, Sprachen, Hobbys) bleiben 1:1 unverändert von der Plattform.",
+    "AUFGABE: Erstelle für JEDES der folgenden Unternehmen NUR die beiden zugeschnittenen Lebenslauf-Bereiche: `summary` (PROFIL) und `skills` (KENNTNISSE + EDV-KENNTNISSE) auf deutschem Recruiter- & ATS-Top-Niveau. Alle anderen Lebenslauf-Bereiche (persönliche Daten, Erfahrung, Ausbildung, Sprachen, Hobbys) bleiben 1:1 unverändert von der Plattform.",
     "REGELN:",
     modeRule,
     `- ${genderLine}`,
-    "- `summary` (PROFIL, 2–3 prägnante Sätze, max. 340 Zeichen): Nenne die exakte Berufsbezeichnung und das Unternehmen DIESER Stelle, verknüpfe sie mit verifizierten Fakten aus KANDIDATENPROFIL (keine erfundenen Qualifikationen, kein Kandidatenname, keine Klammern) und schließe zielorientiert ab.",
-    "- `skills` (Array aus Strings für KENNTNISSE & EDV-KENNTNISSE): relevanteste vorhandene Profil-Fähigkeiten + EDV-Kenntnisse für DIESES Unternehmen nach vorne sortieren, nichts streichen, nichts erfinden.",
-    "- Strikte Trennung: Niemals den Namen oder Anforderungen eines anderen Unternehmens vermischen.",
+    "- `summary` (PROFIL, 2–3 prägnante, wirkungsvolle Sätze, 220–340 Zeichen): Nenne die bereinigte Berufsbezeichnung (ohne '(m/w/d)' oder '***') und das Unternehmen DIESER Stelle, verknüpfe sie mit 2–3 verifizierten Fakten aus KANDIDATENPROFIL (ohne 'Ich bin…'-Floskeln, ohne Kandidatenname, ohne Klammern) und schließe klar zielorientiert ab.",
+    "- `skills` (Array aus Strings für KENNTNISSE & EDV-KENNTNISSE): Die 4–6 relevantesten vorhandenen Fach- und EDV-Kenntnisse für DIESES Unternehmen nach ganz vorne sortieren (ATS + 6-Sekunden-Scan), einheitliche deutsche Fachbegriffe, nichts streichen, nichts erfinden.",
+    "- Strikte Trennung & Vielfalt: Niemals den Namen oder Anforderungen eines anderen Unternehmens vermischen; jedes Unternehmen erhält eine eigenständige Formulierung.",
     '- AUSGABE (EXAKT EIN gültiges JSON-Objekt, kein Markdown, keine Code-Zäune): {"items":[{"companyId":"...","summary":"...","skills":["..."]}]}',
     input.profileText,
     companyBlocks.join("\n\n"),
@@ -504,20 +505,22 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
   });
 
   const modeRule = isJob
-    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe jedes Anschreiben für eine reguläre Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz', 'Auszubildender' oder 'Probearbeitstag')."
-    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — schreibe jedes Anschreiben für eine Ausbildung (KEIN Probearbeitstag).";
+    ? "- BEWERBUNGSART (VERBINDLICH): REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG — schreibe jedes Anschreiben mit Fokus auf sofortigen Mehrwert, Fachpraxis und Eigenständigkeit für eine reguläre Arbeitsstelle/Festanstellung (NIEMALS 'Ausbildung', 'Ausbildungsplatz', 'Auszubildender' oder 'Probearbeitstag')."
+    : "- BEWERBUNGSART: AUSBILDUNGSPLATZ — schreibe jedes Anschreiben überzeugend für eine Ausbildung mit Fokus auf solide Basis, Lernbereitschaft und langfristige Perspektive (KEIN Probearbeitstag).";
 
   const abroadRule = input.applyingFromAbroad
     ? "- BEWERBUNG AUS DEM AUSLAND: Ergänze in jedem Brief EINEN kurzen, seriösen und selbstbewussten Satz zur vollen Umzugsbereitschaft nach Deutschland und langfristigen Perspektive (nur verifiziertes Sprachniveau aus KANDIDATENPROFIL erwähnen, kein Flehen/Bitten)."
     : "";
 
   return [
-    "AUFGABE: Schreibe für JEDES der folgenden Unternehmen ein eigenständiges, professionelles deutsches Anschreiben (DIN 5008, max. ~260 Wörter pro Brief für eine A4-Seite).",
+    "AUFGABE: Schreibe für JEDES der folgenden Unternehmen ein eigenständiges, überzeugendes deutsches Anschreiben nach DIN 5008 (5 prägnante Absätze, 190–250 Wörter pro Brief für exakt eine A4-Seite, Ziel: maximale Einladungsquote bei deutschen Personalverantwortlichen).",
     "VERBINDLICHE QUALITÄTSREGELN:",
     modeRule,
     abroadRule,
-    "- Jedes Anschreiben MUSS exakt den Unternehmensnamen, die Zielposition und (falls angegeben) den Ansprechpartner DIESES Unternehmens enthalten (sonst 'Sehr geehrte Damen und Herren,').",
-    "- UNTERNEHMENSBEZUG (Pflicht): Begründe in 1–2 konkreten, natürlichen deutschen Sätzen direkt aus der STELLENANZEIGE dieses Unternehmens, WARUM der Bewerber genau bei diesem Unternehmen arbeiten/lernen möchte (z. B. angebotene Leistungen, Ausbildungsbereiche, Aufgaben oder Schwerpunkte aus der Anzeige — streng faktenbasiert, niemals erfunden).",
+    "- Jedes Anschreiben MUSS exakt den Unternehmensnamen, die bereinigte Zielposition (ohne '(m/w/d)' oder '***') und (falls angegeben) den Ansprechpartner DIESES Unternehmens enthalten (sonst 'Sehr geehrte Damen und Herren,').",
+    "- Moderner, aktiver Stil: KEINE veralteten Floskeln ('hiermit bewerbe ich mich', 'mit großem Interesse habe ich Ihre Anzeige gelesen'), KEIN schwacher Konjunktiv am Schluss (immer aktiv 'Ich freue mich auf ein persönliches Gespräch', niemals 'würde mich freuen').",
+    "- Stil-Vielfalt: Jedes Unternehmen im Batch erhält einen eigenen, unverwechselbaren Einstiegssatz.",
+    "- UNTERNEHMENSBEZUG (Pflicht): Begründe in 1–2 konkreten, natürlichen deutschen Sätzen direkt aus der STELLENANZEIGE dieses Unternehmens, WARUM der Bewerber genau bei diesem Unternehmen arbeiten/lernen möchte (z. B. angebotene Leistungen, Aufgaben oder Schwerpunkte — streng faktenbasiert, niemals erfunden).",
     "- Verknüpfe 2–3 verifizierte Fakten aus KANDIDATENPROFIL mit den konkreten Anforderungen dieser Stelle.",
     "- Keine Platzhalter ({{…}}), kein 'ich habe Ihre Website besucht', keine Vermischung von Unternehmen.",
     `- Schluss jedes Briefes: 'Mit freundlichen Grüßen\\n\\n${input.candidateName || "[Ihr Name]"}'`,

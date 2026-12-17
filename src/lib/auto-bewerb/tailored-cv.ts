@@ -433,16 +433,53 @@ export interface AdSummaryContext {
  *  NEVER evidence for an ad requirement (see the coverage check below). */
 const FALLBACK_TRAITS_SENTENCE =
   "Strukturierte Arbeitsweise, Verantwortungsbewusstsein und hohe Lernbereitschaft zeichnen mich aus.";
+const FALLBACK_TRAITS_SENTENCE_JOB =
+  "Zielorientierte, strukturierte Arbeitsweise, Verantwortungsbewusstsein und hohe Einsatzbereitschaft zeichnen mich aus.";
 
 /** Gender the occupation wording ("Medizinische/r Fachangestellte/r (m/w/d)"
  *  → "Medizinische Fachangestellte" / "Medizinischer Fachangestellter").
  *  Without a chosen gender only the "(m/w/d)" marker is dropped. */
 export function genderOccupation(occupation: string, gender?: "male" | "female"): string {
-  let out = occupation.replace(/\s*\((?:m\/w\/d|w\/m\/d|m\/f\/d|f\/m\/d|d\/m\/w|all genders)\)/giu, "").trim();
+  let out = occupation
+    .replace(/\*+/g, " ")
+    .replace(/\s*\((?:m\/w\/d|w\/m\/d|m\/f\/d|f\/m\/d|d\/m\/w|gn|all genders)\)/giu, "")
+    .replace(/\b(?:praktikum\s+möglich|ab\s+sofort|start\s+\d{4})\b/giu, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   if (gender === "male") {
     out = out.replace(/(\p{L}+)e\/r\b/gu, "$1er").replace(/(\p{L}+)\/in\b/gu, "$1").replace(/(\p{L}+)\/-?in\b/gu, "$1");
   } else if (gender === "female") {
     out = out.replace(/(\p{L}+)e\/r\b/gu, "$1e").replace(/(\p{L}+)\/in\b/gu, "$1in");
+  }
+  return out;
+}
+
+/**
+ * Deterministic German HR polish pass for tailored CV `PROFIL` summaries:
+ * removes noisy job-board artifacts ("(m/w/d)", "***"), cleans outdated
+ * phrasing, and guarantees strict Arbeit vs. Ausbildung mode isolation.
+ */
+export function polishTailoredSummary(
+  summary: string,
+  applicationMode?: "ausbildung" | "arbeit",
+): string {
+  let out = (summary ?? "")
+    .replace(/\*+/g, "")
+    .replace(/\s*\((?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w|m\s*\/\s*f\s*\/\s*d|all genders)\)/gi, "")
+    .replace(/^\s*Abschluss:\s*/i, "")
+    .replace(/\bHiermit bewerbe ich mich\b/g, "Zielgerichtete Bewerbung")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .trim();
+  if (applicationMode === "arbeit") {
+    out = out
+      .replace(/\beinen Ausbildungsplatz\b/g, "eine Position")
+      .replace(/\bAusbildungsplatz\b/g, "Position")
+      .replace(/\bAusbildungsstelle\b/g, "Stelle")
+      .replace(/\bAuszubildender\b/g, "Mitarbeiter")
+      .replace(/\bAuszubildende\b/g, "Mitarbeiterin")
+      .replace(/\beine Ausbildung\b/g, "eine Position")
+      .replace(/\beiner Ausbildung\b/g, "einer Position");
   }
   return out;
 }
@@ -458,7 +495,11 @@ export function genderOccupation(occupation: string, gender?: "male" | "female")
 export function buildFallbackSummary(cv: CvDocument, ctx: AdSummaryContext): string {
   const gender = cv.personal.gender;
   const cleanTitle = (s: string): string =>
-    genderOccupation(s, gender).replace(/\s+-\s+/g, " ").replace(/\s{2,}/g, " ").trim();
+    genderOccupation(s, gender)
+      .replace(/^(?:ausbildung(?:\s+\d{4})?\s+(?:zum|zur|als)\s+|auszubildende(?:r|:r|\/r)?\s+(?:als|zum|zur)?\s*)/i, "")
+      .replace(/\s+-\s+/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   const rawOcc = (ctx.occupation ?? "").trim();
   const occupation = rawOcc ? cleanTitle(rawOcc) : "";
   const jobTitle = cleanTitle((ctx.jobTitle ?? "").trim());
@@ -515,12 +556,16 @@ export function buildFallbackSummary(cv: CvDocument, ctx: AdSummaryContext): str
       bits.length <= 2
         ? bits.join(" und ")
         : `${bits.slice(0, -1).join(", ")} sowie ${bits[bits.length - 1]}`;
-    parts.push(`Mit ${joined} bringe ich eine solide Basis für diese Aufgabe mit.`);
+    parts.push(
+      isJob
+        ? `Mit ${joined} liefere ich vom ersten Tag an verlässliche Unterstützung im Team.`
+        : `Mit ${joined} bringe ich eine solide Basis für diese Aufgabe mit.`,
+    );
   }
 
   // 3) Compact professional closing (non-factual, never redundant)
   if (target) {
-    parts.push(FALLBACK_TRAITS_SENTENCE);
+    parts.push(isJob ? FALLBACK_TRAITS_SENTENCE_JOB : FALLBACK_TRAITS_SENTENCE);
   }
 
   return parts.join(" ");
@@ -589,11 +634,14 @@ export function mergeTailoredCvDocument(input: {
   //    generated statement that cannot be reliably traced back to the
   //    candidate's own profile (plus the ad's position identity) is NEVER
   //    adopted — the original summary stays. The FULL text is checked (a
-  //    mid-word cut could not hide a claim), then capped at the last
-  //    sentence boundary (layout safety).
+  //    mid-word cut could not hide a claim), then polished and capped at the
+  //    last sentence boundary (layout safety).
   const summaryFull = generated.summary.trim();
   if (summaryFull && checkSummaryGrounding(summaryFull, input.profileText, contextText || undefined).grounded) {
-    merged.summary = capSummaryAtSentenceBoundary(summaryFull, TAILORED_SUMMARY_MAX_CHARS);
+    merged.summary = capSummaryAtSentenceBoundary(
+      polishTailoredSummary(summaryFull, ctx?.applicationMode),
+      TAILORED_SUMMARY_MAX_CHARS,
+    );
   }
 
   // 1b) PROFIL FALLBACK — the candidate's original CV has no profile
@@ -606,7 +654,27 @@ export function mergeTailoredCvDocument(input: {
   }
 
   // 2) KENNTNISSE + EDV-KENNTNISSE (the model's single skills list).
-  merged.skills = mergeGroundedList(input.original.skills, generated.skills, vocab);
+  const groundedSkills = mergeGroundedList(input.original.skills, generated.skills, vocab);
+  // ATS + 6-second recruiter scan: promote verified skills that overlap this
+  // company's ad terms to the front while preserving every verified skill.
+  const normalizedAdTerms = (input.ad?.skillTerms ?? [])
+    .map(normalizeSkillTerm)
+    .filter((t) => t.length >= 3);
+  if (normalizedAdTerms.length > 0 && groundedSkills.length > 1) {
+    const relevant: string[] = [];
+    const remaining: string[] = [];
+    for (const skill of groundedSkills) {
+      const ns = normalizeSkillTerm(skill);
+      const isHit =
+        ns.length >= 3 &&
+        normalizedAdTerms.some((term) => term.includes(ns) || ns.includes(term));
+      if (isHit) relevant.push(skill);
+      else remaining.push(skill);
+    }
+    merged.skills = [...relevant, ...remaining];
+  } else {
+    merged.skills = groundedSkills;
+  }
 
   // 3) AD COVERAGE — every skill-like requirement of THIS ad that is not
   //    present anywhere in the CV yet (skills, PROFIL, languages,
@@ -615,12 +683,17 @@ export function mergeTailoredCvDocument(input: {
   //    NOT duplicated into the list.
   const addedFromAd: string[] = [];
   const addedKeys = new Set<string>();
+  const summaryWithoutFallbackTraits = merged.summary
+    .split(FALLBACK_TRAITS_SENTENCE)
+    .join(" ")
+    .split(FALLBACK_TRAITS_SENTENCE_JOB)
+    .join(" ");
   for (const term of input.ad?.skillTerms ?? []) {
     const t = term.trim();
     if (!t) continue;
     const key = termDedupeKey(t);
     if (!key || addedKeys.has(key)) continue;
-    if (isTermCoveredInCv(t, { ...merged, summary: merged.summary.split(FALLBACK_TRAITS_SENTENCE).join(" ") })) continue; // already in the CV — no duplicate
+    if (isTermCoveredInCv(t, { ...merged, summary: summaryWithoutFallbackTraits })) continue; // already in the CV — no duplicate
     merged.skills.push(t);
     addedFromAd.push(t);
     addedKeys.add(key);

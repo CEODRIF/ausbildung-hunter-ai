@@ -24,7 +24,10 @@ import { AIProviderError } from "@/lib/ai-provider";
 import { sanitizePublicError } from "@/lib/ai-security";
 import { getCoverLetterTemplate } from "@/lib/auto-bewerb/letter-templates";
 import { selectBestCoverLetterTemplate } from "@/lib/auto-bewerb/letter-template-match";
-import { buildDeterministicTemplateLetter } from "@/lib/auto-bewerb/letter-fallback";
+import {
+  buildDeterministicTemplateLetter,
+  polishGermanCoverLetter,
+} from "@/lib/auto-bewerb/letter-fallback";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -336,7 +339,10 @@ export async function POST(request: Request) {
 
           const aiText = byId.get(p.bundle.company.id);
           if (aiText) {
-            const normalized = normalizeLetterText(aiText);
+            const normalized = polishGermanCoverLetter(normalizeLetterText(aiText), {
+              applicationMode,
+              candidateName,
+            });
             const checked = autoBewerbLetterSchema.safeParse({
               text: normalized,
               tone: "professional",
@@ -539,7 +545,10 @@ export async function POST(request: Request) {
 
   try {
     const raw = await work;
-    const text = normalizeLetterText(raw);
+    const text = polishGermanCoverLetter(normalizeLetterText(raw), {
+      applicationMode,
+      candidateName,
+    });
     const checked = autoBewerbLetterSchema.safeParse({ text, tone: "professional" });
     if (!checked.success) {
       await releaseFeatureOp(user.id, "cover_letter", runId);
