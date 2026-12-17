@@ -10,7 +10,9 @@
  * remain reachable by URL, they are simply not offered in navigation.
  */
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 import type { Profile } from "@/lib/auth";
 import { logout } from "@/app/login/actions";
 import { useI18n } from "@/lib/i18n";
@@ -27,6 +29,39 @@ const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/settings/billing", labelKey: "nav.billing", icon: "idCard" },
 ];
 
+function LogoutSubmitButton({
+  label,
+  pendingLabel,
+  submitted,
+}: {
+  label: string;
+  pendingLabel: string;
+  submitted: boolean;
+}) {
+  const { pending } = useFormStatus();
+  const busy = pending || submitted;
+  return (
+    <button
+      type="submit"
+      role="menuitem"
+      aria-busy={busy}
+      aria-disabled={busy}
+      className={`flex min-h-10 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-bold text-danger transition-[background-color,color,opacity,filter,scale] duration-150 ${
+        busy
+          ? "pointer-events-none cursor-wait scale-[0.97] bg-danger-soft opacity-85"
+          : "hover:bg-danger-soft active:scale-[0.965] active:bg-danger-soft/90"
+      }`}
+    >
+      {busy ? (
+        <Loader2 size={17} className="shrink-0 animate-spin" aria-hidden="true" />
+      ) : (
+        <Icon name="logout" size={17} className="shrink-0 rtl:-scale-x-100" />
+      )}
+      <span className="truncate">{busy ? pendingLabel : label}</span>
+    </button>
+  );
+}
+
 export function ProfileMenu({
   profile,
   currentPlanLabel,
@@ -36,7 +71,10 @@ export function ProfileMenu({
 }) {
   const { t, lang, setLang, supportedLanguages } = useI18n();
   const [open, setOpen] = useState(false);
-  const rootRef = useDismiss<HTMLDivElement>(open, () => setOpen(false));
+  const [signingOut, setSigningOut] = useState(false);
+  const rootRef = useDismiss<HTMLDivElement>(open, () => {
+    if (!signingOut) setOpen(false);
+  });
   const displayName = profile.full_name || "Guest user";
 
   return (
@@ -164,15 +202,21 @@ export function ProfileMenu({
 
           {/* logout */}
           <div className="mt-2 border-t border-line pt-2">
-            <form action={logout}>
-              <button
-                type="submit"
-                role="menuitem"
-                className="flex min-h-10 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-bold text-danger transition-colors hover:bg-danger-soft"
-              >
-                <Icon name="logout" size={17} className="shrink-0 rtl:-scale-x-100" />
-                {t("profile.signOut")}
-              </button>
+            <form
+              action={logout}
+              onSubmit={(e) => {
+                if (signingOut) {
+                  e.preventDefault();
+                  return;
+                }
+                setSigningOut(true);
+              }}
+            >
+              <LogoutSubmitButton
+                label={t("profile.signOut")}
+                pendingLabel={t("profile.signingOut")}
+                submitted={signingOut}
+              />
             </form>
           </div>
         </div>

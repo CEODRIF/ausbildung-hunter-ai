@@ -247,6 +247,49 @@ summary {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Universal tactile press feedback for every interactive button across the
+ * platform. Uses the independent CSS `scale` property (never `transform`), so
+ * buttons with `translate-y` / `rotate` positioning keep their exact geometry. */
+button:not(:disabled),
+input[type="submit"]:not(:disabled),
+input[type="button"]:not(:disabled),
+a[role="menuitem"] {
+  cursor: pointer;
+  transition-property: color, background-color, border-color, box-shadow, opacity, filter, scale, transform;
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(:disabled):active,
+input[type="submit"]:not(:disabled):active,
+input[type="button"]:not(:disabled):active,
+a[role="menuitem"]:active {
+  scale: 0.96;
+  filter: brightness(0.93);
+}
+
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+  transition-property: color, background-color, border-color, box-shadow, opacity, filter, scale, transform;
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[role="button"]:not([aria-disabled="true"]):active {
+  scale: 0.985;
+  filter: brightness(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active,
+  input[type="submit"]:not(:disabled):active,
+  input[type="button"]:not(:disabled):active,
+  a[role="menuitem"]:active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    scale: 1;
+  }
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -668,14 +711,15 @@ textarea:focus-visible,
   box-shadow: var(--shadow-card);
 }
 
-/* Primary CTA — one solid brand blue, barely-there lift. */
+/* Primary CTA — one solid brand blue, crisp lift & tactile press. */
 .btn-neon {
   background-image: var(--gradient-neon);
   box-shadow: var(--shadow-pop);
   transition:
-    filter 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
+    filter 140ms ease,
+    box-shadow 140ms ease,
+    scale 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .btn-neon:hover {
@@ -684,12 +728,14 @@ textarea:focus-visible,
 }
 
 .btn-neon:active {
-  transform: translateY(0) scale(0.99);
-  filter: brightness(0.98);
+  transform: translateY(0);
+  scale: 0.965;
+  filter: brightness(0.93);
 }
 
 .btn-neon:disabled {
   transform: none;
+  scale: 1;
 }
 
 /* Gradient text for the key headline — navy body, blue tail. */

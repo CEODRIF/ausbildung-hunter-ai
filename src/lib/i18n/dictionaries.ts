@@ -567,6 +567,7 @@ const de = {
   // ---- Profile menu -------------------------------------------------------
   profile: {
     signOut: "Abmelden",
+    signingOut: "Abmeldung läuft …",
     
     // ---- Settings profile page (/settings/profile) ----
     page: {
@@ -3742,6 +3743,7 @@ const en: Dict = {
   },
   profile: {
     signOut: "Sign out",
+    signingOut: "Signing out…",
     
     // ---- Settings profile page (/settings/profile) ----
     page: {
@@ -6878,6 +6880,7 @@ const fr: Dict = {
   },
   profile: {
     signOut: "Se déconnecter",
+    signingOut: "Déconnexion…",
     
     // ---- Settings profile page (/settings/profile) ----
     page: {
@@ -10008,6 +10011,7 @@ const ar: Dict = {
   },
   profile: {
     signOut: "تسجيل الخروج",
+    signingOut: "جاري تسجيل الخروج…",
     
     // ---- Settings profile page (/settings/profile) ----
     page: {
