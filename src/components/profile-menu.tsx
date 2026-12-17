@@ -26,6 +26,7 @@ const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/dashboard/templates", labelKey: "nav.templates", icon: "file" },
   { href: "/settings/email", labelKey: "nav.emailAssistant", icon: "mail" },
   { href: "/dashboard/cover-letter", labelKey: "nav.coverLetter", icon: "edit" },
+  { href: "/dashboard/deckblatt", labelKey: "nav.deckblattStudio", icon: "spark" },
   { href: "/settings/billing", labelKey: "nav.billing", icon: "idCard" },
 ];
 

@@ -483,3 +483,42 @@ export async function generateDeckblattDesign(
   }
   throw lastError ?? new PollinationsError("provider_unavailable", "Unknown provider error.");
 }
+
+/**
+ * Lightweight, fault-tolerant backdrop texture generator for Deckblatt Studio.
+ * Uses the same server-only key in this canonical module (never exposed to the
+ * browser, never receives PII or portraits) and returns `null` cleanly on
+ * missing key, timeout, or provider failure so templates always render.
+ */
+export async function generatePollinationsBackdropImage(
+  prompt: string,
+): Promise<string | null> {
+  const apiKey = process.env.POLLINATIONS_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  const url =
+    `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}` +
+    "?model=flux&width=768&height=512&nologo=true&enhance=false";
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "image/jpeg,image/png,image/webp",
+      },
+      signal: AbortSignal.timeout(16_000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+    if (!contentType.startsWith("image/")) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength < 1024 || buf.byteLength > 2_500_000) return null;
+    const mime = contentType.split(";")[0] || "image/jpeg";
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+

@@ -135,6 +135,7 @@ const NAV_SECTIONS: NavSection[] = [
       { labelKey: "nav.emailAssistant", href: "/settings/email", icon: "mail" },
       { labelKey: "nav.templates", href: "/dashboard/templates", icon: "file" },
       { labelKey: "nav.coverLetter", href: "/dashboard/cover-letter", icon: "send" },
+      { labelKey: "nav.deckblattStudio", href: "/dashboard/deckblatt", icon: "spark" },
       // HIDDEN FROM NAVIGATION (product decision, 2026-11): Deckblatt AI
       // stays fully functional at /deckblatt (route, components, APIs
       // untouched) — it is simply not offered in the menu anymore.
@@ -250,6 +251,13 @@ const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: Page
   {
     match: (p) => p === "/dashboard/cover-letter",
     heading: { titleKey: "pages.coverLetter.title", subtitleKey: "pages.coverLetter.subtitle" },
+  },
+  {
+    match: (p) => p === "/dashboard/deckblatt",
+    heading: {
+      titleKey: "pages.deckblattStudio.title",
+      subtitleKey: "pages.deckblattStudio.subtitle",
+    },
   },
   {
     match: (p) => p === "/deckblatt" || p.startsWith("/deckblatt/"),
