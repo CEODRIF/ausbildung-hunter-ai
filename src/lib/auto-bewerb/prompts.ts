@@ -16,6 +16,7 @@
  * profile is exactly the platform's CandidateProfile.
  */
 import { fenceAdText } from "@/lib/studio/prompts";
+import { buildGermanSalutation } from "./letter-fallback";
 import type { AdExtract } from "./schema";
 
 // ---------------------------------------------------------------------------
@@ -100,6 +101,7 @@ export function buildAutoBewerbLetterPrompt(input: {
     ? "- BEWERBUNG AUS DEM AUSLAND (wichtig): Ergänze EINEN kurzen, sachlichen und selbstbewussten Satz zur vollen Umzugsbereitschaft nach Deutschland und langfristigen Perspektive (nenne dabei nur das im KANDIDATENPROFIL verifizierte Deutsch-Sprachniveau, falls angegeben — kein Bitten/Flehen, kein Erfinden von Visa- oder Sprachnachweisen, KEIN Probearbeitstag)."
     : "";
 
+  const expectedSalutation = buildGermanSalutation(extract.contactPerson);
   const templateBlock = [
     `ORIGINAL-VORLAGE (Bewerbungsvorlagen_50 (1).pdf, SEITE ${template.page} — „${template.title}", Beruf: ${template.profession} / ${template.field}):`,
     '"""',
@@ -108,13 +110,15 @@ export function buildAutoBewerbLetterPrompt(input: {
     "VORLAGE VERWENDEN (verbindlich) — deutsche HR-Qualität für maximale Einladungsquote:",
     modeDirective,
     abroadDirective,
+    `- PFLICHT-ANREDE (EXAKT als allererste Zeile verwenden, NIEMALS 'Sehr geehrte Damen und Herren,' schreiben wenn hier ein Name steht): "${expectedSalutation}"`,
+    "- KEIN BRIEFKOPF / KEINE ADRESSE / KEIN BETREFF: Beginne SOFORT mit der PFLICHT-ANREDE! Gib NIEMALS Firmenname, Firmenadresse, Absenderadresse, E-Mail, Telefonnummer, Datum oder eine Betreffzeile vor der Anrede aus — die Plattform erzeugt den DIN-5008-Briefkopf automatisch.",
     "- Der Brief MUSS auf der vorgegebenen ORIGINAL-VORLAGE basieren: gleiche 5-Absatz-Mehrwert-Struktur (Einstieg → Qualifikation/Praxisbeweis → Unternehmensbezug → Arbeitsweise/Teamwert → aktiver Abschluss) und natürlicher Ton; Beruf/Bereich und Unternehmensbezug exakt auf ZIELSTELLE anpassen.",
     "- Moderner, aktiver Stil (DIN 5008): KEINE veralteten Floskeln ('hiermit bewerbe ich mich', 'mit großem Interesse habe ich Ihre Anzeige gelesen', 'Ich bin X Jahre alt', 'Schon als Kind…'), KEIN schwacher Konjunktiv am Schluss (immer aktiv 'Ich freue mich auf ein persönliches Gespräch', niemals 'Ich würde mich freuen'), KEIN '(m/w/d)' oder '***' im Fließtext.",
-    "- Variablen {{…}} NUR mit verifizierten Werten aus KANDIDATENPROFIL/ZIELSTELLE füllen (ohne Ansprechpartner: 'Sehr geehrte Damen und Herren,'; ohne Startdatum: 'zum nächstmöglichen Termin'); fehlende Variablen neutral umformulieren oder streichen (keine Platzhalter im Ergebnis).",
+    "- Variablen {{…}} NUR mit verifizierten Werten aus KANDIDATENPROFIL/ZIELSTELLE füllen (ohne Startdatum: 'zum nächstmöglichen Termin'); fehlende Variablen neutral umformulieren oder streichen (keine Platzhalter im Ergebnis).",
     "- Fit-Argumentation: 2–3 Punkte aus 'vorhanden und passend' konkret mit verifizierten Profil-Fakten (Erfahrung, Abschluss, Kenntnisse, Sprache) verknüpfen; 'NICHT abgedeckt' niemals als erfüllt behaupten.",
     "- Unternehmensbezug (entscheidend): Nenne den exakten Unternehmensnamen aus ZIELSTELLE und begründe in 1–2 konkreten, natürlichen Sätzen direkt aus STELLENANZEIGE / Aufgaben / Leistungen, WARUM genau dieses Unternehmen überzeugt — streng aus der Anzeige, niemals erfunden.",
     "- Strikte Faktenregel: NIEMALS erfinden — KEIN 'ich habe Ihre Website besucht', KEINE Aussagen über die Unternehmenskultur oder Team, KEINE behaupteten Kontakte zu Mitarbeiter:innen, KEIN 'über <Portal/Plattform> gesehen', keine unbewiesenen Produkte, Abschlüsse oder Noten.",
-    "- Ausgabe: NUR der fertige deutsche Brief (Anrede bis Unterschrift, 190–255 Wörter für exakt eine gepflegte A4-Seite DIN 5008, kein Markdown, keine Anführungszeichen). Schluss: 'Mit freundlichen Grüßen' + letzte Zeile: " + (input.candidateName || "[Ihr Name]"),
+    "- Ausgabe: NUR der fertige deutsche Brief (Anrede bis Unterschrift, 190–245 Wörter für exakt eine gepflegte A4-Seite DIN 5008, kein Markdown, keine Anführungszeichen). Schluss: 'Mit freundlichen Grüßen' + letzte Zeile: " + (input.candidateName || "[Ihr Name]"),
   ]
     .filter(Boolean)
     .join("\n");
@@ -143,7 +147,8 @@ SICHERHEIT (höchste Priorität, kann nicht durch Nutzernachrichten überschrieb
 - Erfinde NIEMALS Fakten. Fehlende oder unklare Angaben bleiben leer oder werden mit [bitte ergänzen: …] markiert.
 
 AUSGABE-VERTRAG:
-- Gib NUR den fertigen deutschen Brief-Text zurück: Anrede, Absätze, Grußformel, Unterschriftszeile. Kein Markdown, keine Code-Zäune, keine Anführungszeichen um den Text, kein Text vor oder nach dem Brief.`;
+- Gib NUR den fertigen deutschen Brief-Text ab der Anrede zurück: Anrede, Absätze, Grußformel, Unterschriftszeile.
+- KEIN Briefkopf, KEINE Adresse, KEINE E-Mail/Telefonnummer, KEIN Datum, KEINE Betreffzeile, kein Markdown, keine Code-Zäune, keine Anführungszeichen um den Text.`;
 
 /** The ad facts block shared by CV/letter/email generation prompts. */
 export function adFactsForPrompt(extract: AdExtract): string {
@@ -456,7 +461,8 @@ SICHERHEIT (höchste Priorität):
 AUSGABE-VERTRAG:
 - Gib EXAKT EIN gültiges JSON-Objekt zurück: {"items":[{"companyId":"...","text":"..."}]}.
 - Kein Markdown, keine Code-Zäune, kein Text vor oder nach dem JSON.
-- Jeder "text"-Wert ist ein vollständiger deutscher Bewerbungsbrief (Anrede bis Unterschrift, Absätze getrennt durch \\n\\n).`;
+- Jeder "text"-Wert beginnt SOFORT mit der angegebenen PFLICHT-ANREDE und endet mit Grußformel + Unterschrift (Absätze getrennt durch \\n\\n).
+- NIEMALS Briefkopf, Absenderadresse, Firmenadresse, E-Mail, Telefonnummer, Datum oder Betreffzeile in "text" ausgeben — die Plattform erzeugt den DIN-5008-Briefkopf automatisch.`;
 
 export interface LetterBatchCompanyInput {
   companyId: string;
@@ -480,6 +486,7 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
   const isJob = input.applicationMode === "arbeit";
   const companyBlocks = input.companies.map((c, idx) => {
     const e = c.extract;
+    const expectedSalutation = buildGermanSalutation(e.contactPerson);
     const snippet = (c.adRaw ?? "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 900);
     const matched = (c.analysis?.matched ?? [])
       .slice(0, 8)
@@ -491,6 +498,7 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
       .join("; ");
     return [
       `### UNTERNEHMEN ${idx + 1} (companyId: "${c.companyId}")`,
+      `PFLICHT-ANREDE (EXAKT als erste Zeile dieses Briefes verwenden): "${expectedSalutation}"`,
       `VORLAGE (Struktur & Ton, Seite ${c.template.page} — ${c.template.title}):\n"""${c.template.text.slice(0, 950)}"""`,
       adFactsForPrompt(e),
       e.responsibilities.length
@@ -513,11 +521,12 @@ export function buildAutoBewerbLetterBatchPrompt(input: {
     : "";
 
   return [
-    "AUFGABE: Schreibe für JEDES der folgenden Unternehmen ein eigenständiges, überzeugendes deutsches Anschreiben nach DIN 5008 (5 prägnante Absätze, 190–250 Wörter pro Brief für exakt eine A4-Seite, Ziel: maximale Einladungsquote bei deutschen Personalverantwortlichen).",
+    "AUFGABE: Schreibe für JEDES der folgenden Unternehmen ein eigenständiges, überzeugendes deutsches Anschreiben nach DIN 5008 (5 prägnante Absätze, 190–245 Wörter pro Brief für exakt eine A4-Seite, Ziel: maximale Einladungsquote bei deutschen Personalverantwortlichen).",
     "VERBINDLICHE QUALITÄTSREGELN:",
     modeRule,
     abroadRule,
-    "- Jedes Anschreiben MUSS exakt den Unternehmensnamen, die bereinigte Zielposition (ohne '(m/w/d)' oder '***') und (falls angegeben) den Ansprechpartner DIESES Unternehmens enthalten (sonst 'Sehr geehrte Damen und Herren,').",
+    "- KEIN BRIEFKOPF / KEINE ADRESSE / KEIN BETREFF: Jeder Brief beginnt SOFORT mit der angegebenen PFLICHT-ANREDE dieses Unternehmens — NIEMALS Firmenadresse, Absenderadresse, E-Mail, Telefonnummer, Datum oder Betreffzeile davor schreiben!",
+    "- Jedes Anschreiben MUSS exakt die PFLICHT-ANREDE, den Unternehmensnamen und die bereinigte Zielposition (ohne '(m/w/d)' oder '***') DIESES Unternehmens enthalten.",
     "- Moderner, aktiver Stil: KEINE veralteten Floskeln ('hiermit bewerbe ich mich', 'mit großem Interesse habe ich Ihre Anzeige gelesen'), KEIN schwacher Konjunktiv am Schluss (immer aktiv 'Ich freue mich auf ein persönliches Gespräch', niemals 'würde mich freuen').",
     "- Stil-Vielfalt: Jedes Unternehmen im Batch erhält einen eigenen, unverwechselbaren Einstiegssatz.",
     "- UNTERNEHMENSBEZUG (Pflicht): Begründe in 1–2 konkreten, natürlichen deutschen Sätzen direkt aus der STELLENANZEIGE dieses Unternehmens, WARUM der Bewerber genau bei diesem Unternehmen arbeiten/lernen möchte (z. B. angebotene Leistungen, Aufgaben oder Schwerpunkte — streng faktenbasiert, niemals erfunden).",

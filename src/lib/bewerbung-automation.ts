@@ -1334,7 +1334,7 @@ export function formatGermanDate(date: Date): string {
 /** Split a free-text company address into letter lines (no invention). */
 export function splitAddressLines(address: string | null | undefined): string[] {
   return (address ?? "")
-    .split(/[\n;,]+/)
+    .split(/[\n;,|]+/)
     .map((s) => s.replace(/\s+/g, " ").trim())
     .filter(Boolean)
     .slice(0, 6);

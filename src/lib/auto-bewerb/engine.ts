@@ -57,6 +57,13 @@ import {
 import { reserveSenderSlot, SENDER_SLOT_WAIT_BUDGET_MS } from "../email-rate-limit";
 import { AUTO_BEWERB_SENDING_WINDOW, isCampaignTimeInWindow, isSendingWindowOpen, nextWindowStartMs, windowLabel } from "./sending-window";
 import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "./cv-pdf";
+import {
+  buildCoverLetterSubject,
+  cleanRoleTitle,
+  detectLetterApplicationMode,
+  polishGermanCoverLetter,
+  resolveCompanyHeaderInfo,
+} from "./letter-fallback";
 import { selectBestCoverLetterTemplate } from "./letter-template-match";
 import { parseAdDeadline } from "../studio/quality";
 import { zonedTimeToUtc } from "../studio/timezone";
@@ -2485,9 +2492,15 @@ export async function prepareAutoBewerbSend(
   // Missing values render EMPTY — never a leftover placeholder, never invented.
   const pr = await fetchProfileLetterhead(userId);
   const candidateName = String(pr.full_name ?? "").trim();
-  const contactPerson = String(app.ad_extracted?.contactPerson ?? "").trim();
-  const companyName = String(app.ad_extracted?.company || app.company || "").trim();
-  const position = String(app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || "").trim();
+  const headerInfo = resolveCompanyHeaderInfo({
+    extract: app.ad_extracted,
+    companyFallback: app.company,
+    adRaw: app.ad_raw,
+  });
+  const contactPerson = headerInfo.contactPerson;
+  const companyName = headerInfo.companyName;
+  const rawPosition = String(app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || "").trim();
+  const position = rawPosition ? cleanRoleTitle(rawPosition) : "";
   const greeting = buildAutoBewerbGreeting(contactPerson);
   const tokenValues: Record<string, string> = {
     candidate_name: candidateName,
@@ -2607,6 +2620,16 @@ export async function prepareAutoBewerbSend(
       // The genuine uploaded signature (if any) is embedded into the PDF —
       // a missing/unreadable image degrades to the verified name line only.
       const signatureImage = await getAutoBewerbSignatureImage(userId);
+      const letterMode = detectLetterApplicationMode(letterParse.data);
+      const letterSubject = buildCoverLetterSubject({
+        extract: app.ad_extracted,
+        applicationMode: letterMode,
+      });
+      const polishedLetterText = polishGermanCoverLetter(letterParse.data.text, {
+        applicationMode: letterMode,
+        candidateName,
+        contactPerson: headerInfo.contactPerson,
+      });
       const folio = buildLetterFolio({
         applicantName: pr.full_name ?? null,
         applicantEmail: pr.email ?? null,
@@ -2615,11 +2638,11 @@ export async function prepareAutoBewerbSend(
         applicantCity: pr.city ?? null,
         applicantCountry: pr.country ?? null,
         applicantPhone: pr.phone ?? null,
-        companyName: app.ad_extracted?.company ?? app.company,
-        companyContactName: app.ad_extracted?.contactPerson || null,
-        companyAddress: app.ad_extracted?.companyAddress || null,
-        subject: subject,
-        bodyHtml: emailBodyToHtml(letterParse.data.text),
+        companyName: headerInfo.companyName,
+        companyContactName: headerInfo.contactPerson || null,
+        companyAddress: headerInfo.companyAddress || null,
+        subject: letterSubject,
+        bodyHtml: emailBodyToHtml(polishedLetterText),
         signatureImage,
       });
       letterBytes = await generateLetterPdf(folio, { singlePage: true });

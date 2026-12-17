@@ -34,32 +34,342 @@ export interface DeterministicLetterInput {
   applyingFromAbroad?: boolean;
 }
 
-/** Clean noisy job-board decorators (e.g. "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich"). */
+/** Clean noisy job-board decorators (e.g. "Koch/ Köchin (m/w/d) - Ausbildung 2026",
+ *  "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich"). */
 export function cleanRoleTitle(raw: string): string {
   let s = (raw ?? "")
     .replace(/\*+/g, " ")
-    .replace(/\((?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w|gn|all genders)\)/gi, "")
-    .replace(/\b(?:praktikum\s+möglich|ab\s+sofort|ab\s+\d{4}|start\s+\d{4})\b/gi, "")
+    // Gender markers in parentheses/brackets or standalone at end
+    .replace(
+      /\s*[\(\[](?:m\s*\/\s*w\s*\/\s*d(?:\s*\/\s*x)?|w\s*\/\s*m\s*\/\s*d(?:\s*\/\s*x)?|d\s*\/\s*m\s*\/\s*w|d\s*\/\s*w\s*\/\s*m|m\s*\/\s*d\s*\/\s*w|m\s*\/\s*w\s*\/\s*div\.?|w\s*\/\s*m\s*\/\s*div\.?|m\s*\/\s*f\s*\/\s*d|m\s*\/\s*w\s*\/\s*x|w\s*\/\s*m\s*\/\s*x|gn|all\s+genders|divers)[\)\]]/gi,
+      "",
+    )
+    .replace(/\b(?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w)\b/gi, "")
+    // Trailing / separated Ausbildung, year, start-date, or schedule tags
+    .replace(
+      /(?:\s*[-–—|,]\s*|\s+)(?:duale\s+)?ausbildung(?:splatz|sstelle|sbeginn|sstart)?(?:\s+(?:ab\s+)?(?:20\d{2}(?:\s*\/\s*20\d{2})?|\d{2}\.\d{2}\.20\d{2}))?\s*$/i,
+      "",
+    )
+    .replace(
+      /\b(?:praktikum\s+möglich|ab\s+sofort|ab\s+\d{1,2}\.\d{1,2}\.20\d{2}|zum\s+\d{1,2}\.\d{1,2}\.20\d{2}|ab\s+20\d{2}|start\s+20\d{2}|in\s+vollzeit|in\s+teilzeit|vollzeit\s*\/\s*teilzeit|vollzeit|teilzeit|festanstellung|unbefristet)\b/gi,
+      "",
+    )
     .replace(/\s{2,}/g, " ")
     .trim()
-    .replace(/^(?:ausbildung(?:\s+\d{4})?\s+(?:zum|zur|als)\s+|auszubildende(?:r|:r|\/r)?\s+(?:als|zum|zur)?\s*)/i, "")
-    .replace(/^[\s\-–—:,;]+|[\s\-–—:,;]+$/g, "")
+    // Leading application/Ausbildung boilerplate (after trim so leading stars/spaces never block ^)
+    .replace(
+      /^(?:bewerbung\s+(?:um\s+(?:eine\s+ausbildung|einen\s+ausbildungsplatz|eine\s+ausbildungsstelle)\s+)?(?:als|zum|zur)\s+|(?:duale\s+)?ausbildung(?:\s+20\d{2}(?:\s*\/\s*20\d{2})?)?\s+(?:zum|zur|als)\s+|ausbildungsplatz(?:\s+20\d{2})?\s+(?:als|zum|zur)\s+|auszubildende(?:r|:r|\/r)?\s+(?:als|zum|zur)?\s*|azubi\s+(?:als|zum|zur)\s+)/i,
+      "",
+    )
+    // Trailing standalone year or year range (e.g. "- 2026", "2026/2027")
+    .replace(/(?:\s*[-–—|,]\s*|\s+)20\d{2}(?:\s*\/\s*20?\d{2})?\s*$/g, "")
+    // Normalize asymmetrical slash spacing: "Koch/ Köchin" or "Koch/Köchin" → "Koch / Köchin"
+    .replace(/\s*\/\s*/g, " / ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .replace(/^[\s\-–—|:,;/]+|[\s\-–—|:,;/]+$/g, "")
     .trim();
-  if (!s) s = (raw ?? "").replace(/\*+/g, "").replace(/\s{2,}/g, " ").trim();
+  if (!s) {
+    s = (raw ?? "")
+      .replace(/\*+/g, "")
+      .replace(/\s*\/\s*/g, " / ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
   return s;
 }
 
-function buildSalutation(contactPerson: string): string {
-  const clean = (contactPerson ?? "").trim().replace(/,+$/, "");
-  if (!clean) return "Sehr geehrte Damen und Herren,";
-  if (/^frau\b/i.test(clean)) return `Sehr geehrte ${clean},`;
-  if (/^herrn?\b/i.test(clean)) {
-    return `Sehr geehrter ${clean.replace(/^herrn\b/i, "Herr")},`;
+const GENERIC_CONTACT_WORDS = new Set([
+  "personalabteilung",
+  "personalwesen",
+  "personal",
+  "bewerbungsteam",
+  "bewerbung",
+  "bewerbungen",
+  "recruiting",
+  "recruitingteam",
+  "hr",
+  "team",
+  "verwaltung",
+  "geschäftsführung",
+  "ausbildungsleitung",
+  "ausbildung",
+  "sekretariat",
+  "zentrale",
+  "service",
+  "abteilung",
+  "büro",
+  "office",
+  "info",
+  "kontakt",
+  "damen",
+  "herren",
+  "ansprechpartner",
+  "ansprechpartnerin",
+  "unbekannt",
+  "nicht",
+  "angegeben",
+]);
+
+const ACADEMIC_TITLE_RE = /^(?:prof\.?|dr\.?|dr\.-ing\.?|dipl\.?-[a-zäöü]+\.?|med\.?|rer\.?|nat\.?|phil\.?|jur\.?|habil\.?)$/i;
+const NOBILIARY_PARTICLES = new Set(["von", "van", "de", "der", "den", "des", "zu", "zum", "zur", "vom", "del", "della", "la", "le"]);
+
+/**
+ * Extract the formal German surname (+ any academic titles) from the part
+ * after "Herr"/"Frau".
+ *   "Axel Lobinger"           → "Lobinger"
+ *   "Markus Woida"            → "Woida"
+ *   "Dr. Axel Lobinger"       → "Dr. Lobinger"
+ *   "Prof. Dr. Anna Schmidt"  → "Prof. Dr. Schmidt"
+ *   "Maria Risse-Müller"      → "Risse-Müller"
+ *   "Ursula von der Leyen"    → "von der Leyen"
+ *   "Lobinger"                → "Lobinger"
+ */
+function extractFormalSurname(rawAfterSalutation: string): string {
+  const tokens = rawAfterSalutation
+    .replace(/[,:;]+$/g, "")
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return "";
+
+  const titles: string[] = [];
+  let idx = 0;
+  while (idx < tokens.length && ACADEMIC_TITLE_RE.test(tokens[idx])) {
+    titles.push(tokens[idx]);
+    idx++;
   }
+  const nameTokens = tokens.slice(idx);
+  if (nameTokens.length === 0) return "";
+  if (nameTokens.length === 1) {
+    return [...titles, nameTokens[0]].join(" ");
+  }
+
+  // Keep nobiliary particles immediately preceding the last name ("von der Leyen").
+  let surnameStart = nameTokens.length - 1;
+  while (surnameStart > 0 && NOBILIARY_PARTICLES.has(nameTokens[surnameStart - 1].toLowerCase())) {
+    surnameStart--;
+  }
+  const surname = nameTokens.slice(surnameStart).join(" ");
+  return [...titles, surname].join(" ");
+}
+
+/**
+ * Build a formal German DIN-5008 salutation from a documented contact person:
+ *   "Herr Axel Lobinger"      → "Sehr geehrter Herr Lobinger,"
+ *   "Herr Markus Woida"       → "Sehr geehrter Herr Woida,"
+ *   "Frau Dr. Maria Schmidt"  → "Sehr geehrte Frau Dr. Schmidt,"
+ *   "Personalabteilung" / ""  → "Sehr geehrte Damen und Herren,"
+ *   "Axel Lobinger" (no Mr/Ms)→ "Guten Tag Axel Lobinger," (never guesses gender)
+ */
+export function buildGermanSalutation(contactPerson: string | null | undefined): string {
+  const clean = (contactPerson ?? "")
+    .replace(/^(?:ansprechpartner(?:in)?|kontakt(?:person)?|z\.?\s*hd\.?)\s*[:\-–]?\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[,:;]+$/, "");
+  if (!clean) return "Sehr geehrte Damen und Herren,";
+
+  const wordsLower = clean
+    .toLowerCase()
+    .replace(/[.,:;()\-–—/]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (wordsLower.length === 0 || wordsLower.some((w) => GENERIC_CONTACT_WORDS.has(w))) {
+    return "Sehr geehrte Damen und Herren,";
+  }
+
   if (/^sehr geehrte/i.test(clean)) {
     return clean.endsWith(",") ? clean : `${clean},`;
   }
-  return `Sehr geehrte/r ${clean},`;
+
+  const frauMatch = clean.match(/^(?:frau|fr\.)\s+(.+)$/i);
+  if (frauMatch) {
+    const surname = extractFormalSurname(frauMatch[1]);
+    return surname ? `Sehr geehrte Frau ${surname},` : "Sehr geehrte Damen und Herren,";
+  }
+
+  const herrMatch = clean.match(/^(?:herrn?|hr\.)\s+(.+)$/i);
+  if (herrMatch) {
+    const surname = extractFormalSurname(herrMatch[1]);
+    return surname ? `Sehr geehrter Herr ${surname},` : "Sehr geehrte Damen und Herren,";
+  }
+
+  // Real person name without Herr/Frau (2–4 plausible name tokens, no digits/symbols):
+  // never guess gender — use modern formal German "Guten Tag <Full Name>,".
+  if (/^[\p{L}][\p{L}\p{Mn}'.\- ]{2,60}$/u.test(clean) && clean.split(/\s+/).length >= 2 && clean.split(/\s+/).length <= 4) {
+    return `Guten Tag ${clean},`;
+  }
+
+  return "Sehr geehrte Damen und Herren,";
+}
+
+function buildSalutation(contactPerson: string): string {
+  return buildGermanSalutation(contactPerson);
+}
+
+/** Detect whether a saved Auto-Bewerb cover letter belongs to Arbeit (pages 17–32)
+ *  or Ausbildung (pages 1–16), falling back to the user's profile preference. */
+export function detectLetterApplicationMode(
+  letter?: { templatePage?: number | null; templateId?: string | null } | null,
+  profileTarget?: string | null,
+): "ausbildung" | "arbeit" {
+  const page = letter?.templatePage ?? 0;
+  const tplId = letter?.templateId ?? "";
+  if (page >= 17 || /^tpl-(?:1[7-9]|2[0-9]|3[0-2])-/.test(tplId)) {
+    return "arbeit";
+  }
+  if ((page >= 1 && page <= 16) || /^tpl-(?:0[1-9]|1[0-6])-/.test(tplId)) {
+    return "ausbildung";
+  }
+  return profileTarget === "arbeit" ? "arbeit" : "ausbildung";
+}
+
+/**
+ * Build a clean German DIN-5008 Anschreiben subject line (no "(m/w/d)", no
+ * "- Ausbildung 2026" trailing noise, clear distinction between Ausbildung
+ * and Arbeit):
+ *   Ausbildung + "Koch/ Köchin (m/w/d) - Ausbildung 2026"
+ *     → "Bewerbung um eine Ausbildung als Koch / Köchin"
+ *   Arbeit + "Koch/ Köchin (m/w/d) Vollzeit"
+ *     → "Bewerbung als Koch / Köchin"
+ */
+export function buildCoverLetterSubject(opts: {
+  extract?: Partial<AdExtract> | null;
+  applicationMode: "ausbildung" | "arbeit";
+}): string {
+  const rawTitle = (opts.extract?.jobTitle ?? "").trim();
+  const rawOcc = (opts.extract?.occupation ?? "").trim();
+  let role = cleanRoleTitle(rawTitle);
+  if (!role || /^ausbildung(?:splatz)?$/i.test(role)) {
+    role = cleanRoleTitle(rawOcc);
+  }
+  if (/^ausbildung(?:splatz)?$/i.test(role)) {
+    role = "";
+  }
+
+  if (opts.applicationMode === "arbeit") {
+    return role ? `Bewerbung als ${role}` : "Bewerbung als Fachkraft";
+  }
+  return role
+    ? `Bewerbung um eine Ausbildung als ${role}`
+    : "Bewerbung um einen Ausbildungsplatz";
+}
+
+export interface ResolvedCompanyHeader {
+  companyName: string;
+  contactPerson: string;
+  companyAddress: string;
+}
+
+const CONTACT_LINE_IN_AD_RE =
+  /^(?:ansprechpartner(?:in)?|kontakt(?:person)?)\s*[:\-–]\s*(.+)$/im;
+const STREET_IN_AD_RE =
+  /\b([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{2,42}(?:straße|strasse|str\.|weg|platz|allee|ring|damm|gasse|ufer|chaussee|pfad)\s+\d+[a-zA-Z]?(?:\s*[-–/]\s*\d+[a-zA-Z]?)?)\b/;
+const PLZ_CITY_IN_AD_RE =
+  /\b(?:D-)?(\d{5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,38})/;
+
+/**
+ * Assemble complete, clean DIN-5008 company header lines from verified stored
+ * ad fields (`extract.company`, `extract.contactPerson`, `extract.companyAddress`,
+ * `extract.location`, and explicit documented lines in `adRaw`). Never invents.
+ */
+export function resolveCompanyHeaderInfo(opts: {
+  extract?: Partial<AdExtract> | null;
+  companyFallback?: string | null;
+  adRaw?: string | null;
+}): ResolvedCompanyHeader {
+  const companyName = (opts.extract?.company || opts.companyFallback || "").trim();
+  const rawAd = (opts.adRaw ?? "").replace(/\r\n/g, "\n");
+
+  // 1) Contact person: prefer structured extract, fall back to explicit documented
+  //    "Ansprechpartner: ..." / "Kontakt: ..." line in adRaw.
+  let contactPerson = (opts.extract?.contactPerson ?? "").trim();
+  if (/^(?:nicht angegeben|unbekannt|k\.?\s*a\.?|-|—)$/i.test(contactPerson)) {
+    contactPerson = "";
+  }
+  if (!contactPerson && rawAd) {
+    const m = rawAd.match(CONTACT_LINE_IN_AD_RE);
+    if (m?.[1]) {
+      const candidate = m[1].split(/[|,;\n]/)[0].trim();
+      if (candidate && candidate.length <= 80 && !/@/.test(candidate) && !/\d{4,}/.test(candidate)) {
+        contactPerson = candidate;
+      }
+    }
+  }
+
+  // 2) Address lines: split on newlines, semicolons, commas, AND pipes (`|`),
+  //    deduplicate company/contact repetition, normalize "D-89129" → "89129",
+  //    and fill missing PLZ+City from `extract.location` or explicit ad lines.
+  const normKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const companyNorm = normKey(companyName);
+  const contactNorm = normKey(contactPerson);
+
+  const lines: string[] = [];
+  const pushLine = (rawLine: string) => {
+    const cleaned = rawLine
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^D-(\d{5}\b)/i, "$1")
+      .trim();
+    if (!cleaned) return;
+    const k = normKey(cleaned);
+    if (companyNorm && k === companyNorm) return;
+    if (contactNorm && k === contactNorm) return;
+    if (lines.some((existing) => normKey(existing) === k)) return;
+    lines.push(cleaned);
+  };
+
+  for (const part of (opts.extract?.companyAddress ?? "").split(/[\n;,|]+/)) {
+    pushLine(part);
+  }
+
+  const hasPostal = () => lines.some((l) => /\b\d{5}\b/.test(l));
+  const hasStreet = () =>
+    lines.some((l) =>
+      /(?:straße|strasse|str\.|weg|platz|allee|ring|damm|gasse|ufer|chaussee|pfad)\s+\d+/i.test(l) ||
+      (!/\b\d{5}\b/.test(l) && /\d/.test(l)),
+    );
+
+  // If street is missing, check for an explicit German street address in adRaw
+  if (!hasStreet() && rawAd) {
+    const sm = rawAd.match(STREET_IN_AD_RE);
+    if (sm?.[1]) {
+      const streetCandidate = sm[1].replace(/\s+/g, " ").trim();
+      if (streetCandidate.length >= 6 && streetCandidate.length <= 60) {
+        // Place street BEFORE any PLZ+City line (DIN 5008 order)
+        const existingCopy = [...lines];
+        lines.length = 0;
+        pushLine(streetCandidate);
+        for (const ex of existingCopy) pushLine(ex);
+      }
+    }
+  }
+
+  // Fill PLZ + City from extract.location if address is empty or lacks a 5-digit PLZ
+  const location = (opts.extract?.location ?? "").trim();
+  if (location && (lines.length === 0 || !hasPostal())) {
+    const locParts = location.split(/[\n;|]+/).map((p) => p.trim()).filter(Boolean);
+    const primaryLoc = locParts[0] ?? "";
+    if (primaryLoc && !lines.some((l) => normKey(l).includes(normKey(primaryLoc)))) {
+      pushLine(primaryLoc);
+    }
+  }
+
+  // Final factual fallback: explicit PLZ + City line in adRaw if still missing postal code
+  if (!hasPostal() && rawAd) {
+    const pm = rawAd.match(PLZ_CITY_IN_AD_RE);
+    if (pm) {
+      const cityPart = pm[2].split(/[,;\n|]/)[0].trim();
+      if (cityPart) pushLine(`${pm[1]} ${cityPart}`);
+    }
+  }
+
+  return {
+    companyName,
+    contactPerson,
+    companyAddress: lines.slice(0, 4).join("\n"),
+  };
 }
 
 function formatEducationParagraph(profile: CandidateProfile): string | null {
@@ -314,35 +624,72 @@ export function buildDeterministicTemplateLetter(
   return polishGermanCoverLetter(outParas.join("\n\n"), {
     applicationMode: template.context === "erfahrung" ? "arbeit" : "ausbildung",
     candidateName,
+    contactPerson: extract.contactPerson,
   });
 }
 
+const SALUTATION_LINE_RE =
+  /^(?:sehr\s+geehrte(?:r|\/r)?\s+[^.!?\n]{2,90}|guten\s+tag(?:\s+[^.!?\n]{2,80})?|hallo\s+[^.!?\n]{2,80})[,!]?$/i;
+const BETREFF_LINE_RE = /^(?:betreff|bewerbung(?:\s+um|\s+als))\s*[:\-–]?\s+.+$/i;
+const CLOSING_LINE_RE =
+  /^(?:mit\s+freundlichen\s+grüßen|freundliche\s+grüße|viele\s+grüße|herzliche\s+grüße|hochachtungsvoll)[,.!]?$/i;
+
 /**
  * Deterministic German HR Quality Polish Guard applied to BOTH AI-generated
- * and fallback cover letters:
- *  1. Strips outdated German clichés ("hiermit bewerbe ich mich") and weak
+ * and fallback cover letters — AND re-applied defensively at PDF render time
+ * so even already-saved letters render cleanly:
+ *  0. Strips ANY stray letterhead / sender / recipient / email / phone / date /
+ *     Betreff block output BEFORE the salutation (the PDF folio renderer draws
+ *     the DIN-5008 letterhead separately — duplicating it inside the body
+ *     breaks layout and pushes the signature onto page 2).
+ *  1. Enforces the personalized German DIN-5008 salutation ("Sehr geehrter Herr
+ *     Lobinger," / "Sehr geehrte Frau Müller,") whenever `contactPerson` is
+ *     documented — never leaving "Sehr geehrte Damen und Herren," when a real
+ *     contact person is known.
+ *  2. Strips outdated German clichés ("hiermit bewerbe ich mich") and weak
  *     Konjunktiv closings ("Ich würde mich freuen" → active "Ich freue mich").
- *  2. Cleans stray job-board artifacts ("(m/w/d)", "***", leftover {{tokens}}).
- *  3. Removes any accidental on-site trial-day ("Probearbeitstag") mentions.
- *  4. Enforces strict mode isolation so an `arbeit` (Job) letter never
+ *  3. Cleans stray job-board artifacts ("(m/w/d)", "***", leftover {{tokens}}).
+ *  4. Removes any accidental on-site trial-day ("Probearbeitstag") mentions.
+ *  5. Enforces strict mode isolation so an `arbeit` (Job) letter never
  *     accidentally asks for an `Ausbildungsplatz` / `Ausbildungsbeginn`.
- *  5. Normalizes paragraph spacing for a clean, 1-page DIN-5008 layout.
+ *  6. Normalizes paragraph spacing (salutation, body, closing, signature) for a
+ *     clean, 1-page DIN-5008 layout.
  */
 export function polishGermanCoverLetter(
   rawText: string,
   opts?: {
     applicationMode?: "ausbildung" | "arbeit";
     candidateName?: string;
+    contactPerson?: string | null;
   },
 ): string {
   let text = (rawText ?? "").replace(/\r\n/g, "\n").trim();
   if (!text) return text;
 
+  // 0a. Strip any stray letterhead / address / email / phone / date / Betreff
+  //     lines that the model occasionally outputs BEFORE the salutation.
+  const allLines = text.split("\n");
+  const maxHeaderScan = Math.min(allLines.length, 22);
+  let salutationLineIdx = -1;
+  for (let i = 0; i < maxHeaderScan; i++) {
+    const trimmed = allLines[i].trim();
+    if (trimmed && SALUTATION_LINE_RE.test(trimmed)) {
+      salutationLineIdx = i;
+      break;
+    }
+  }
+  if (salutationLineIdx > 0) {
+    text = allLines.slice(salutationLineIdx).join("\n").trim();
+  }
+
   // 1. Clean stray template tokens & noisy job-board decorators in body prose.
   text = text
     .replace(/\{\{[^}]+\}\}/g, "")
     .replace(/\*+/g, "")
-    .replace(/\s*\((?:m\s*\/\s*w\s*\/\s*d|w\s*\/\s*m\s*\/\s*d|d\s*\/\s*m\s*\/\s*w|m\s*\/\s*f\s*\/\s*d|all genders)\)/gi, "");
+    .replace(
+      /\s*[\(\[](?:m\s*\/\s*w\s*\/\s*d(?:\s*\/\s*x)?|w\s*\/\s*m\s*\/\s*d(?:\s*\/\s*x)?|d\s*\/\s*m\s*\/\s*w|m\s*\/\s*w\s*\/\s*div\.?|m\s*\/\s*f\s*\/\s*d|all genders)[\)\]]/gi,
+      "",
+    );
 
   // 2. Replace outdated German HR clichés and weak Konjunktiv with confident active German.
   text = text
@@ -376,17 +723,56 @@ export function polishGermanCoverLetter(
       .replace(/\bmeiner Ausbildung\b/g, "meiner Tätigkeit");
   }
 
-  // 5. Clean whitespace within paragraphs & preserve clean DIN-5008 double-newline breaks.
-  const paragraphs = text
+  // 5. Split into clean DIN-5008 paragraphs & ensure salutation / closing /
+  //    signature are never glued to body prose with a single newline.
+  const rawParagraphs = text
     .split(/\n{2,}/)
     .map((p) =>
       p
         .split("\n")
         .map((line) => line.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1").trim())
-        .filter(Boolean)
-        .join("\n"),
+        .filter(Boolean),
     )
-    .filter(Boolean);
+    .filter((lines) => lines.length > 0);
+
+  const paragraphs: string[] = [];
+  for (let pIdx = 0; pIdx < rawParagraphs.length; pIdx++) {
+    const lines = rawParagraphs[pIdx];
+    // Separate salutation if glued to the first body paragraph with a single \n
+    if (pIdx === 0 && lines.length > 1 && SALUTATION_LINE_RE.test(lines[0])) {
+      paragraphs.push(lines[0]);
+      const rest = lines.slice(1).join(" ").trim();
+      if (rest) paragraphs.push(rest);
+      continue;
+    }
+    // Separate closing ("Mit freundlichen Grüßen") + signature if glued with a single \n
+    if (lines.length === 2 && CLOSING_LINE_RE.test(lines[0])) {
+      paragraphs.push(lines[0].replace(/,$/, ""));
+      paragraphs.push(lines[1]);
+      continue;
+    }
+    // Drop any stray standalone "Betreff: ..." line accidentally emitted in the body
+    if (pIdx <= 1 && lines.length === 1 && BETREFF_LINE_RE.test(lines[0]) && lines[0].length < 110) {
+      continue;
+    }
+    paragraphs.push(lines.join("\n"));
+  }
+
+  // 6. Enforce personalized DIN-5008 salutation when contactPerson is known
+  //    (replaces generic "Sehr geehrte Damen und Herren," or awkward first+last
+  //    form "Sehr geehrter Herr Axel Lobinger," with "Sehr geehrter Herr Lobinger,").
+  if (paragraphs.length > 0 && opts?.contactPerson) {
+    const expectedSalutation = buildGermanSalutation(opts.contactPerson);
+    if (expectedSalutation !== "Sehr geehrte Damen und Herren,") {
+      if (SALUTATION_LINE_RE.test(paragraphs[0])) {
+        paragraphs[0] = expectedSalutation;
+      } else if (paragraphs.length >= 2) {
+        paragraphs.unshift(expectedSalutation);
+      }
+    }
+  } else if (paragraphs.length > 0 && SALUTATION_LINE_RE.test(paragraphs[0]) && !/[,!]$/.test(paragraphs[0])) {
+    paragraphs[0] = `${paragraphs[0]},`;
+  }
 
   return paragraphs.join("\n\n").trim();
 }

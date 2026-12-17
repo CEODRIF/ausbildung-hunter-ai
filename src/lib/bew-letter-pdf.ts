@@ -233,7 +233,7 @@ function wrapLine(font: PDFFont, text: string, size: number, maxWidth: number): 
  *  page: start at the reference 11 pt, tighten only as far as needed. The
  *  letter NEVER loses content — the whole point of shrinking (vs. truncating)
  *  is that every paragraph stays, just in slightly smaller type. */
-const SINGLE_PAGE_BODY_SIZES = [11, 10.5, 10, 9.5, 9];
+const SINGLE_PAGE_BODY_SIZES = [11, 10.5, 10, 9.5, 9, 8.5];
 
 /** Display box for the uploaded signature image (≈ 6.2 × 2.1 cm — large
  *  enough for the employer to read it clearly, bounded so it never pushes
@@ -256,7 +256,12 @@ const SIGNATURE_IMAGE_GAP = 6;
  * BELOW the printed name (closing → name → image), left-aligned with it.
  */
 async function renderLetterDoc(folio: LetterFolio, bodySize: number): Promise<PDFDocument> {
-  const lineH = bodySize + 4.5; // 15.5 at the reference 11 pt
+  const lineH = bodySize + (bodySize < 10 ? 3.8 : 4.5); // 15.5 at the reference 11 pt
+  const compactScale = bodySize >= 10.5 ? 1 : bodySize >= 9.5 ? 0.78 : 0.65;
+  const recipientGap = Math.round(74 * compactScale);
+  const subjectGap = Math.round(30 * compactScale);
+  const greetingGap = Math.round(24 * compactScale);
+  const paragraphGap = bodySize >= 10.5 ? 8 : bodySize >= 9.5 ? 6.5 : 5.5;
 
   // `updateMetadata: false` — the pdf-lib DEFAULT stamps the wall clock into
   // the info dict on create() (`/CreationDate` + `/ModDate` = `new Date()`,
@@ -356,7 +361,7 @@ async function renderLetterDoc(folio: LetterFolio, bodySize: number): Promise<PD
   ];
   if (recipientLines.length) {
     const blockHeight = recipientLines.reduce((sum, l) => sum + l.size + 3.5, 0) + 26;
-    y -= 74; // the reference's clear separation between date and recipient
+    y -= recipientGap; // the reference's clear separation between date and recipient
     ensure(blockHeight);
     for (const line of recipientLines) {
       page.drawText(line.text, { x: MARGIN_X, y, size: line.size, font: line.bold ? bold : regular, color: line.color });
@@ -368,8 +373,8 @@ async function renderLetterDoc(folio: LetterFolio, bodySize: number): Promise<PD
   if (folio.subject) {
     const subjectLines = wrapLine(bold, folio.subject, bodySize, CONTENT_WIDTH);
     const greetingLines = wrapLine(regular, folio.greeting, bodySize, CONTENT_WIDTH);
-    ensure(subjectLines.length * lineH + 30 + greetingLines.length * lineH + 20);
-    y -= 30;
+    ensure(subjectLines.length * lineH + subjectGap + greetingLines.length * lineH + 20);
+    y -= subjectGap;
     for (const line of subjectLines) {
       page.drawText(line, { x: MARGIN_X, y, size: bodySize, font: bold, color: INK });
       y -= lineH;
@@ -378,7 +383,7 @@ async function renderLetterDoc(folio: LetterFolio, bodySize: number): Promise<PD
 
   // ---- greeting -----------------------------------------------------------
   const greetingLines = wrapLine(regular, folio.greeting, bodySize, CONTENT_WIDTH);
-  y -= 24;
+  y -= greetingGap;
   for (const line of greetingLines) {
     page.drawText(line, { x: MARGIN_X, y, size: bodySize, font: regular, color: INK });
     y -= lineH;
@@ -405,7 +410,7 @@ async function renderLetterDoc(folio: LetterFolio, bodySize: number): Promise<PD
       }
       y -= lineH;
     });
-    y -= 8; // paragraph spacing
+    y -= paragraphGap; // paragraph spacing
   };
   for (const paragraph of folio.bodyParagraphs) drawJustified(paragraph);
 

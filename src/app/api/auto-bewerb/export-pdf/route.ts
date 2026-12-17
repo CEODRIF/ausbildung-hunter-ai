@@ -12,6 +12,12 @@ import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { autoBewerbLetterSchema } from "@/lib/auto-bewerb/schema";
 import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "@/lib/auto-bewerb/cv-pdf";
 import {
+  buildCoverLetterSubject,
+  detectLetterApplicationMode,
+  polishGermanCoverLetter,
+  resolveCompanyHeaderInfo,
+} from "@/lib/auto-bewerb/letter-fallback";
+import {
   getAutoBewerbCompany,
   getAutoBewerbSignatureImage,
   getLatestAutoBewerbCv,
@@ -132,10 +138,22 @@ export async function GET(request: Request) {
     // the closing and the verified name. The preview and the export render
     // the SAME bytes (same renderer call).
     const signatureImage = await getAutoBewerbSignatureImage(user.id);
-    const isJobLetter =
-      (letter.data.templatePage ?? 0) >= 17 ||
-      Boolean(letter.data.templateId && /^tpl-(1[7-9]|20)-/.test(letter.data.templateId));
+    const letterMode = detectLetterApplicationMode(letter.data);
+    const isJobLetter = letterMode === "arbeit";
     const fallbackRole = isJobLetter ? "Fachkraft" : "Auszubildende:r";
+    const headerInfo = resolveCompanyHeaderInfo({
+      extract,
+      companyFallback: bundle.company.company,
+      adRaw: bundle.company.ad_raw,
+    });
+    const cleanSubject =
+      buildCoverLetterSubject({ extract, applicationMode: letterMode }) ||
+      (isJobLetter ? `Bewerbung als ${fallbackRole}` : "Bewerbung um einen Ausbildungsplatz");
+    const polishedText = polishGermanCoverLetter(letter.data.text, {
+      applicationMode: letterMode,
+      candidateName: pr.full_name ?? undefined,
+      contactPerson: headerInfo.contactPerson,
+    });
     const folio = buildLetterFolio({
       applicantName: pr.full_name ?? null,
       applicantEmail: pr.email ?? null,
@@ -144,13 +162,11 @@ export async function GET(request: Request) {
       applicantCity: pr.city ?? null,
       applicantCountry: pr.country ?? null,
       applicantPhone: pr.phone ?? null,
-      companyName: extract?.company ?? bundle.company.company,
-      companyContactName: extract?.contactPerson || null,
-      companyAddress: extract?.companyAddress || null,
-      subject:
-        bundle.company.email_subject ||
-        `Bewerbung als ${extract?.jobTitle || extract?.occupation || fallbackRole}`,
-      bodyHtml: emailBodyToHtml(letter.data.text),
+      companyName: headerInfo.companyName,
+      companyContactName: headerInfo.contactPerson || null,
+      companyAddress: headerInfo.companyAddress || null,
+      subject: cleanSubject,
+      bodyHtml: emailBodyToHtml(polishedText),
       signatureImage,
     });
     const bytes = await generateLetterPdf(folio, { singlePage: true });

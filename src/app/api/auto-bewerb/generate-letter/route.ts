@@ -27,6 +27,7 @@ import { selectBestCoverLetterTemplate } from "@/lib/auto-bewerb/letter-template
 import {
   buildDeterministicTemplateLetter,
   polishGermanCoverLetter,
+  resolveCompanyHeaderInfo,
 } from "@/lib/auto-bewerb/letter-fallback";
 
 export const runtime = "nodejs";
@@ -274,9 +275,16 @@ export async function POST(request: Request) {
     });
 
     const buildFallbackFor = (p: (typeof prepared)[number]) => {
+      const resolvedHeader = resolveCompanyHeaderInfo({
+        extract: p.extract,
+        companyFallback: p.bundle.company.company,
+        adRaw: p.bundle.company.ad_raw,
+      });
       const fallbackText = buildDeterministicTemplateLetter({
         template: p.template,
-        extract: p.extract,
+        extract: resolvedHeader.contactPerson
+          ? { ...p.extract, contactPerson: resolvedHeader.contactPerson }
+          : p.extract,
         analysis: p.bundle.company.ad_analysis,
         profile: profile.extracted!,
         candidateName,
@@ -333,6 +341,11 @@ export async function POST(request: Request) {
       const items = prepared
         .map((p) => {
           const ownCompany = String(p.extract.company || p.bundle.company.company || "").trim();
+          const resolvedHeader = resolveCompanyHeaderInfo({
+            extract: p.extract,
+            companyFallback: p.bundle.company.company,
+            adRaw: p.bundle.company.ad_raw,
+          });
           const otherCompanies = prepared
             .filter((o) => o.bundle.company.id !== p.bundle.company.id)
             .map((o) => String(o.extract.company || o.bundle.company.company || "").trim());
@@ -342,6 +355,7 @@ export async function POST(request: Request) {
             const normalized = polishGermanCoverLetter(normalizeLetterText(aiText), {
               applicationMode,
               candidateName,
+              contactPerson: resolvedHeader.contactPerson,
             });
             const checked = autoBewerbLetterSchema.safeParse({
               text: normalized,
@@ -543,11 +557,21 @@ export async function POST(request: Request) {
     inFlight.set(sfKey, work);
   }
 
+  const resolvedHeader = resolveCompanyHeaderInfo({
+    extract,
+    companyFallback: bundle.company.company,
+    adRaw: bundle.company.ad_raw,
+  });
+  const effectiveExtract = resolvedHeader.contactPerson
+    ? { ...extract, contactPerson: resolvedHeader.contactPerson }
+    : extract;
+
   try {
     const raw = await work;
     const text = polishGermanCoverLetter(normalizeLetterText(raw), {
       applicationMode,
       candidateName,
+      contactPerson: resolvedHeader.contactPerson,
     });
     const checked = autoBewerbLetterSchema.safeParse({ text, tone: "professional" });
     if (!checked.success) {
@@ -576,7 +600,7 @@ export async function POST(request: Request) {
     if (isRetryableProviderError(error)) {
       const fallbackText = buildDeterministicTemplateLetter({
         template: template!,
-        extract,
+        extract: effectiveExtract,
         analysis: bundle.company.ad_analysis,
         profile: profile.extracted,
         candidateName,
