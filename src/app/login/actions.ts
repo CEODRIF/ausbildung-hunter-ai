@@ -9,6 +9,7 @@ import {
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 import { safeReturnTo } from "@/lib/return-to";
+import { getPasswordResetCallbackUrl } from "@/lib/auth-recovery";
 
 /** Shown when the credentials are right but the email was never confirmed. */
 const EMAIL_NOT_CONFIRMED =
@@ -20,11 +21,6 @@ const RESET_SENT_MESSAGE =
 
 /** Default post-sign-in destination. */
 const DEFAULT_DESTINATION = "/dashboard";
-
-function getPasswordResetCallbackUrl(): string | undefined {
-  const appUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
-  return appUrl ? `${appUrl}/auth/callback?next=/reset-password` : undefined;
-}
 
 export async function login(
   _previousState: { error?: string; needsVerification?: boolean },

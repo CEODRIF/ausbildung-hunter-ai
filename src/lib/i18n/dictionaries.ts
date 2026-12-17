@@ -682,6 +682,46 @@ const de = {
           phone: "z. B. +49 151 2345678",
         },
       },
+      // ---- Passwort & Sicherheit ----
+      security: {
+        title: "Passwort & Sicherheit",
+        hint: "Ändere dein Kontopasswort jederzeit oder sende einen sicheren Link zum Zurücksetzen an deine E-Mail-Adresse.",
+        currentPassword: "Aktuelles Passwort",
+        currentPlaceholder: "Aktuelles Passwort eingeben",
+        newPassword: "Neues Passwort",
+        newPlaceholder: "Mindestens 8 Zeichen",
+        confirmPassword: "Neues Passwort bestätigen",
+        confirmPlaceholder: "Neues Passwort erneut eingeben",
+        strengthLabel: "Passwortstärke",
+        strengthWeak: "Schwach",
+        strengthFair: "Mittel",
+        strengthGood: "Gut",
+        strengthStrong: "Sehr stark",
+        reqMinLength: "Mindestens 8 Zeichen",
+        passwordsMatch: "Passwörter stimmen überein",
+        passwordsMismatch: "Passwörter stimmen nicht überein",
+        submit: "Passwort aktualisieren",
+        saving: "Wird aktualisiert …",
+        saved: "Dein Passwort wurde erfolgreich aktualisiert.",
+        errInvalidCurrent: "Das aktuelle Passwort ist falsch.",
+        errTooShort: "Das neue Passwort muss mindestens 8 Zeichen lang sein.",
+        errTooLong: "Das Passwort darf höchstens 128 Zeichen lang sein.",
+        errMismatch: "Die Passwörter stimmen nicht überein.",
+        errSamePassword:
+          "Bitte wähle ein neues Passwort, das sich von deinem aktuellen unterscheidet.",
+        errRateLimited:
+          "Zu viele Versuche. Bitte warte einige Minuten und versuche es erneut.",
+        errFailed:
+          "Passwort konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+        forgotTitle: "Aktuelles Passwort vergessen?",
+        forgotHint:
+          "Sende einen sicheren Link zum Zurücksetzen direkt an deine hinterlegte E-Mail-Adresse, um ohne altes Passwort ein neues festzulegen.",
+        sendResetButton: "Link zum Zurücksetzen senden",
+        sendingReset: "Wird gesendet …",
+        resendIn: "Erneut senden in",
+        resetSent:
+          "Ein Link zum Zurücksetzen wurde an deine E-Mail-Adresse gesendet. Prüfe dein Postfach oder den Spam-Ordner.",
+      },
       // ---- Identity editor (display name + avatar gallery) ----
       edit: {
         title: "Profil bearbeiten",
@@ -3970,6 +4010,45 @@ const en: Dict = {
           phone: "e.g. +49 151 2345678",
         },
       },
+      // ---- Password & Security ----
+      security: {
+        title: "Password & Security",
+        hint: "Update your account password anytime or send a secure password-reset link to your email.",
+        currentPassword: "Current password",
+        currentPlaceholder: "Enter your current password",
+        newPassword: "New password",
+        newPlaceholder: "At least 8 characters",
+        confirmPassword: "Confirm new password",
+        confirmPlaceholder: "Re-enter your new password",
+        strengthLabel: "Password strength",
+        strengthWeak: "Weak",
+        strengthFair: "Fair",
+        strengthGood: "Good",
+        strengthStrong: "Strong",
+        reqMinLength: "At least 8 characters",
+        passwordsMatch: "Passwords match",
+        passwordsMismatch: "Passwords do not match",
+        submit: "Update password",
+        saving: "Updating…",
+        saved: "Your password has been updated successfully.",
+        errInvalidCurrent: "Your current password is incorrect.",
+        errTooShort: "New password must be at least 8 characters.",
+        errTooLong: "Password must be 128 characters or fewer.",
+        errMismatch: "Passwords do not match.",
+        errSamePassword:
+          "Choose a new password that is different from your current password.",
+        errRateLimited:
+          "Too many attempts. Please wait a few minutes and try again.",
+        errFailed: "Could not update your password. Please try again.",
+        forgotTitle: "Forgot your current password?",
+        forgotHint:
+          "Send a secure recovery link straight to your verified email address to choose a new password without your old one.",
+        sendResetButton: "Send reset link to my email",
+        sendingReset: "Sending…",
+        resendIn: "Resend in",
+        resetSent:
+          "A password reset link has been sent to your email. Check your inbox or Spam folder.",
+      },
       // ---- Identity editor (display name + avatar gallery) ----
       edit: {
         title: "Edit profile",
@@ -7219,6 +7298,47 @@ const fr: Dict = {
           phone: "p. ex. +49 151 2345678",
         },
       },
+      // ---- Mot de passe et sécurité ----
+      security: {
+        title: "Mot de passe et sécurité",
+        hint: "Modifiez le mot de passe de votre compte à tout moment ou envoyez un lien de réinitialisation sécurisé à votre adresse e-mail.",
+        currentPassword: "Mot de passe actuel",
+        currentPlaceholder: "Saisissez votre mot de passe actuel",
+        newPassword: "Nouveau mot de passe",
+        newPlaceholder: "Au moins 8 caractères",
+        confirmPassword: "Confirmer le nouveau mot de passe",
+        confirmPlaceholder: "Saisissez à nouveau le mot de passe",
+        strengthLabel: "Robustesse",
+        strengthWeak: "Faible",
+        strengthFair: "Moyen",
+        strengthGood: "Bon",
+        strengthStrong: "Très fort",
+        reqMinLength: "Au moins 8 caractères",
+        passwordsMatch: "Les mots de passe correspondent",
+        passwordsMismatch: "Les mots de passe ne correspondent pas",
+        submit: "Mettre à jour le mot de passe",
+        saving: "Mise à jour…",
+        saved: "Votre mot de passe a été mis à jour avec succès.",
+        errInvalidCurrent: "Le mot de passe actuel est incorrect.",
+        errTooShort:
+          "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+        errTooLong: "Le mot de passe doit contenir au maximum 128 caractères.",
+        errMismatch: "Les mots de passe ne correspondent pas.",
+        errSamePassword:
+          "Veuillez choisir un nouveau mot de passe différent de votre mot de passe actuel.",
+        errRateLimited:
+          "Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.",
+        errFailed:
+          "Impossible de mettre à jour le mot de passe. Veuillez réessayer.",
+        forgotTitle: "Mot de passe actuel oublié ?",
+        forgotHint:
+          "Envoyez un lien de réinitialisation sécurisé directement à votre adresse e-mail pour définir un nouveau mot de passe.",
+        sendResetButton: "Envoyer un lien de réinitialisation",
+        sendingReset: "Envoi en cours…",
+        resendIn: "Nouvel envoi dans",
+        resetSent:
+          "Un lien de réinitialisation a été envoyé à votre adresse e-mail. Vérifiez votre boîte de réception ou vos courriers indésirables.",
+      },
       // ---- Identity editor (display name + avatar gallery) ----
       edit: {
         title: "Modifier le profil",
@@ -10458,6 +10578,45 @@ const ar: Dict = {
           email: "مثال: max@example.com",
           phone: "مثال: +49 151 2345678",
         },
+      },
+      // ---- Password & Security ----
+      security: {
+        title: "كلمة المرور والأمان",
+        hint: "قم بتحديث كلمة مرور حسابك في أي وقت أو أرسل رابط إعادة تعيين آمن إلى بريدك الإلكتروني.",
+        currentPassword: "كلمة المرور الحالية",
+        currentPlaceholder: "أدخل كلمة المرور الحالية",
+        newPassword: "كلمة المرور الجديدة",
+        newPlaceholder: "8 أحرف على الأقل",
+        confirmPassword: "تأكيد كلمة المرور الجديدة",
+        confirmPlaceholder: "أعد إدخال كلمة المرور الجديدة",
+        strengthLabel: "قوة كلمة المرور",
+        strengthWeak: "ضعيفة",
+        strengthFair: "متوسطة",
+        strengthGood: "جيدة",
+        strengthStrong: "قوية جداً",
+        reqMinLength: "8 أحرف على الأقل",
+        passwordsMatch: "كلمتا المرور متطابقتان",
+        passwordsMismatch: "كلمتا المرور غير متطابقتين",
+        submit: "تحديث كلمة المرور",
+        saving: "جارٍ التحديث…",
+        saved: "تم تحديث كلمة المرور بنجاح.",
+        errInvalidCurrent: "كلمة المرور الحالية غير صحيحة.",
+        errTooShort: "يجب أن تحتوي كلمة المرور الجديدة على 8 أحرف على الأقل.",
+        errTooLong: "يجب ألا تتجاوز كلمة المرور 128 حرفاً.",
+        errMismatch: "كلمتا المرور غير متطابقتين.",
+        errSamePassword:
+          "يرجى اختيار كلمة مرور جديدة مختلفة عن كلمة المرور الحالية.",
+        errRateLimited:
+          "محاولات كثيرة جداً. يرجى الانتظار بضع دقائق ثم المحاولة مجدداً.",
+        errFailed: "تعذر تحديث كلمة المرور. يرجى المحاولة مرة أخرى.",
+        forgotTitle: "نسيت كلمة المرور الحالية؟",
+        forgotHint:
+          "أرسل رابط إعادة تعيين آمن مباشرة إلى بريدك الإلكتروني المسجّل لاختيار كلمة مرور جديدة بدون الحاجة لكلمة المرور القديمة.",
+        sendResetButton: "إرسال رابط إعادة التعيين إلى بريدي",
+        sendingReset: "جارٍ الإرسال…",
+        resendIn: "إعادة الإرسال بعد",
+        resetSent:
+          "تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني. تحقق من صندوق الوارد أو مجلد الرسائل غير المرغوب فيها (Spam).",
       },
       // ---- Identity editor (display name + avatar gallery) ----
       edit: {

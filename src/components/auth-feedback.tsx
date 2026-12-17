@@ -95,6 +95,21 @@ const TRANSLATED_MESSAGES: Record<string, Partial<Record<Language, string>>> = {
     fr: "Votre lien de réinitialisation a expiré. Veuillez en demander un nouveau.",
     ar: "انتهت صلاحية رابط إعادة تعيين كلمة المرور. يرجى طلب رابط جديد.",
   },
+  "Choose a new password that is different from your current password.": {
+    de: "Bitte wählen Sie ein neues Passwort, das sich von Ihrem aktuellen Passwort unterscheidet.",
+    fr: "Veuillez choisir un nouveau mot de passe différent de votre mot de passe actuel.",
+    ar: "يرجى اختيار كلمة مرور جديدة مختلفة عن كلمة المرور الحالية.",
+  },
+  "Password must be 128 characters or fewer.": {
+    de: "Das Passwort darf höchstens 128 Zeichen lang sein.",
+    fr: "Le mot de passe doit contenir au maximum 128 caractères.",
+    ar: "يجب ألا تتجاوز كلمة المرور 128 حرفاً.",
+  },
+  "Check your details and try again.": {
+    de: "Bitte überprüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
+    fr: "Veuillez vérifier vos informations et réessayer.",
+    ar: "يرجى التحقق من البيانات والمحاولة مرة أخرى.",
+  },
 };
 
 function localizeMessage(raw: string, lang: Language): string {

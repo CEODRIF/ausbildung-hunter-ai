@@ -12,6 +12,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { ApplicantProfileForm } from "@/components/applicant-profile-form";
 import { ProfileAvatarEditor } from "@/components/profile-avatar-editor";
 import { ProfileNameEditor } from "@/components/profile-name-editor";
+import { ProfilePasswordCard } from "@/components/profile-password-card";
 import { UserAvatar } from "@/components/user-avatar";
 import { getUsageSnapshot } from "@/lib/email-campaigns";
 import {
@@ -378,6 +379,33 @@ export default async function ProfileSettingsPage() {
                   email: profile.email ?? "",
                   phone: profile.phone ?? "",
                 }}
+              />
+            </div>
+          </GlassCard>
+
+          {/* --------------------------------------- password & security */}
+          <GlassCard
+            variant="surface"
+            as="section"
+            className="overflow-hidden xl:col-span-2"
+            aria-label={t("profile.page.security.title")}
+          >
+            <div className="flex items-center gap-3.5 border-b border-line px-5 py-5 sm:px-6">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <Icon name="lock" size={19} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-bold tracking-tight text-ink">
+                  {t("profile.page.security.title")}
+                </h2>
+                <p className="mt-0.5 text-xs text-muted">
+                  {t("profile.page.security.hint")}
+                </p>
+              </div>
+            </div>
+            <div className="px-5 py-5 sm:px-6">
+              <ProfilePasswordCard
+                userEmail={user.email ?? profile.email ?? ""}
               />
             </div>
           </GlassCard>

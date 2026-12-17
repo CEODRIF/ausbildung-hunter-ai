@@ -3,10 +3,14 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth-recovery";
 
 const schema = z
   .object({
-    password: z.string().min(8, "Use at least 8 characters."),
+    password: z
+      .string()
+      .min(PASSWORD_MIN_LENGTH, "Use at least 8 characters.")
+      .max(PASSWORD_MAX_LENGTH, "Password must be 128 characters or fewer."),
     confirmPassword: z.string().min(1, "Enter your password."),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -47,10 +51,20 @@ export async function updatePassword(
   });
 
   if (error) {
+    const lower = error.message.toLowerCase();
+    if (
+      lower.includes("same") ||
+      lower.includes("different from the old password")
+    ) {
+      return {
+        error:
+          "Choose a new password that is different from your current password.",
+      };
+    }
     return {
       error: "Check your details and try again.",
     };
   }
 
-  redirect("/dashboard");
+  redirect("/dashboard?password_updated=1");
 }

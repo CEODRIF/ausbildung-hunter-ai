@@ -14,6 +14,12 @@ import {
   validateDisplayName,
 } from "@/lib/profile-avatars";
 import { validateApplicantProfile } from "@/lib/bewerbung-automation";
+import {
+  getPasswordResetCallbackUrl,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from "@/lib/auth-recovery";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * Result of a profile-identity update. `error` values are STABLE CODES
@@ -330,3 +336,120 @@ async function writeIdentity(
     return false;
   }
 }
+
+export type PasswordChangeResult =
+  | { ok: true }
+  | {
+      ok: false;
+      error:
+        | "unauthorized"
+        | "invalid_current"
+        | "too_short"
+        | "too_long"
+        | "mismatch"
+        | "same_password"
+        | "rate_limited"
+        | "failed";
+    };
+
+/**
+ * Changes the CURRENT session user's password after verifying their current
+ * password via Supabase Auth. All error values are STABLE CODES so the client
+ * renders localized copy without leaking raw Supabase errors.
+ */
+export async function changeAccountPassword(
+  formData: FormData,
+): Promise<PasswordChangeResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !user.email) return { ok: false, error: "unauthorized" };
+
+  try {
+    const limited = await checkRateLimit("login", `pwd_change:${user.id}`);
+    if (!limited.allowed) return { ok: false, error: "rate_limited" };
+  } catch {
+    // Fail-open per rate-limiter policy.
+  }
+
+  const currentPassword =
+    typeof formData.get("currentPassword") === "string"
+      ? (formData.get("currentPassword") as string)
+      : "";
+  const newPassword =
+    typeof formData.get("newPassword") === "string"
+      ? (formData.get("newPassword") as string)
+      : "";
+  const confirmPassword =
+    typeof formData.get("confirmPassword") === "string"
+      ? (formData.get("confirmPassword") as string)
+      : "";
+
+  if (!currentPassword) return { ok: false, error: "invalid_current" };
+  if (newPassword.length < PASSWORD_MIN_LENGTH)
+    return { ok: false, error: "too_short" };
+  if (newPassword.length > PASSWORD_MAX_LENGTH)
+    return { ok: false, error: "too_long" };
+  if (newPassword !== confirmPassword) return { ok: false, error: "mismatch" };
+  if (newPassword === currentPassword)
+    return { ok: false, error: "same_password" };
+
+  const { error: verifyError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  if (verifyError) {
+    return { ok: false, error: "invalid_current" };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
+  if (updateError) {
+    const lower = updateError.message.toLowerCase();
+    if (
+      lower.includes("same") ||
+      lower.includes("different from the old password")
+    ) {
+      return { ok: false, error: "same_password" };
+    }
+    return { ok: false, error: "failed" };
+  }
+
+  return { ok: true };
+}
+
+export type ProfilePasswordResetResult =
+  | { ok: true }
+  | { ok: false; error: "unauthorized" | "rate_limited" | "failed" };
+
+/**
+ * Sends a password-recovery email directly to the CURRENT session user's
+ * verified account email, pointing at `/api/auth/recovery`.
+ */
+export async function sendProfilePasswordResetEmail(): Promise<ProfilePasswordResetResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !user.email) return { ok: false, error: "unauthorized" };
+
+  try {
+    const limited = await checkRateLimit(
+      "verify_resend",
+      `pwd_reset:${user.id}`,
+    );
+    if (!limited.allowed) return { ok: false, error: "rate_limited" };
+  } catch {
+    // Fail-open per rate-limiter policy.
+  }
+
+  const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+    redirectTo: getPasswordResetCallbackUrl(),
+  });
+  if (error) return { ok: false, error: "failed" };
+
+  return { ok: true };
+}
+
