@@ -98,7 +98,7 @@ export function EmailAssistantContent({
           <ProviderCard
             t={t}
             provider="outlook"
-            title="Outlook"
+            title="Outlook / Hotmail"
             description={t("account.outlookDesc")}
             accounts={accounts}
             blockersByAccountId={blockersByAccountId}

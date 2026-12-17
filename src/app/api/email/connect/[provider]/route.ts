@@ -75,7 +75,7 @@ export async function GET(
     state,
     ...(provider === "gmail"
       ? { access_type: "offline", prompt: "consent" }
-      : { response_mode: "query" }),
+      : { response_mode: "query", prompt: "select_account" }),
   }).toString();
   return NextResponse.redirect(authorizationUrl);
 }

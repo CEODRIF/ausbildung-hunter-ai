@@ -23,6 +23,7 @@ const MICROSOFT_SCOPES = [
   "openid",
   "email",
   "offline_access",
+  "https://graph.microsoft.com/User.Read",
   "https://graph.microsoft.com/Mail.Send",
 ];
 
@@ -435,7 +436,8 @@ export async function exchangeMicrosoftCode(code: string) {
       cache: "no-store",
     },
   );
-  if (!response.ok) throw new Error("Outlook authorization failed.");
+  if (!response.ok)
+    throw await describeProviderFailure(response, "Outlook authorization failed.");
   return (await response.json()) as {
     access_token?: string;
     refresh_token?: string;
@@ -462,7 +464,8 @@ export async function fetchMicrosoftIdentity(accessToken: string) {
     "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName",
     { headers: { authorization: `Bearer ${accessToken}` }, cache: "no-store" },
   );
-  if (!response.ok) throw new Error("Outlook account verification failed.");
+  if (!response.ok)
+    throw await describeProviderFailure(response, "Outlook account verification failed.");
   return (await response.json()) as {
     id?: string;
     mail?: string;
