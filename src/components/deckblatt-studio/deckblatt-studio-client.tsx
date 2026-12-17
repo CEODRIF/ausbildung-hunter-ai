@@ -27,11 +27,13 @@ import {
   buildDefaultHeadline,
   defaultAnlagenList,
   getDeckblattField,
+  getDeckblattSector,
   type DeckblattApplicationMode,
 } from "@/lib/deckblatt-studio/fields";
 import {
   DECKBLATT_STUDIO_TEMPLATES,
   getDeckblattStudioTemplate,
+  getTemplatesForSector,
   type DeckblattStudioTemplate,
   type DeckblattTemplateCategory,
 } from "@/lib/deckblatt-studio/templates";
@@ -117,7 +119,14 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-/** Mini schematic preview for each of the 20 built-in Deckblatt templates. */
+function photoShapeClass(shape: DeckblattStudioTemplate["photoShape"]): string {
+  if (shape === "circle") return "rounded-full";
+  if (shape === "arch") return "rounded-t-full rounded-b-sm";
+  if (shape === "rounded") return "rounded-md";
+  return "rounded-[3px]";
+}
+
+/** Crisp architectural mini-preview reflecting each template's real layout & palette. */
 function TemplateThumbnail({
   tpl,
   active,
@@ -126,6 +135,7 @@ function TemplateThumbnail({
   active: boolean;
 }) {
   const p = tpl.palette;
+  const shapeCls = photoShapeClass(tpl.photoShape);
   return (
     <div
       aria-hidden="true"
@@ -134,163 +144,231 @@ function TemplateThumbnail({
       }`}
       style={{ backgroundColor: p.pageBg }}
     >
-      {tpl.layout === "left-rail" ? (
+      {tpl.layout === "executive-sidebar" ? (
         <>
           <div
             className="absolute inset-y-0 left-0 w-[36%]"
-            style={{ backgroundColor: p.primary }}
-          />
-          <div
-            className="absolute inset-y-0 left-[36%] w-[3%]"
-            style={{ backgroundColor: p.accent }}
-          />
-          <div
-            className={`absolute left-[9%] top-[12%] h-[18%] w-[18%] border border-white/80 ${
-              tpl.photoShape === "circle" ? "rounded-full" : "rounded-sm"
-            }`}
-            style={{ backgroundColor: "rgba(255,255,255,0.28)" }}
-          />
-          <div
-            className="absolute left-[46%] top-[18%] h-[7%] w-[42%] rounded-full"
-            style={{ backgroundColor: p.text }}
-          />
-          <div
-            className="absolute left-[46%] top-[30%] h-[4%] w-[30%] rounded-full"
-            style={{ backgroundColor: p.accent }}
-          />
-          <div
-            className="absolute bottom-[12%] left-[46%] right-[10%] h-[24%] rounded-sm"
-            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
-          />
-        </>
-      ) : tpl.layout === "dark-hero" ? (
-        <>
-          <div
-            className="absolute inset-x-0 top-0 h-[44%]"
-            style={{ backgroundColor: p.primary }}
-          />
-          <div
-            className="absolute inset-x-0 top-[44%] h-[2.5%]"
-            style={{ backgroundColor: p.accent }}
-          />
-          <div
-            className={`absolute left-1/2 top-[32%] h-[22%] w-[30%] -translate-x-1/2 border-2 border-white ${
-              tpl.photoShape === "circle"
-                ? "rounded-full"
-                : tpl.photoShape === "arch"
-                  ? "rounded-t-full rounded-b-sm"
-                  : "rounded-sm"
-            }`}
-            style={{ backgroundColor: p.cardBg }}
-          />
-          <div
-            className="absolute bottom-[10%] left-[12%] right-[12%] h-[22%] rounded-sm"
-            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
-          />
-        </>
-      ) : tpl.layout === "split-diagonal" ? (
-        <>
-          <div
-            className="absolute inset-x-0 top-0 h-[44%]"
             style={{
-              backgroundColor: p.primary,
-              clipPath: "polygon(0 0, 100% 0, 100% 76%, 0 100%)",
+              background: `linear-gradient(180deg, ${p.primary}, ${p.primaryDeep})`,
             }}
           />
           <div
-            className={`absolute right-[10%] top-[18%] h-[24%] w-[32%] border-2 border-white ${
-              tpl.photoShape === "circle"
-                ? "rounded-full"
-                : tpl.photoShape === "arch"
-                  ? "rounded-t-full rounded-b-sm"
-                  : "rounded-md"
-            }`}
+            className="absolute inset-y-0 left-[36%] w-[2.5%]"
+            style={{ backgroundColor: p.accent }}
+          />
+          <div
+            className={`absolute left-[8%] top-[11%] h-[20%] w-[20%] border border-white/90 ${shapeCls}`}
+            style={{ backgroundColor: "rgba(255,255,255,0.28)" }}
+          />
+          <div
+            className="absolute left-[46%] top-[16%] h-[6%] w-[42%] rounded-full"
+            style={{ backgroundColor: p.text }}
+          />
+          <div
+            className="absolute left-[46%] top-[26%] h-[3%] w-[24%] rounded-full"
+            style={{ backgroundColor: p.accent }}
+          />
+          <div
+            className="absolute left-[46%] right-[10%] top-[46%] h-[20%] rounded-sm"
+            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+          />
+          <div
+            className="absolute bottom-[10%] left-[46%] right-[10%] h-[14%] rounded-sm"
+            style={{ backgroundColor: p.accentSoft }}
+          />
+        </>
+      ) : tpl.layout === "midnight-glass" ? (
+        <>
+          <div
+            className="absolute inset-x-0 top-0 h-[43%]"
+            style={{
+              background: `linear-gradient(160deg, ${p.primary}, ${p.primaryDeep})`,
+            }}
+          />
+          <div
+            className="absolute inset-x-0 top-[43%] h-[2.5%]"
+            style={{ backgroundColor: p.accent }}
+          />
+          <div className="absolute left-1/2 top-[12%] h-[5.5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
+          <div
+            className={`absolute left-1/2 top-[30%] h-[24%] w-[30%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg }}
           />
           <div
-            className="absolute left-[10%] top-[16%] h-[7%] w-[42%] rounded-full bg-white/90"
-          />
-          <div
-            className="absolute bottom-[12%] left-[10%] right-[10%] h-[24%] rounded-sm"
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
-      ) : tpl.layout === "framed-editorial" ? (
+      ) : tpl.layout === "diagonal-sweep" ? (
         <>
           <div
-            className="absolute inset-[7%] border"
+            className="absolute inset-x-0 top-0 h-[43%]"
+            style={{
+              background: `linear-gradient(135deg, ${p.primary}, ${p.primaryDeep})`,
+              clipPath: "polygon(0 0, 100% 0, 100% 74%, 0 100%)",
+            }}
+          />
+          <div
+            className={`absolute right-[9%] top-[16%] h-[26%] w-[31%] border-2 border-white shadow-sm ${shapeCls}`}
+            style={{ backgroundColor: p.cardBg }}
+          />
+          <div className="absolute left-[9%] top-[14%] h-[6%] w-[44%] rounded-full bg-white/90" />
+          <div
+            className="absolute left-[9%] top-[24%] h-[3.5%] w-[34%] rounded-full"
+            style={{ backgroundColor: p.accentSoft }}
+          />
+          <div className="absolute left-[9%] right-[9%] top-[54%] grid grid-cols-3 gap-1">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-3 rounded-[3px]"
+                style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+              />
+            ))}
+          </div>
+          <div
+            className="absolute bottom-[9%] left-[9%] right-[9%] h-[22%] rounded-md"
+            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+          />
+        </>
+      ) : tpl.layout === "luxury-frame" ? (
+        <>
+          <div
+            className="absolute inset-[6%] border"
             style={{ borderColor: p.accent }}
           />
           <div
-            className="absolute left-[7%] right-[7%] top-[7%] h-[18%]"
-            style={{ backgroundColor: p.primary }}
+            className="absolute left-[6%] right-[6%] top-[6%] h-[19%]"
+            style={{
+              background: `linear-gradient(135deg, ${p.primary}, ${p.primaryDeep})`,
+            }}
           />
+          <div className="absolute left-1/2 top-[13%] h-[4.5%] w-[46%] -translate-x-1/2 rounded-full bg-white/90" />
           <div
-            className={`absolute left-1/2 top-[29%] h-[24%] w-[32%] -translate-x-1/2 border ${
-              tpl.photoShape === "circle"
-                ? "rounded-full"
-                : tpl.photoShape === "arch"
-                  ? "rounded-t-full rounded-b-sm"
-                  : "rounded-md"
-            }`}
+            className={`absolute left-1/2 top-[29%] h-[25%] w-[30%] -translate-x-1/2 border ${shapeCls}`}
             style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
           />
           <div
-            className="absolute bottom-[13%] left-[14%] right-[14%] h-[20%] rounded-sm"
+            className="absolute bottom-[11%] left-[12%] right-[12%] h-[20%] rounded-sm"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
-      ) : tpl.layout === "side-stripe" ? (
+      ) : tpl.layout === "blueprint-split" ? (
+        <>
+          <div
+            className="absolute inset-x-0 top-0 h-[26%]"
+            style={{
+              background: `linear-gradient(135deg, ${p.primary}, ${p.primaryDeep})`,
+            }}
+          />
+          <div
+            className="absolute inset-x-0 top-[26%] h-[2.5%]"
+            style={{ backgroundColor: p.accent }}
+          />
+          <div className="absolute left-[10%] top-[10%] h-[5.5%] w-[56%] rounded-full bg-white/90" />
+          <div
+            className={`absolute left-[10%] top-[33%] h-[26%] w-[30%] border ${shapeCls}`}
+            style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
+          />
+          <div className="absolute right-[10%] top-[35%] w-[44%] space-y-1">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-2.5 rounded-[3px]"
+                style={{ backgroundColor: p.cardBg, borderLeft: `2px solid ${p.accent}` }}
+              />
+            ))}
+          </div>
+          <div
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+          />
+        </>
+      ) : tpl.layout === "editorial-magazine" ? (
+        <>
+          <div
+            className="absolute left-[10%] right-[10%] top-[7%] h-[2.5%]"
+            style={{ backgroundColor: p.primary }}
+          />
+          <div
+            className="absolute left-[10%] top-[14%] h-[6.5%] w-[62%] rounded-full"
+            style={{ backgroundColor: p.text }}
+          />
+          <div
+            className="absolute left-[10%] top-[24%] h-[3%] w-[44%] rounded-full"
+            style={{ backgroundColor: p.accent }}
+          />
+          <div
+            className={`absolute right-[10%] top-[32%] h-[28%] w-[32%] border ${shapeCls}`}
+            style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
+          />
+          <div className="absolute left-[10%] top-[35%] w-[42%] space-y-1.5">
+            <div className="h-2 w-full rounded-full" style={{ backgroundColor: p.border }} />
+            <div className="h-2 w-4/5 rounded-full" style={{ backgroundColor: p.border }} />
+            <div className="h-2 w-3/5 rounded-full" style={{ backgroundColor: p.accentSoft }} />
+          </div>
+          <div
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+          />
+        </>
+      ) : tpl.layout === "swiss-corridor" ? (
         <>
           <div
             className="absolute inset-y-0 left-0 w-[9%]"
             style={{ backgroundColor: p.primary }}
           />
           <div
-            className="absolute inset-y-0 left-[9%] w-[3%]"
+            className="absolute inset-y-0 left-[9%] w-[2.5%]"
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className="absolute left-[18%] top-[14%] h-[7%] w-[56%] rounded-full"
+            className="absolute left-[17%] top-[11%] h-[6%] w-[58%] rounded-full"
             style={{ backgroundColor: p.text }}
           />
           <div
-            className={`absolute left-[18%] top-[30%] h-[26%] w-[32%] border ${
-              tpl.photoShape === "circle"
-                ? "rounded-full"
-                : tpl.photoShape === "arch"
-                  ? "rounded-t-full rounded-b-sm"
-                  : "rounded-sm"
-            }`}
-            style={{ backgroundColor: p.cardBg, borderColor: p.border }}
+            className="absolute left-[17%] top-[21%] h-[2.5%] w-[22%] rounded-full"
+            style={{ backgroundColor: p.accent }}
           />
           <div
-            className="absolute bottom-[12%] left-[18%] right-[10%] h-[22%] rounded-sm"
+            className={`absolute left-[17%] top-[30%] h-[26%] w-[30%] border ${shapeCls}`}
+            style={{ backgroundColor: p.cardBg, borderColor: p.border }}
+          />
+          <div className="absolute right-[9%] top-[33%] w-[38%] space-y-1">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-2.5 rounded-[3px]"
+                style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
+              />
+            ))}
+          </div>
+          <div
+            className="absolute bottom-[9%] left-[17%] right-[9%] h-[22%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
       ) : (
+        /* curved-canopy */
         <>
           <div
-            className="absolute inset-x-0 top-0 h-[28%]"
-            style={{ backgroundColor: p.primary }}
+            className="absolute inset-x-0 top-0 h-[31%] rounded-b-[45%]"
+            style={{
+              background: `linear-gradient(155deg, ${p.primary}, ${p.primaryDeep})`,
+              borderBottom: `2.5px solid ${p.accent}`,
+            }}
           />
+          <div className="absolute left-1/2 top-[9%] h-[5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
           <div
-            className="absolute inset-x-0 top-[28%] h-[2.5%]"
-            style={{ backgroundColor: p.accent }}
-          />
-          <div
-            className={`absolute left-1/2 top-[17%] h-[22%] w-[30%] -translate-x-1/2 border-2 border-white ${
-              tpl.photoShape === "circle" ? "rounded-full" : "rounded-md"
-            }`}
+            className={`absolute left-1/2 top-[19%] h-[23%] w-[30%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg }}
           />
           <div
-            className="absolute left-1/2 top-[46%] h-[5%] w-[56%] -translate-x-1/2 rounded-full"
+            className="absolute left-1/2 top-[48%] h-[4.5%] w-[56%] -translate-x-1/2 rounded-full"
             style={{ backgroundColor: p.primary }}
           />
           <div
-            className="absolute bottom-[10%] left-[12%] right-[12%] h-[22%] rounded-sm"
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -972,34 +1050,110 @@ export function DeckblattStudioClient({
               </label>
             </div>
 
-            {/* Category filter pills */}
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {categoryTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTemplateCategory(tab.id)}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
-                    templateCategory === tab.id
-                      ? "border-accent bg-accent text-white"
-                      : "border-line bg-surface-2/50 text-ink-soft hover:border-accent/40"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            {/* Dedicated 2 Bespoke Templates for the Selected Sector */}
+            {(() => {
+              const sectorTemplates = getTemplatesForSector(activeField.sectorId);
+              const activeSector = getDeckblattSector(activeField.sectorId);
+              return (
+                <div className="mt-4 rounded-2xl border border-accent/30 bg-accent-soft/25 p-3.5">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                      <Sparkles size={13} className="text-accent" aria-hidden="true" />
+                      {t("deckblattStudio.dedicatedForFieldTitle", {
+                        sector: activeSector.labels[lang],
+                      })}
+                    </span>
+                    <span className="rounded-full bg-accent px-2.5 py-0.5 text-[10px] font-bold text-white">
+                      {t("deckblattStudio.dedicatedForFieldBadge")}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {sectorTemplates.map((tpl) => {
+                      const isSelected = selectedTemplateId === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => {
+                            setAutoSelectTemplate(false);
+                            setSelectedTemplateId(tpl.id);
+                          }}
+                          className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 text-start transition-all active:scale-[0.98] ${
+                            isSelected
+                              ? "border-accent bg-surface ring-2 ring-accent/40 shadow-sm"
+                              : "border-line bg-surface/85 hover:border-accent/50"
+                          }`}
+                        >
+                          <div className="w-16 shrink-0 sm:w-20">
+                            <TemplateThumbnail tpl={tpl} active={isSelected} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-black/10"
+                                style={{ backgroundColor: tpl.palette.primary }}
+                              />
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-black/10"
+                                style={{ backgroundColor: tpl.palette.accent }}
+                              />
+                              <span className="ms-1 text-[10px] font-bold text-faint">
+                                #{tpl.number}
+                              </span>
+                            </div>
+                            <p className="mt-1 truncate text-xs font-extrabold text-ink">
+                              {tpl.name}
+                            </p>
+                            <p className="mt-0.5 truncate text-[10px] font-semibold text-muted">
+                              {activeSector.labels[lang]}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white shadow">
+                              <Check size={11} strokeWidth={3} />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Category filter pills for all 20 templates */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-muted">
+                {t("deckblattStudio.allTemplatesLabel")}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {categoryTabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setTemplateCategory(tab.id)}
+                    className={`rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+                      templateCategory === tab.id
+                        ? "border-accent bg-accent text-white"
+                        : "border-line bg-surface-2/50 text-ink-soft hover:border-accent/40"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* 20 Built-In Professional Deckblatt Templates Grid */}
             <div
-              className="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5"
+              className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5"
               role="radiogroup"
               aria-label={t("deckblattStudio.step4Title")}
             >
               {visibleTemplates.map((tpl) => {
                 const isSelected = selectedTemplateId === tpl.id;
-                const isRecommended =
-                  activeField.recommendedTemplates.includes(tpl.id);
+                const isSectorMatch = tpl.sectorId === activeField.sectorId;
+                const tplSector = getDeckblattSector(tpl.sectorId);
                 return (
                   <button
                     key={tpl.id}
@@ -1013,7 +1167,9 @@ export function DeckblattStudioClient({
                     className={`group relative flex flex-col rounded-2xl border p-1.5 text-start transition-all active:scale-[0.97] ${
                       isSelected
                         ? "border-accent bg-accent-soft/40 ring-2 ring-accent/35"
-                        : "border-line bg-surface-2/30 hover:border-accent/40"
+                        : isSectorMatch
+                          ? "border-accent/45 bg-accent-soft/15 hover:border-accent"
+                          : "border-line bg-surface-2/30 hover:border-accent/40"
                     }`}
                   >
                     <TemplateThumbnail tpl={tpl} active={isSelected} />
@@ -1022,13 +1178,16 @@ export function DeckblattStudioClient({
                         <Check size={11} strokeWidth={3} />
                       </span>
                     )}
-                    {isRecommended && !isSelected && (
-                      <span className="absolute start-2.5 top-2.5 rounded-full bg-ink/80 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                    {isSectorMatch && !isSelected && (
+                      <span className="absolute start-2.5 top-2.5 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-bold text-white shadow-sm">
                         ★
                       </span>
                     )}
                     <span className="mt-1.5 truncate px-0.5 text-[10px] font-bold text-ink">
                       {tpl.number}. {tpl.name}
+                    </span>
+                    <span className="truncate px-0.5 text-[9px] text-faint">
+                      {tplSector.labels[lang]}
                     </span>
                   </button>
                 );

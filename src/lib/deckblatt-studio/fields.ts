@@ -169,7 +169,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Infirmier / Infirmière (Pflege)",
       ar: "التمريض العام (Pflegefachmann/-frau)",
     },
-    recommendedTemplates: ["tpl-05", "tpl-12", "tpl-16"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Empathische Patientenbetreuung",
       "Zuverlässigkeit & Belastbarkeit",
@@ -186,7 +186,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Aide-soignant / Soins aux aînés",
       ar: "مساعد تمريض ورعاية المسنين",
     },
-    recommendedTemplates: ["tpl-05", "tpl-16", "tpl-12"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Einfühlsamer Umgang mit Senioren",
       "Teamfähigkeit im Schichtdienst",
@@ -203,7 +203,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant médical (MFA)",
       ar: "مساعد طبي في العيادات (MFA)",
     },
-    recommendedTemplates: ["tpl-05", "tpl-09", "tpl-18"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Strukturierte Praxisorganisation",
       "Freundlicher Patientenempfang",
@@ -220,7 +220,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant dentaire (ZFA)",
       ar: "مساعد طبيب أسنان (ZFA)",
     },
-    recommendedTemplates: ["tpl-05", "tpl-16", "tpl-09"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Hygienebewusstsein & Sorgfalt",
       "Ruhige Patientenbegleitung",
@@ -237,7 +237,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Kinésithérapeute / Physiothérapeute",
       ar: "العلاج الطبيعي (Physiotherapie)",
     },
-    recommendedTemplates: ["tpl-12", "tpl-05", "tpl-16"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Individuelle Therapiebegleitung",
       "Anatomisches Fachverständnis",
@@ -254,7 +254,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant de bloc opératoire (OTA)",
       ar: "مساعد تقني في غرف العمليات (OTA)",
     },
-    recommendedTemplates: ["tpl-05", "tpl-07", "tpl-01"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Höchste Konzentrationsfähigkeit",
       "Strikte Sterilitätsstandards",
@@ -271,7 +271,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant en pharmacie (PKA)",
       ar: "مساعد صيدلة وإدارة صيدلانية (PKA)",
     },
-    recommendedTemplates: ["tpl-05", "tpl-09", "tpl-10"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Genauigkeit bei Warenwirtschaft",
       "Serviceorientierte Beratung",
@@ -288,7 +288,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Secouriste / Ambulancier d'urgence",
       ar: "مسعف طوارئ (Notfallsanitäter)",
     },
-    recommendedTemplates: ["tpl-01", "tpl-05", "tpl-18"],
+    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-19"],
     defaultHighlights: [
       "Schnelle & sichere Entscheidungsfähigkeit",
       "Hohe physische & mentale Stärke",
@@ -307,7 +307,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Cuisinier / Chef cuisinier",
       ar: "الطبخ وفنون الطهي (Koch / Köchin)",
     },
-    recommendedTemplates: ["tpl-06", "tpl-13", "tpl-20"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Kreativität & Qualitätsbewusstsein",
       "Strenge HACCP-Hygienestandards",
@@ -324,7 +324,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Spécialiste en hôtellerie",
       ar: "الفندقة وإدارة الفنادق (Hotelfachmann/-frau)",
     },
-    recommendedTemplates: ["tpl-06", "tpl-13", "tpl-19"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Herzliche Gastorientierung",
       "Mehrsprachige Kommunikation",
@@ -341,7 +341,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Spécialiste en restauration & service",
       ar: "خدمة المطاعم والضيافة (Restaurantfachmann)",
     },
-    recommendedTemplates: ["tpl-06", "tpl-20", "tpl-13"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Aufmerksamer Gästeservice",
       "Organisationsgeschick im Service",
@@ -358,7 +358,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Restauration commerciale structurée",
       ar: "إدارة سلاسل المطاعم (Systemgastronomie)",
     },
-    recommendedTemplates: ["tpl-06", "tpl-08", "tpl-01"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Qualitäts- & Prozesssicherheit",
       "Kundenfreundlicher Schnellservice",
@@ -375,7 +375,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Boulanger / Boulangère",
       ar: "المخبوزات والخبازة (Bäcker/-in)",
     },
-    recommendedTemplates: ["tpl-20", "tpl-06", "tpl-15"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Handwerkliche Sorgfalt & Präzision",
       "Frühaufsteher & Zuverlässigkeit",
@@ -392,7 +392,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Pâtissier / Pâtissière",
       ar: "صناعة الحلويات (Konditor/-in)",
     },
-    recommendedTemplates: ["tpl-20", "tpl-06", "tpl-08"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Feinmotorisches Gestaltungsgeschick",
       "Sinn für Ästhetik & Geschmack",
@@ -409,7 +409,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Gestionnaire commercial hôtelier",
       ar: "الإدارة التجارية للفنادق (Hotelkaufmann)",
     },
-    recommendedTemplates: ["tpl-04", "tpl-06", "tpl-19"],
+    recommendedTemplates: ["tpl-03", "tpl-04", "tpl-19"],
     defaultHighlights: [
       "Kaufmännische Hotelorganisation",
       "Professionelle Gästekommunikation",
@@ -428,7 +428,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Développeur d'applications (IT)",
       ar: "تطوير البرمجيات والتطبيقات (Fachinformatiker AE)",
     },
-    recommendedTemplates: ["tpl-14", "tpl-10", "tpl-03"],
+    recommendedTemplates: ["tpl-05", "tpl-06", "tpl-20"],
     defaultHighlights: [
       "Analytisches & logisches Denken",
       "Saubere Softwareentwicklung",
@@ -445,7 +445,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Intégrateur de systèmes IT",
       ar: "الشبكات والأنظمة المعلوماتية (Systemintegration)",
     },
-    recommendedTemplates: ["tpl-14", "tpl-07", "tpl-18"],
+    recommendedTemplates: ["tpl-05", "tpl-06", "tpl-20"],
     defaultHighlights: [
       "Netzwerk- & Systemverständnis",
       "Lösungsorientierter IT-Support",
@@ -462,7 +462,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Électronicien systèmes informatiques",
       ar: "إلكترونيات الأنظمة المعلوماتية",
     },
-    recommendedTemplates: ["tpl-14", "tpl-07", "tpl-03"],
+    recommendedTemplates: ["tpl-05", "tpl-06", "tpl-20"],
     defaultHighlights: [
       "Hardware- & Netzwerkmontage",
       "Systematische Fehleranalyse",
@@ -479,7 +479,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Gestionnaire de systèmes IT",
       ar: "إدارة الأنظمة والمشاريع التقنية",
     },
-    recommendedTemplates: ["tpl-10", "tpl-02", "tpl-14"],
+    recommendedTemplates: ["tpl-05", "tpl-06", "tpl-20"],
     defaultHighlights: [
       "Verbindung von IT & Betriebswirtschaft",
       "Kundenorientierte Projektplanung",
@@ -496,7 +496,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Designer multimédia & print",
       ar: "تصميم الجرافيك والوسائط الرقمية",
     },
-    recommendedTemplates: ["tpl-08", "tpl-17", "tpl-11"],
+    recommendedTemplates: ["tpl-05", "tpl-06", "tpl-20"],
     defaultHighlights: [
       "Kreatives Gestaltungsgespür",
       "Sicherer Umgang mit Design-Tools",
@@ -515,7 +515,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Électricien bâtiment & énergie",
       ar: "الكهرباء وتقنيات الطاقة والمباني (Elektroniker)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-18", "tpl-01"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Technisches & elektrotechnisches Geschick",
       "Höchstes Sicherheitsbewusstsein",
@@ -532,7 +532,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Électricien industriel",
       ar: "الكهرباء الصناعية وتشغيل المصانع",
     },
-    recommendedTemplates: ["tpl-07", "tpl-14", "tpl-18"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Wartung moderner Industrieanlagen",
       "Präzises Lesen von Schaltplänen",
@@ -549,7 +549,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Technicien en mécatronique",
       ar: "الميكاترونيك والأتمتة (Mechatroniker)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-14", "tpl-02"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Mechanik, Elektronik & Steuerungstechnik",
       "Analytische Störungsbehebung",
@@ -566,7 +566,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Mécanicien industriel",
       ar: "الميكانيك الصناعي (Industriemechaniker)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-15", "tpl-01"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Handwerkliche & technische Präzision",
       "Instandhaltung von Produktionsanlagen",
@@ -583,7 +583,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Technicien d'usinage CNC",
       ar: "تشغيل آلات CNC والخراطة الدقيقة",
     },
-    recommendedTemplates: ["tpl-07", "tpl-15", "tpl-04"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Millimetergenaue CNC-Fertigung",
       "Sicherer Umgang mit Messmitteln",
@@ -600,7 +600,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Technicien sanitaire, chauffage & climatisation",
       ar: "السباكة والتدفئة والتكييف (Anlagenmechaniker SHK)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-03", "tpl-15"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Handwerkliches Geschick & Technik",
       "Moderne Energie- & Heizungssysteme",
@@ -617,7 +617,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Mécatronicien automobile",
       ar: "ميكانيك وكهرباء السيارات (Kfz-Mechatroniker)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-14", "tpl-15"],
+    recommendedTemplates: ["tpl-07", "tpl-08", "tpl-20"],
     defaultHighlights: [
       "Fahrzeugdiagnose & Wartung",
       "Leidenschaft für moderne Fahrzeugtechnik",
@@ -636,7 +636,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Maçon / Maçonne",
       ar: "البناء والأشغال الكبرى (Maurer)",
     },
-    recommendedTemplates: ["tpl-15", "tpl-07", "tpl-20"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Körperliche Belastbarkeit & Ausdauer",
       "Sorgfältige Ausführung nach Bauplan",
@@ -653,7 +653,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Menuisier / Ébéniste",
       ar: "النجارة وصناعة الأثاث (Tischler / Schreiner)",
     },
-    recommendedTemplates: ["tpl-20", "tpl-15", "tpl-11"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Präzise Holzbearbeitung",
       "Räumliches Vorstellungsvermögen",
@@ -670,7 +670,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Peintre en bâtiment",
       ar: "الصباغة والديكور (Maler und Lackierer)",
     },
-    recommendedTemplates: ["tpl-08", "tpl-20", "tpl-11"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Saubere & präzise Oberflächenarbeit",
       "Gespür für Farben & Gestaltung",
@@ -687,7 +687,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Couvreur",
       ar: "تغطية الأسطح والعزل (Dachdecker)",
     },
-    recommendedTemplates: ["tpl-15", "tpl-07", "tpl-01"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Schwindelfreiheit & Sicherheitsfokus",
       "Wetterfeste & präzise Handwerksarbeit",
@@ -704,7 +704,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Métallier / Construction métallique",
       ar: "الحدادة والبناء المعدني (Metallbauer)",
     },
-    recommendedTemplates: ["tpl-07", "tpl-15", "tpl-04"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Schweiß- & Metallverarbeitungstechnik",
       "Genaues Arbeiten nach Zeichnung",
@@ -721,7 +721,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Constructeur de routes / Génie civil",
       ar: "بناء الطرق والأشغال العمومية (Straßenbauer)",
     },
-    recommendedTemplates: ["tpl-15", "tpl-07", "tpl-02"],
+    recommendedTemplates: ["tpl-09", "tpl-10", "tpl-19"],
     defaultHighlights: [
       "Verlässlichkeit im Außeneinsatz",
       "Technisches Verständnis für Baumaschinen",
@@ -740,7 +740,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Gestionnaire administratif de bureau",
       ar: "إدارة المكاتب والسكرتارية (Büromanagement)",
     },
-    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-09"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Strukturierte Büroorganisation",
       "Sicherer Umgang mit MS Office",
@@ -757,7 +757,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Gestionnaire commercial industriel",
       ar: "التسيير التجاري الصناعي (Industriekaufmann)",
     },
-    recommendedTemplates: ["tpl-04", "tpl-01", "tpl-10"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Kaufmännisches & analytisches Denken",
       "Einkauf, Vertrieb & Controlling",
@@ -774,7 +774,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Commerçant de détail",
       ar: "تجارة التجزئة والمبيعات (Einzelhandel)",
     },
-    recommendedTemplates: ["tpl-03", "tpl-01", "tpl-10"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Freundliche & kompetente Kundenberatung",
       "Sorgfältige Warenpräsentation",
@@ -791,7 +791,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Vendeur / Vendeuse",
       ar: "بائع ومستشار مبيعات (Verkäufer/-in)",
     },
-    recommendedTemplates: ["tpl-03", "tpl-08", "tpl-09"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Serviceorientiertes Auftreten",
       "Teamgeist & Flexibilität",
@@ -808,7 +808,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Commerce de gros et international",
       ar: "التجارة الدولية وتجارة الجملة",
     },
-    recommendedTemplates: ["tpl-04", "tpl-19", "tpl-01"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Internationale Kommunikation & Sprachen",
       "Verhandlungs- & Organisationsgeschick",
@@ -825,7 +825,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Conseiller bancaire",
       ar: "البنوك والمالية (Bankkaufmann)",
     },
-    recommendedTemplates: ["tpl-04", "tpl-19", "tpl-02"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Seriöse & vertrauensvolle Beratung",
       "Zahlenaffinität & Diskretion",
@@ -842,7 +842,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant fiscal et comptable",
       ar: "المحاسبة والضرائب (Steuerfachangestellte)",
     },
-    recommendedTemplates: ["tpl-04", "tpl-09", "tpl-02"],
+    recommendedTemplates: ["tpl-11", "tpl-12", "tpl-19"],
     defaultHighlights: [
       "Hohe Genauigkeit & Sorgfalt",
       "Strukturierte Buchführung",
@@ -861,7 +861,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Spécialiste logistique & entrepôt",
       ar: "اللوجستيك وإدارة المستودعات (Lagerlogistik)",
     },
-    recommendedTemplates: ["tpl-03", "tpl-18", "tpl-01"],
+    recommendedTemplates: ["tpl-13", "tpl-14", "tpl-20"],
     defaultHighlights: [
       "Effiziente Waren- & Lagerorganisation",
       "Sicherheitsbewusstes Arbeiten",
@@ -878,7 +878,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Magasinier / Préparateur de commandes",
       ar: "أمين مستودع وتخزين (Fachlagerist)",
     },
-    recommendedTemplates: ["tpl-18", "tpl-03", "tpl-07"],
+    recommendedTemplates: ["tpl-13", "tpl-14", "tpl-20"],
     defaultHighlights: [
       "Sorgfältige Wareneingangskontrolle",
       "Ordnung & Struktur im Lager",
@@ -895,7 +895,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Chauffeur professionnel",
       ar: "سائق مهني ونقل البضائع (Berufskraftfahrer)",
     },
-    recommendedTemplates: ["tpl-01", "tpl-18", "tpl-07"],
+    recommendedTemplates: ["tpl-13", "tpl-14", "tpl-20"],
     defaultHighlights: [
       "Verantwortungsbewusste Fahrweise",
       "Termintreue & Zuverlässigkeit",
@@ -912,7 +912,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Transport international & transit",
       ar: "الشحن الدولي والتخليص اللوجستي (Spedition)",
     },
-    recommendedTemplates: ["tpl-10", "tpl-02", "tpl-19"],
+    recommendedTemplates: ["tpl-13", "tpl-14", "tpl-20"],
     defaultHighlights: [
       "Internationale Transportkoordination",
       "Kommunikationsstärke & Organisation",
@@ -931,7 +931,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Éducateur / Éducatrice",
       ar: "التربية ورياض الأطفال (Erzieher/-in)",
     },
-    recommendedTemplates: ["tpl-12", "tpl-16", "tpl-20"],
+    recommendedTemplates: ["tpl-15", "tpl-16", "tpl-19"],
     defaultHighlights: [
       "Liebevolle & geduldige Begleitung",
       "Kreativität in der Pädagogik",
@@ -948,7 +948,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Assistant social / Petite enfance",
       ar: "مساعد اجتماعي ورعاية الأطفال",
     },
-    recommendedTemplates: ["tpl-12", "tpl-16", "tpl-05"],
+    recommendedTemplates: ["tpl-15", "tpl-16", "tpl-19"],
     defaultHighlights: [
       "Empathie & soziale Kompetenz",
       "Verlässliche Unterstützung im Alltag",
@@ -965,7 +965,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Éducateur spécialisé",
       ar: "التربية الخاصة والرعاية التأهيلية",
     },
-    recommendedTemplates: ["tpl-12", "tpl-05", "tpl-16"],
+    recommendedTemplates: ["tpl-15", "tpl-16", "tpl-19"],
     defaultHighlights: [
       "Wertschätzende Alltagsbegleitung",
       "Geduld & pädagogisches Feingefühl",
@@ -984,7 +984,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Coiffeur / Coiffeuse",
       ar: "الحلاقة وتصفيف الشعر (Friseur/-in)",
     },
-    recommendedTemplates: ["tpl-17", "tpl-08", "tpl-20"],
+    recommendedTemplates: ["tpl-17", "tpl-18", "tpl-20"],
     defaultHighlights: [
       "Stilgefühl & kreative Beratung",
       "Freundliche Kundenbetreuung",
@@ -1001,7 +1001,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Esthéticienne / Cosméticienne",
       ar: "التجميل والعناية بالبشرة (Kosmetik)",
     },
-    recommendedTemplates: ["tpl-20", "tpl-17", "tpl-08"],
+    recommendedTemplates: ["tpl-17", "tpl-18", "tpl-20"],
     defaultHighlights: [
       "Gepflegtes & herzliches Auftreten",
       "Hygienebewusste Behandlungen",
@@ -1018,7 +1018,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Opticien / Opticienne",
       ar: "البصريات وصناعة النظارات (Augenoptiker)",
     },
-    recommendedTemplates: ["tpl-09", "tpl-02", "tpl-16"],
+    recommendedTemplates: ["tpl-17", "tpl-18", "tpl-20"],
     defaultHighlights: [
       "Feinmechanische Präzision",
       "Kompetente & freundliche Beratung",
@@ -1035,7 +1035,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Technicien propreté & services",
       ar: "صيانة ونظافة المباني (Gebäudereiniger)",
     },
-    recommendedTemplates: ["tpl-03", "tpl-01", "tpl-18"],
+    recommendedTemplates: ["tpl-17", "tpl-18", "tpl-20"],
     defaultHighlights: [
       "Gründlichkeit & Hygienestandards",
       "Selbstständige & verlässliche Arbeit",
@@ -1054,7 +1054,7 @@ export const DECKBLATT_FIELDS: readonly DeckblattFieldOption[] = [
       fr: "Saisir un métier personnalisé...",
       ar: "كتابة تخصص أو مهنة أخرى...",
     },
-    recommendedTemplates: ["tpl-01", "tpl-02", "tpl-09"],
+    recommendedTemplates: ["tpl-19", "tpl-20", "tpl-12"],
     defaultHighlights: [
       "Hohe Lernbereitschaft & Motivation",
       "Zuverlässigkeit & Teamfähigkeit",

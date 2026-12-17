@@ -1,15 +1,15 @@
 /**
- * 20 Studio-Grade Professional German A4 Deckblatt Templates.
+ * 20 Agency-Grade Professional German A4 Deckblatt Templates —
+ * 2 Dedicated Signature Designs for Each of the 10 German Career Sectors.
  *
- * Each template defines a complete visual architecture (layout variant, photo
- * frame geometry, color tokens, typography hierarchy, and accent geometry) so
- * the AI enhances the template with subtle sector-matched backdrop texture and
- * crisp German cover copy instead of trying to draw text or faces from scratch.
- *
- * Shared by BOTH:
- *  - DeckblattStudioSheet (responsive HTML/CSS live A4 preview)
- *  - renderDeckblattStudioCanvas + exportDeckblattStudioPdf (1240×1754 print PNG & A4 PDF)
+ * Every template pairs:
+ *  - A bespoke sector assignment (`sectorId`) so each sector has 2 tailored
+ *    designs (typically one light/editorial + one bold/executive variant)
+ *  - One of 8 distinct DIN A4 layout architectures
+ *  - A dedicated vector motif/watermark rendered at crisp print resolution
+ *  - Refined typography pairing, portrait geometry, and curated luxury palette
  */
+import type { DeckblattSectorId } from "./fields";
 
 export type DeckblattTemplateCategory =
   | "classic"
@@ -19,22 +19,48 @@ export type DeckblattTemplateCategory =
   | "minimal";
 
 export type DeckblattLayoutVariant =
-  | "top-banner" // Full-width hero banner at top + centered photo overlapping card
-  | "left-rail" // Colored 34% left sidebar with photo & contact + crisp right editorial canvas
-  | "split-diagonal" // Diagonal color sweep top-left + modern asymmetric right photo
-  | "framed-editorial" // Elegant outer border frame + centered arch/rounded portrait
-  | "dark-hero" // Deep executive upper half with AI texture + crisp white lower contact sheet
-  | "side-stripe"; // Clean Swiss white sheet with bold vertical dual stripe on left
+  | "curved-canopy" // Sweeping editorial curved hero wave + halo portrait + floating cards
+  | "executive-sidebar" // Full-height structured left architectural rail + wide right editorial
+  | "luxury-frame" // Double metallic hairline frame + arched portrait + prestige header
+  | "diagonal-sweep" // Dynamic angled color band + offset studio portrait + crisp lower grid
+  | "midnight-glass" // Dramatic dark upper studio + luminous hairline + floating white sheet
+  | "blueprint-split" // Technical CAD upper band + left accent bar + side-by-side portrait & highlights
+  | "editorial-magazine" // High-fashion asymmetric Vogue/Swiss cover with dramatic typography
+  | "swiss-corridor"; // Clean International Typographic Style with dual vertical corridor
 
-export type DeckblattPhotoShape = "circle" | "rounded" | "arch" | "square";
+export type DeckblattPhotoShape = "circle" | "rounded" | "arch" | "portrait";
+
+export type DeckblattMotif =
+  | "medical-pulse"
+  | "medical-cross"
+  | "hospitality-diamond"
+  | "culinary-ornament"
+  | "it-circuit"
+  | "it-dotgrid"
+  | "cad-blueprint"
+  | "gear-precision"
+  | "architect-elevation"
+  | "bauhaus-blocks"
+  | "executive-pinstripe"
+  | "corporate-crest"
+  | "logistics-routes"
+  | "supply-grid"
+  | "botanical-arcs"
+  | "pedagogy-rings"
+  | "editorial-monogram"
+  | "luxury-medallion"
+  | "royal-chevron"
+  | "swiss-ruler";
 
 export interface DeckblattStudioTemplate {
   id: string;
   number: number;
   name: string;
+  sectorId: DeckblattSectorId;
   category: DeckblattTemplateCategory;
   layout: DeckblattLayoutVariant;
   photoShape: DeckblattPhotoShape;
+  motif: DeckblattMotif;
   serifTitle?: boolean;
   palette: {
     pageBg: string;
@@ -42,6 +68,7 @@ export interface DeckblattStudioTemplate {
     primary: string;
     primaryDeep: string;
     accent: string;
+    accentSoft: string;
     text: string;
     muted: string;
     onPrimary: string;
@@ -55,410 +82,531 @@ export const DECKBLATT_A4_WIDTH = 1240;
 export const DECKBLATT_A4_HEIGHT = 1754;
 
 export const DECKBLATT_STUDIO_TEMPLATES: readonly DeckblattStudioTemplate[] = [
+  // =========================================================================
+  // 1. HEALTH & NURSING (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-01",
     number: 1,
-    name: "Berlin Classic Navy",
-    category: "classic",
-    layout: "top-banner",
+    name: "Heidelberg Klinik Pure",
+    sectorId: "health",
+    category: "modern",
+    layout: "curved-canopy",
     photoShape: "circle",
+    motif: "medical-pulse",
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#F8FAFC",
-      primary: "#0F2544",
-      primaryDeep: "#09172B",
-      accent: "#C89B3C",
-      text: "#0F172A",
-      muted: "#475569",
+      cardBg: "#F2FBF9",
+      primary: "#0E6B64",
+      primaryDeep: "#094A45",
+      accent: "#14B8A6",
+      accentSoft: "#CCFBF1",
+      text: "#0F2F2D",
+      muted: "#4B6361",
       onPrimary: "#FFFFFF",
-      border: "#E2E8F0",
+      border: "#BCEAE2",
     },
-    backdropMood: "deep royal navy subtle architectural lines with soft warm gold light",
+    backdropMood:
+      "serene German hospital minimalism, calm emerald-teal soft curved light waves on bright pearl",
   },
   {
     id: "tpl-02",
     number: 2,
-    name: "München Executive Slate",
+    name: "Charité Care Executive",
+    sectorId: "health",
     category: "executive",
-    layout: "left-rail",
+    layout: "executive-sidebar",
     photoShape: "rounded",
+    motif: "medical-cross",
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#F8FAFC",
-      primary: "#1E293B",
-      primaryDeep: "#0F172A",
-      accent: "#3B82F6",
-      text: "#0F172A",
-      muted: "#475569",
+      cardBg: "#F4F9FC",
+      primary: "#103D54",
+      primaryDeep: "#0A2838",
+      accent: "#0EA5E9",
+      accentSoft: "#E0F2FE",
+      text: "#0F1E2B",
+      muted: "#4B5F70",
       onPrimary: "#F8FAFC",
-      border: "#E2E8F0",
+      border: "#CFE4F2",
     },
-    backdropMood: "modern Munich slate steel minimalism with crisp cool blue glow",
+    backdropMood:
+      "clinical medical navy-petrol architectural glass with gentle sky-blue light refractions",
   },
+
+  // =========================================================================
+  // 2. HOSPITALITY & GASTRONOMY (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-03",
     number: 3,
-    name: "Hamburg Maritime Blue",
-    category: "modern",
-    layout: "split-diagonal",
-    photoShape: "rounded",
+    name: "Grand Hotel Prestige",
+    sectorId: "hospitality",
+    category: "executive",
+    layout: "luxury-frame",
+    photoShape: "arch",
+    motif: "hospitality-diamond",
+    serifTitle: true,
     palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#F0F7FF",
-      primary: "#1D4ED8",
-      primaryDeep: "#1E3A8A",
-      accent: "#0EA5E9",
-      text: "#0F172A",
-      muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#DBEAFE",
+      pageBg: "#FCFBF7",
+      cardBg: "#F6F1E6",
+      primary: "#2C1E17",
+      primaryDeep: "#1B110C",
+      accent: "#B8893A",
+      accentSoft: "#F3E6CC",
+      text: "#241913",
+      muted: "#6B5A4E",
+      onPrimary: "#FDF8EE",
+      border: "#E2D4BC",
     },
-    backdropMood: "crisp maritime cobalt blue abstract diagonal waves, clean daylight",
+    backdropMood:
+      "five-star luxury European hotel lobby ambiance, deep espresso velvet and warm champagne gold sheen",
   },
   {
     id: "tpl-04",
     number: 4,
-    name: "Frankfurt Finance Charcoal",
-    category: "executive",
-    layout: "dark-hero",
-    photoShape: "square",
+    name: "Kulinarik Atelier Warm",
+    sectorId: "hospitality",
+    category: "creative",
+    layout: "diagonal-sweep",
+    photoShape: "circle",
+    motif: "culinary-ornament",
     serifTitle: true,
     palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#FAF9F6",
-      primary: "#18181B",
-      primaryDeep: "#09090B",
-      accent: "#D4AF37",
-      text: "#18181B",
-      muted: "#52525B",
-      onPrimary: "#FAFAFA",
-      border: "#E4E4E7",
+      pageBg: "#FFFDFA",
+      cardBg: "#FAF3EC",
+      primary: "#6E1E2B",
+      primaryDeep: "#4B111B",
+      accent: "#C88A3B",
+      accentSoft: "#F6E4CB",
+      text: "#231417",
+      muted: "#685055",
+      onPrimary: "#FFF9F5",
+      border: "#E9D2C8",
     },
-    backdropMood: "luxury Frankfurt banking charcoal dark silk texture with champagne gold sheen",
+    backdropMood:
+      "fine dining Michelin hospitality atmosphere, rich bordeaux and brushed warm bronze soft glow",
   },
+
+  // =========================================================================
+  // 3. IT, SOFTWARE & MEDIA (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-05",
     number: 5,
-    name: "Heidelberg Medical Teal",
+    name: "Berlin Tech Midnight",
+    sectorId: "it",
     category: "modern",
-    layout: "top-banner",
-    photoShape: "circle",
+    layout: "midnight-glass",
+    photoShape: "rounded",
+    motif: "it-circuit",
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#F0FDFA",
-      primary: "#0F766E",
-      primaryDeep: "#115E59",
-      accent: "#14B8A6",
-      text: "#134E4A",
+      cardBg: "#F2F7FF",
+      primary: "#0B1426",
+      primaryDeep: "#050A14",
+      accent: "#38BDF8",
+      accentSoft: "#DBEAFE",
+      text: "#0F172A",
       muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#CCFBF1",
+      onPrimary: "#F8FAFC",
+      border: "#CBD8EE",
     },
-    backdropMood: "calm clinical teal and soft mint geometric wave texture, pure daylight",
+    backdropMood:
+      "sleek dark midnight technology studio surface with subtle glowing cyan geometric circuit light",
   },
   {
     id: "tpl-06",
     number: 6,
-    name: "Bavaria Hospitality Gold",
-    category: "classic",
-    layout: "framed-editorial",
-    photoShape: "arch",
-    serifTitle: true,
+    name: "Silicon Minimal Grid",
+    sectorId: "it",
+    category: "minimal",
+    layout: "blueprint-split",
+    photoShape: "portrait",
+    motif: "it-dotgrid",
     palette: {
-      pageBg: "#FCFBF8",
-      cardBg: "#F5F1E8",
-      primary: "#3D2B1F",
-      primaryDeep: "#261911",
-      accent: "#B8860B",
-      text: "#291D16",
-      muted: "#6B5B4D",
-      onPrimary: "#FDF8EE",
-      border: "#E5DBC8",
+      pageBg: "#FFFFFF",
+      cardBg: "#F5F7FF",
+      primary: "#28266E",
+      primaryDeep: "#18164A",
+      accent: "#6366F1",
+      accentSoft: "#E0E7FF",
+      text: "#111827",
+      muted: "#4B5563",
+      onPrimary: "#FFFFFF",
+      border: "#D5DBFA",
     },
-    backdropMood: "warm luxury hotel espresso and champagne gold subtle plaster texture",
+    backdropMood:
+      "clean modern software design studio, indigo-slate subtle dot matrix and soft electric violet light",
   },
+
+  // =========================================================================
+  // 4. ENGINEERING, INDUSTRY & ELECTRICAL (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-07",
     number: 7,
-    name: "Stuttgart Engineering Steel",
+    name: "Stuttgart CAD Blueprint",
+    sectorId: "engineering",
     category: "modern",
-    layout: "side-stripe",
-    photoShape: "square",
+    layout: "blueprint-split",
+    photoShape: "portrait",
+    motif: "cad-blueprint",
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#F1F5F9",
-      primary: "#334155",
-      primaryDeep: "#1E293B",
+      cardBg: "#F1F6FA",
+      primary: "#163554",
+      primaryDeep: "#0D2238",
       accent: "#0284C7",
-      text: "#0F172A",
-      muted: "#475569",
+      accentSoft: "#E0F2FE",
+      text: "#0F1F2E",
+      muted: "#485E73",
       onPrimary: "#FFFFFF",
-      border: "#CBD5E1",
+      border: "#C7DCEB",
     },
-    backdropMood: "precision industrial steel grey and sky-blue technical wireframe lines",
+    backdropMood:
+      "German precision automotive engineering blueprint, deep Prussian blue with fine geometric technical lines",
   },
   {
     id: "tpl-08",
     number: 8,
-    name: "Köln Creative Coral",
-    category: "creative",
-    layout: "split-diagonal",
-    photoShape: "circle",
+    name: "Industrie Präzision",
+    sectorId: "engineering",
+    category: "executive",
+    layout: "swiss-corridor",
+    photoShape: "rounded",
+    motif: "gear-precision",
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#FFF7F5",
-      primary: "#C2410C",
-      primaryDeep: "#9A3412",
-      accent: "#FB923C",
-      text: "#1C1917",
-      muted: "#57534E",
+      cardBg: "#F3F5F8",
+      primary: "#273447",
+      primaryDeep: "#18212E",
+      accent: "#2563EB",
+      accentSoft: "#DBEAFE",
+      text: "#111827",
+      muted: "#4B5563",
       onPrimary: "#FFFFFF",
-      border: "#FED7AA",
+      border: "#CBD5E1",
     },
-    backdropMood: "modern editorial warm terracotta and coral soft abstract light curves",
+    backdropMood:
+      "brushed German titanium steel and cobalt industrial precision surface, clean studio lighting",
   },
+
+  // =========================================================================
+  // 5. CONSTRUCTION & SKILLED TRADES (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-09",
     number: 9,
-    name: "Zürich Minimal Ivory",
-    category: "minimal",
-    layout: "framed-editorial",
-    photoShape: "rounded",
+    name: "Meister Handwerk Copper",
+    sectorId: "construction",
+    category: "executive",
+    layout: "executive-sidebar",
+    photoShape: "portrait",
+    motif: "architect-elevation",
     palette: {
-      pageBg: "#FAFAF9",
-      cardBg: "#FFFFFF",
-      primary: "#1C1917",
-      primaryDeep: "#0C0A09",
-      accent: "#78716C",
+      pageBg: "#FFFFFF",
+      cardBg: "#FAF6F1",
+      primary: "#232120",
+      primaryDeep: "#141312",
+      accent: "#C26A27",
+      accentSoft: "#FBE9D7",
       text: "#1C1917",
       muted: "#57534E",
-      onPrimary: "#FFFFFF",
-      border: "#D6D3D1",
+      onPrimary: "#FAF6F1",
+      border: "#E5D8CA",
     },
-    backdropMood: "Swiss minimalist warm ivory paper texture with ultra-subtle hairline light",
+    backdropMood:
+      "modern German architecture studio, matte dark basalt and warm brushed copper structural lines",
   },
   {
     id: "tpl-10",
     number: 10,
-    name: "Düsseldorf Corporate Indigo",
-    category: "executive",
-    layout: "top-banner",
+    name: "Bauhaus Struktur",
+    sectorId: "construction",
+    category: "creative",
+    layout: "swiss-corridor",
     photoShape: "rounded",
+    motif: "bauhaus-blocks",
     palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#EEF2FF",
-      primary: "#312E81",
-      primaryDeep: "#1E1B4B",
-      accent: "#6366F1",
-      text: "#1E1B4B",
-      muted: "#475569",
+      pageBg: "#FDFCF9",
+      cardBg: "#F5F2EB",
+      primary: "#1D3C6A",
+      primaryDeep: "#122645",
+      accent: "#C85A2B",
+      accentSoft: "#FBE5DA",
+      text: "#18181B",
+      muted: "#52525B",
       onPrimary: "#FFFFFF",
-      border: "#C7D2FE",
+      border: "#DED8CB",
     },
-    backdropMood: "refined deep indigo corporate glass reflections with soft violet glow",
+    backdropMood:
+      "authentic German Bauhaus architectural minimalism, cobalt slate and warm terracotta geometric planes",
   },
+
+  // =========================================================================
+  // 6. BUSINESS, RETAIL & OFFICE (2 dedicated templates)
+  // =========================================================================
   {
     id: "tpl-11",
     number: 11,
-    name: "Leipzig Bauhaus Grid",
-    category: "creative",
-    layout: "side-stripe",
-    photoShape: "square",
+    name: "Frankfurt Banking Gold",
+    sectorId: "business",
+    category: "executive",
+    layout: "midnight-glass",
+    photoShape: "portrait",
+    motif: "executive-pinstripe",
+    serifTitle: true,
     palette: {
       pageBg: "#FFFFFF",
-      cardBg: "#F8FAFC",
-      primary: "#1E40AF",
-      primaryDeep: "#1E3A8A",
-      accent: "#EAB308",
-      text: "#0F172A",
-      muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#CBD5E1",
+      cardBg: "#F9F8F5",
+      primary: "#171A21",
+      primaryDeep: "#0D0F14",
+      accent: "#C69B46",
+      accentSoft: "#F5ECD7",
+      text: "#171A21",
+      muted: "#525866",
+      onPrimary: "#FAFAFA",
+      border: "#E2DFD7",
     },
-    backdropMood: "authentic German Bauhaus geometric cobalt blue and warm yellow accents",
+    backdropMood:
+      "Frankfurt financial district executive dark slate texture with ultra-subtle champagne gold pinstripe glow",
   },
   {
     id: "tpl-12",
     number: 12,
-    name: "Freiburg Eco Emerald",
-    category: "modern",
-    layout: "left-rail",
-    photoShape: "circle",
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#ECFDF5",
-      primary: "#065F46",
-      primaryDeep: "#064E3B",
-      accent: "#10B981",
-      text: "#064E3B",
-      muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#A7F3D0",
-    },
-    backdropMood: "fresh Black Forest emerald and soft sage organic geometric light",
-  },
-  {
-    id: "tpl-13",
-    number: 13,
-    name: "Dresden Royal Burgundy",
+    name: "München Corporate Navy",
+    sectorId: "business",
     category: "classic",
-    layout: "dark-hero",
-    photoShape: "arch",
-    serifTitle: true,
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#FDF2F4",
-      primary: "#6B1D30",
-      primaryDeep: "#4C1020",
-      accent: "#D97706",
-      text: "#1F1216",
-      muted: "#57474C",
-      onPrimary: "#FFF8F9",
-      border: "#F3D1DA",
-    },
-    backdropMood: "refined deep burgundy silk editorial texture with soft warm bronze light",
-  },
-  {
-    id: "tpl-14",
-    number: 14,
-    name: "Hannover Tech Midnight",
-    category: "modern",
-    layout: "dark-hero",
-    photoShape: "rounded",
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#F0F9FF",
-      primary: "#0B162C",
-      primaryDeep: "#050B17",
-      accent: "#38BDF8",
-      text: "#0F172A",
-      muted: "#475569",
-      onPrimary: "#F8FAFC",
-      border: "#BAE6FD",
-    },
-    backdropMood: "sleek midnight dark navy technology surface with subtle cyan light beams",
-  },
-  {
-    id: "tpl-15",
-    number: 15,
-    name: "Nürnberg Craft Copper",
-    category: "creative",
-    layout: "left-rail",
-    photoShape: "square",
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#FAF6F2",
-      primary: "#292524",
-      primaryDeep: "#1C1917",
-      accent: "#B45309",
-      text: "#1C1917",
-      muted: "#57534E",
-      onPrimary: "#FAF6F2",
-      border: "#E7DDD3",
-    },
-    backdropMood: "warm handcrafted anthracite and brushed copper metallic minimalist texture",
-  },
-  {
-    id: "tpl-16",
-    number: 16,
-    name: "Bremen Nordic Mist",
-    category: "minimal",
-    layout: "top-banner",
+    layout: "luxury-frame",
     photoShape: "circle",
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#F1F5F9",
-      primary: "#3B6E8C",
-      primaryDeep: "#274C63",
-      accent: "#7DD3FC",
-      text: "#0F172A",
-      muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#E2E8F0",
-    },
-    backdropMood: "calm Scandinavian Nordic mist blue and airy soft white light gradients",
-  },
-  {
-    id: "tpl-17",
-    number: 17,
-    name: "Wien Editorial Mono",
-    category: "minimal",
-    layout: "side-stripe",
-    photoShape: "arch",
-    serifTitle: true,
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#F4F4F5",
-      primary: "#111827",
-      primaryDeep: "#030712",
-      accent: "#6B7280",
-      text: "#111827",
-      muted: "#4B5563",
-      onPrimary: "#FFFFFF",
-      border: "#D1D5DB",
-    },
-    backdropMood: "high-fashion Viennese monochrome architectural marble and soft light",
-  },
-  {
-    id: "tpl-18",
-    number: 18,
-    name: "Aachen Precision Cobalt",
-    category: "modern",
-    layout: "side-stripe",
-    photoShape: "rounded",
-    palette: {
-      pageBg: "#FFFFFF",
-      cardBg: "#EFF6FF",
-      primary: "#1E3A8A",
-      primaryDeep: "#172554",
-      accent: "#2563EB",
-      text: "#0F172A",
-      muted: "#475569",
-      onPrimary: "#FFFFFF",
-      border: "#BFDBFE",
-    },
-    backdropMood: "clean German university cobalt blue engineering precision lines",
-  },
-  {
-    id: "tpl-19",
-    number: 19,
-    name: "Bonn Diplomatic Sapphire",
-    category: "classic",
-    layout: "framed-editorial",
-    photoShape: "circle",
+    motif: "corporate-crest",
     serifTitle: true,
     palette: {
       pageBg: "#FFFFFF",
       cardBg: "#F4F7FB",
-      primary: "#1B365D",
-      primaryDeep: "#102340",
-      accent: "#3B82F6",
-      text: "#102340",
-      muted: "#475569",
+      primary: "#13294B",
+      primaryDeep: "#0B1A33",
+      accent: "#2B6CB0",
+      accentSoft: "#DBEAFE",
+      text: "#0F1D33",
+      muted: "#4A5C73",
       onPrimary: "#FFFFFF",
-      border: "#D3DFEE",
+      border: "#D2DFEE",
     },
-    backdropMood: "diplomatic sapphire blue classic fine paper grain with subtle crest glow",
+    backdropMood:
+      "timeless Munich corporate headquarters navy-sapphire subtle architectural light, crisp formal elegance",
+  },
+
+  // =========================================================================
+  // 7. LOGISTICS, WAREHOUSE & TRANSPORT (2 dedicated templates)
+  // =========================================================================
+  {
+    id: "tpl-13",
+    number: 13,
+    name: "Hamburg Cargo Cobalt",
+    sectorId: "logistics",
+    category: "modern",
+    layout: "diagonal-sweep",
+    photoShape: "rounded",
+    motif: "logistics-routes",
+    palette: {
+      pageBg: "#FFFFFF",
+      cardBg: "#F0F6FF",
+      primary: "#184185",
+      primaryDeep: "#0F2B5C",
+      accent: "#0EA5E9",
+      accentSoft: "#E0F2FE",
+      text: "#0F1E36",
+      muted: "#475973",
+      onPrimary: "#FFFFFF",
+      border: "#CCE0FA",
+    },
+    backdropMood:
+      "modern Hamburg maritime logistics cobalt blue abstract speed lines and clean geometric horizons",
+  },
+  {
+    id: "tpl-14",
+    number: 14,
+    name: "Global Supply Slate",
+    sectorId: "logistics",
+    category: "executive",
+    layout: "executive-sidebar",
+    photoShape: "portrait",
+    motif: "supply-grid",
+    palette: {
+      pageBg: "#FFFFFF",
+      cardBg: "#F3F7FA",
+      primary: "#1E2F42",
+      primaryDeep: "#121E2B",
+      accent: "#0D9488",
+      accentSoft: "#CCFBF1",
+      text: "#111C29",
+      muted: "#4A5E72",
+      onPrimary: "#F8FAFC",
+      border: "#D0DDE8",
+    },
+    backdropMood:
+      "structured global freight network slate navy with crisp teal parallel architectural corridors",
+  },
+
+  // =========================================================================
+  // 8. SOCIAL CARE & EDUCATION (2 dedicated templates)
+  // =========================================================================
+  {
+    id: "tpl-15",
+    number: 15,
+    name: "Freiburg Harmonie Sage",
+    sectorId: "education",
+    category: "modern",
+    layout: "curved-canopy",
+    photoShape: "circle",
+    motif: "botanical-arcs",
+    palette: {
+      pageBg: "#FFFEFB",
+      cardBg: "#F2F8F4",
+      primary: "#235946",
+      primaryDeep: "#173D30",
+      accent: "#3B9A77",
+      accentSoft: "#D6F2E5",
+      text: "#183329",
+      muted: "#4E685E",
+      onPrimary: "#FFFFFF",
+      border: "#C7E3D4",
+    },
+    backdropMood:
+      "warm organic Freiburg forest sage green gentle curved daylight waves, calm welcoming atmosphere",
+  },
+  {
+    id: "tpl-16",
+    number: 16,
+    name: "Pädagogik Licht",
+    sectorId: "education",
+    category: "minimal",
+    layout: "luxury-frame",
+    photoShape: "arch",
+    motif: "pedagogy-rings",
+    palette: {
+      pageBg: "#FFFFFF",
+      cardBg: "#F3F8FC",
+      primary: "#2F5D7C",
+      primaryDeep: "#1E4057",
+      accent: "#60A5FA",
+      accentSoft: "#DBEAFE",
+      text: "#173042",
+      muted: "#51697A",
+      onPrimary: "#FFFFFF",
+      border: "#CFE2F0",
+    },
+    backdropMood:
+      "airy Scandinavian education studio soft sky blue and ivory concentric serene light arcs",
+  },
+
+  // =========================================================================
+  // 9. BEAUTY, OPTICS & SERVICES (2 dedicated templates)
+  // =========================================================================
+  {
+    id: "tpl-17",
+    number: 17,
+    name: "Atelier Vogue Noir",
+    sectorId: "beauty_service",
+    category: "creative",
+    layout: "editorial-magazine",
+    photoShape: "arch",
+    motif: "editorial-monogram",
+    serifTitle: true,
+    palette: {
+      pageBg: "#FAF9F7",
+      cardBg: "#F2EFEA",
+      primary: "#141414",
+      primaryDeep: "#080808",
+      accent: "#B8935A",
+      accentSoft: "#EFE6D5",
+      text: "#141414",
+      muted: "#57534E",
+      onPrimary: "#FFFFFF",
+      border: "#DDD6CA",
+    },
+    backdropMood:
+      "high-fashion Viennese editorial cover minimalism, ivory linen marble and sleek matte black accent",
+  },
+  {
+    id: "tpl-18",
+    number: 18,
+    name: "Potsdam Rose & Sand",
+    sectorId: "beauty_service",
+    category: "minimal",
+    layout: "curved-canopy",
+    photoShape: "arch",
+    motif: "luxury-medallion",
+    serifTitle: true,
+    palette: {
+      pageBg: "#FDFBF9",
+      cardBg: "#F7F1EB",
+      primary: "#5E463B",
+      primaryDeep: "#3F2E26",
+      accent: "#C48B73",
+      accentSoft: "#F5E4DC",
+      text: "#2B1F1A",
+      muted: "#6F5B52",
+      onPrimary: "#FFFDFB",
+      border: "#E8D9CE",
+    },
+    backdropMood:
+      "refined luxury salon studio warm sandstone, soft blush-bronze silk light and minimalist curves",
+  },
+
+  // =========================================================================
+  // 10. UNIVERSAL / CUSTOM (2 flagship timeless templates)
+  // =========================================================================
+  {
+    id: "tpl-19",
+    number: 19,
+    name: "Berlin Signature Royal",
+    sectorId: "custom",
+    category: "classic",
+    layout: "midnight-glass",
+    photoShape: "circle",
+    motif: "royal-chevron",
+    serifTitle: true,
+    palette: {
+      pageBg: "#FFFFFF",
+      cardBg: "#F5F7FB",
+      primary: "#0E2240",
+      primaryDeep: "#071326",
+      accent: "#C99A3B",
+      accentSoft: "#F5E9CE",
+      text: "#0F1C30",
+      muted: "#4B5C73",
+      onPrimary: "#FFFFFF",
+      border: "#D4DFEE",
+    },
+    backdropMood:
+      "flagship Berlin royal navy architectural studio with subtle brushed gold geometric light",
   },
   {
     id: "tpl-20",
     number: 20,
-    name: "Potsdam Warm Sand",
+    name: "Zürich Swiss Timeless",
+    sectorId: "custom",
     category: "minimal",
-    layout: "split-diagonal",
-    photoShape: "arch",
+    layout: "editorial-magazine",
+    photoShape: "portrait",
+    motif: "swiss-ruler",
     palette: {
-      pageBg: "#FCFBF9",
-      cardBg: "#F4EFE6",
-      primary: "#6B5744",
-      primaryDeep: "#4A3B2D",
-      accent: "#C2956E",
-      text: "#2C221A",
-      muted: "#6B5B4D",
+      pageBg: "#FFFFFF",
+      cardBg: "#F6F7F9",
+      primary: "#18181B",
+      primaryDeep: "#09090B",
+      accent: "#2563EB",
+      accentSoft: "#DBEAFE",
+      text: "#111827",
+      muted: "#52525B",
       onPrimary: "#FFFFFF",
-      border: "#E6DDD0",
+      border: "#E4E4E7",
     },
-    backdropMood: "warm sandstone beige and soft cream editorial natural daylight texture",
+    backdropMood:
+      "museum-grade Swiss International Typographic minimalism, crisp alabaster paper and subtle slate rule",
   },
 ] as const;
 
@@ -469,4 +617,11 @@ export function getDeckblattStudioTemplate(
     DECKBLATT_STUDIO_TEMPLATES.find((t) => t.id === id) ??
     DECKBLATT_STUDIO_TEMPLATES[0]
   );
+}
+
+/** Return the 2 bespoke Deckblatt templates designed specifically for a sector. */
+export function getTemplatesForSector(
+  sectorId: DeckblattSectorId,
+): readonly DeckblattStudioTemplate[] {
+  return DECKBLATT_STUDIO_TEMPLATES.filter((t) => t.sectorId === sectorId);
 }

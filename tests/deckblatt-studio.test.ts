@@ -9,24 +9,33 @@ import {
 import {
   DECKBLATT_STUDIO_TEMPLATES,
   getDeckblattStudioTemplate,
+  getTemplatesForSector,
 } from "@/lib/deckblatt-studio/templates";
 import { generateDeckblattStudioDesign } from "@/lib/deckblatt-studio/ai-engine";
 
 vi.mock("server-only", () => ({}));
 
 describe("Deckblatt Studio — 20 templates & comprehensive German career fields", () => {
-  it("bundles exactly 20 unique professional Deckblatt templates across all categories and layouts", () => {
+  it("bundles exactly 20 unique professional Deckblatt templates (2 dedicated per sector across 8 layouts)", () => {
     expect(DECKBLATT_STUDIO_TEMPLATES).toHaveLength(20);
     const ids = new Set(DECKBLATT_STUDIO_TEMPLATES.map((t) => t.id));
     expect(ids.size).toBe(20);
 
     const layouts = new Set(DECKBLATT_STUDIO_TEMPLATES.map((t) => t.layout));
-    expect(layouts.size).toBe(6);
+    expect(layouts.size).toBe(8);
+
+    const motifs = new Set(DECKBLATT_STUDIO_TEMPLATES.map((t) => t.motif));
+    expect(motifs.size).toBe(20);
 
     const categories = new Set(
       DECKBLATT_STUDIO_TEMPLATES.map((t) => t.category),
     );
     expect(categories.size).toBe(5);
+
+    for (const sector of DECKBLATT_SECTORS) {
+      const pair = getTemplatesForSector(sector.id);
+      expect(pair, `sector ${sector.id}`).toHaveLength(2);
+    }
   });
 
   it("covers all 10 German career sectors with 45+ real professions and valid template recommendations", () => {
