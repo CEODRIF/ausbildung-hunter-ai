@@ -1388,7 +1388,21 @@ export async function fetchOpportunityWindow(
   let sourceTotal = Number.MAX_SAFE_INTEGER;
   let exhausted = false;
   let degraded = false;
-  for (let page = 1; page <= SCAN_MAX_PAGES; page++) {
+
+  const ingestPage = (raw: RawRecord, page: number): boolean => {
+    const counted = Number(raw.maxErgebnisse);
+    if (Number.isFinite(counted) && counted >= 0) sourceTotal = counted;
+    const items = Array.isArray(raw.ergebnisliste) ? raw.ergebnisliste : [];
+    for (const item of items) {
+      const normalized = normalizeSearchItem(item, params.goal);
+      if (!normalized || seen.has(normalized.id)) continue;
+      seen.add(normalized.id);
+      rawWindow.push(normalized);
+    }
+    return items.length < SCAN_PAGE_SIZE || page * SCAN_PAGE_SIZE >= sourceTotal;
+  };
+
+  const fetchScanPage = (page: number): Promise<RawRecord> => {
     const query = buildSearchQuery({
       goal: params.goal,
       keyword: params.keyword,
@@ -1401,35 +1415,62 @@ export async function fetchOpportunityWindow(
       page,
       size: SCAN_PAGE_SIZE,
     });
-    let raw: RawRecord;
-    try {
-      raw = await fetchBaJson(`${SEARCH_URL}?${query.toString()}`, {
-        label: "scan",
-      });
-    } catch (error) {
-      // Controlled partial success: when a LATER page fails after controlled
-      // retries, the already-collected real results are served as a degraded
-      // (partial) window instead of failing the whole search. A first-page
-      // failure (no data) and non-retryable failures (blocked/challenged)
-      // still propagate.
-      if (page > 1 && error instanceof BaFetchFailure && error.retryable) {
-        degraded = true;
-        break;
+    return fetchBaJson(`${SEARCH_URL}?${query.toString()}`, {
+      label: "scan",
+    });
+  };
+
+  // Fetch page 1 first: learns exact `sourceTotal` and handles first-page
+  // failures (no partial data) cleanly before fanning out parallel waves.
+  const firstRaw = await fetchScanPage(1);
+  if (ingestPage(firstRaw, 1)) {
+    exhausted = true;
+  } else {
+    const targetMaxPage = Math.min(
+      SCAN_MAX_PAGES,
+      Math.max(1, Math.ceil(sourceTotal / SCAN_PAGE_SIZE)),
+    );
+    const SCAN_WAVE_CONCURRENCY = 4;
+    for (
+      let waveStart = 2;
+      waveStart <= targetMaxPage;
+      waveStart += SCAN_WAVE_CONCURRENCY
+    ) {
+      const wavePages: number[] = [];
+      for (
+        let p = waveStart;
+        p < waveStart + SCAN_WAVE_CONCURRENCY && p <= targetMaxPage;
+        p++
+      ) {
+        wavePages.push(p);
       }
-      throw error;
-    }
-    const counted = Number(raw.maxErgebnisse);
-    if (Number.isFinite(counted) && counted >= 0) sourceTotal = counted;
-    const items = Array.isArray(raw.ergebnisliste) ? raw.ergebnisliste : [];
-    for (const item of items) {
-      const normalized = normalizeSearchItem(item, params.goal);
-      if (!normalized || seen.has(normalized.id)) continue;
-      seen.add(normalized.id);
-      rawWindow.push(normalized);
-    }
-    if (items.length < SCAN_PAGE_SIZE || page * SCAN_PAGE_SIZE >= sourceTotal) {
-      exhausted = true;
-      break;
+      const settled = await Promise.allSettled(
+        wavePages.map((p) => fetchScanPage(p)),
+      );
+      let stopScanning = false;
+      for (let i = 0; i < settled.length; i++) {
+        const entry = settled[i];
+        const page = wavePages[i];
+        if (entry.status === "rejected") {
+          const error = entry.reason;
+          // Controlled partial success: when a LATER page fails after controlled
+          // retries, the already-collected real results are served as a degraded
+          // (partial) window instead of failing the whole search. Non-retryable
+          // failures (blocked/challenged) still propagate.
+          if (error instanceof BaFetchFailure && error.retryable) {
+            degraded = true;
+            stopScanning = true;
+            break;
+          }
+          throw error;
+        }
+        if (ingestPage(entry.value, page)) {
+          exhausted = true;
+          stopScanning = true;
+          break;
+        }
+      }
+      if (stopScanning) break;
     }
   }
   // REAL option counts: every post-filter applied EXCEPT freshness/beginn

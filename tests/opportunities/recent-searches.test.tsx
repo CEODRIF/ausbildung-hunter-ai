@@ -190,4 +190,55 @@ describe("OpportunitySearch recent-searches dropdown", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(loadRecentSearches(recentSearchesStorageKey("u-2"))).toEqual([]);
   });
+
+  it("does not search while typing until the user clicks Search or submits, and hides the 10,000 source-limit label", async () => {
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [],
+        page: 1,
+        total: 202607,
+        scan_truncated: false,
+        mode: "upstream",
+        match_available: false,
+      }),
+      headers: new Headers(),
+    }));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    render(
+      <I18nProvider>
+        <OpportunitySearch defaultGoal="ausbildung" initialUrlState="" userId="u-3" />
+      </I18nProvider>,
+    );
+
+    // Wait for initial mount fetch to settle:
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    // Source-limit label must NOT appear even for 202,607 results:
+    expect(screen.queryByText(/10[.,]000/)).not.toBeInTheDocument();
+
+    fetchSpy.mockClear();
+
+    const keywordInput = screen.getByRole("combobox", { name: /Stichwort/ });
+    const roleInput = screen.getByRole("textbox", { name: /Beruf/ });
+    const companyInput = screen.getByRole("textbox", { name: /Unternehmen/ });
+
+    fireEvent.change(keywordInput, { target: { value: "Koch" } });
+    fireEvent.change(roleInput, { target: { value: "Koch" } });
+    fireEvent.change(companyInput, { target: { value: "Hotel" } });
+
+    // Even after waiting longer than the old 400ms debounce, ZERO searches fire:
+    await new Promise((r) => setTimeout(r, 500));
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Clicking the Search submit button fires the search immediately:
+    const submitBtn = screen.getByRole("button", { name: "Suchen" });
+    fireEvent.click(submitBtn);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const calledUrl = String((fetchSpy.mock.calls[0] as unknown[])[0]);
+    expect(calledUrl).toContain("q=Koch");
+    expect(calledUrl).toContain("role=Koch");
+    expect(calledUrl).toContain("company=Hotel");
+  });
 });

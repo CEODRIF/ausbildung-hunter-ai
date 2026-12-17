@@ -159,7 +159,48 @@ export function buildEmailScanCacheKey(
   return offset > 0 ? `${base}:off${offset}` : base;
 }
 
+const isL1CacheEnabled = () => !process.env.VITEST;
+
+interface L1Entry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const L1_WINDOW_MAX = 120;
+const L1_DETAILS_MAX = 600;
+const L1_DETAILS_TTL_MS = 30 * 60 * 1000;
+const windowL1Cache = new Map<string, L1Entry<CachePayload>>();
+const detailsL1Cache = new Map<string, L1Entry<Opportunity>>();
+
+function l1Get<T>(cache: Map<string, L1Entry<T>>, key: string): T | null {
+  if (!isL1CacheEnabled()) return null;
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    cache.delete(key);
+    return null;
+  }
+  return entry.value;
+}
+
+function l1Set<T>(
+  cache: Map<string, L1Entry<T>>,
+  key: string,
+  value: T,
+  ttlMs: number,
+  maxSize: number,
+): void {
+  if (!isL1CacheEnabled()) return;
+  if (cache.size >= maxSize) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
 async function readCachedPayload(key: string): Promise<CachePayload | null> {
+  const mem = l1Get(windowL1Cache, key);
+  if (mem) return mem;
   const admin = createAdminClient();
   // Column is `results` (jsonb) per supabase/migrations/20260927060000_opportunities.sql.
   const { data, error } = await admin
@@ -172,6 +213,13 @@ async function readCachedPayload(key: string): Promise<CachePayload | null> {
   if (error || !data || !data.results) return null;
   const parsed = cachePayloadSchema.safeParse(data.results);
   if (!parsed.success) return null;
+  l1Set(
+    windowL1Cache,
+    key,
+    parsed.data,
+    parsed.data.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
+    L1_WINDOW_MAX,
+  );
   return parsed.data;
 }
 
@@ -180,6 +228,7 @@ async function writeCachedPayload(
   payload: CachePayload,
   ttlMs: number = CACHE_TTL_MS,
 ) {
+  l1Set(windowL1Cache, key, payload, ttlMs, L1_WINDOW_MAX);
   const admin = createAdminClient();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
@@ -290,13 +339,14 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
 
 /** Bounded contact enrichment for the CURRENT page only. */
 const CONTACT_ENRICH_MAX_ITEMS = 20;
-const CONTACT_ENRICH_CONCURRENCY = 8;
-const EMAIL_SCAN_ENRICH_CONCURRENCY = 12;
+const CONTACT_ENRICH_CONCURRENCY = 14;
+const EMAIL_SCAN_ENRICH_CONCURRENCY = 16;
+const PAGE_ENRICH_DEADLINE_MS = 4500;
 const BATCH_DETAIL_FETCH_OPTIONS = {
-  timeoutMs: 5500,
+  timeoutMs: 3800,
   maxAttempts: 2,
-  deadlineMs: 9000,
-  backoffBaseMs: 300,
+  deadlineMs: 6000,
+  backoffBaseMs: 150,
   label: "details",
 } as const;
 
@@ -306,7 +356,16 @@ async function readCachedDetailsBatch(
   const found = new Map<string, Opportunity>();
   if (ids.length === 0) return found;
   const keyToId = new Map<string, string>();
-  for (const id of ids) keyToId.set(detailsCacheKey(id), id);
+  for (const id of ids) {
+    const key = detailsCacheKey(id);
+    const mem = l1Get(detailsL1Cache, key);
+    if (mem) {
+      found.set(id, mem);
+    } else {
+      keyToId.set(key, id);
+    }
+  }
+  if (keyToId.size === 0) return found;
   try {
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -321,7 +380,16 @@ async function readCachedDetailsBatch(
       const id = keyToId.get(row.cache_key);
       if (!id) continue;
       const parsed = opportunitySchema.safeParse(row.results);
-      if (parsed.success) found.set(id, parsed.data);
+      if (parsed.success) {
+        found.set(id, parsed.data);
+        l1Set(
+          detailsL1Cache,
+          row.cache_key,
+          parsed.data,
+          L1_DETAILS_TTL_MS,
+          L1_DETAILS_MAX,
+        );
+      }
     }
   } catch {
     // Cache failure must never break contact enrichment.
@@ -333,6 +401,15 @@ async function writeCachedDetailsBatch(
   entries: ReadonlyArray<{ id: string; opportunity: Opportunity }>,
 ): Promise<void> {
   if (entries.length === 0) return;
+  for (const { id, opportunity } of entries) {
+    l1Set(
+      detailsL1Cache,
+      detailsCacheKey(id),
+      opportunity,
+      L1_DETAILS_TTL_MS,
+      L1_DETAILS_MAX,
+    );
+  }
   try {
     const admin = createAdminClient();
     const expiresAt = new Date(Date.now() + DETAILS_CACHE_TTL_MS).toISOString();
@@ -467,6 +544,7 @@ async function enrichContactForPage(
   if (targets.length === 0) return results;
   const { items } = await enrichContactBatch(targets, {
     concurrency: CONTACT_ENRICH_CONCURRENCY,
+    deadline: Date.now() + PAGE_ENRICH_DEADLINE_MS,
     batchFast: true,
   });
   if (results.length <= CONTACT_ENRICH_MAX_ITEMS) return items;
@@ -493,7 +571,13 @@ export async function searchOpportunities(
   auth: { userId: string } | null,
   options: { enrichContact?: boolean } = {},
 ): Promise<OpportunitySearchResponse> {
-  let payload = await fetchWindow(params);
+  // Fetch the opportunity window and candidate profile in parallel so profile
+  // lookup never adds a sequential round-trip on top of upstream/cache fetch.
+  const [initialPayload, candidate] = await Promise.all([
+    fetchWindow(params),
+    params.match && auth ? getCandidateProfile(auth.userId) : Promise.resolve(null),
+  ]);
+  let payload = initialPayload;
 
   // Stale upstream page (an old shared URL, or a page beyond the source
   // total): the source returns an EMPTY page while total > 0 — that would
@@ -511,8 +595,6 @@ export async function searchOpportunities(
     healedToFirst = true;
   }
 
-  const candidate =
-    params.match && auth ? await getCandidateProfile(auth.userId) : null;
   const matchAvailable = candidate !== null;
   const filter_counts = payload.filter_counts ?? null;
 
@@ -634,7 +716,7 @@ async function writeCachedEmailScan(
 export const EMAIL_SCAN_PAGE_SIZE = 50;
 export const EMAIL_SCAN_MAX_PAGES = EMAIL_SCAN_LIMIT / EMAIL_SCAN_PAGE_SIZE;
 const EMAIL_SCAN_DEADLINE_MS = 24_000;
-const EMAIL_SCAN_PAGE_WAVE = 2;
+const EMAIL_SCAN_PAGE_WAVE = 3;
 
 export async function scanEmailOffers(
   params: OpportunitySearchParams,
@@ -840,6 +922,9 @@ function detailsCacheKey(key: string): string {
 }
 
 async function readCachedDetails(key: string): Promise<Opportunity | null> {
+  const cacheKey = detailsCacheKey(key);
+  const mem = l1Get(detailsL1Cache, cacheKey);
+  if (mem) return mem;
   try {
     const admin = createAdminClient();
     // Column is `results` (jsonb) per
@@ -847,13 +932,21 @@ async function readCachedDetails(key: string): Promise<Opportunity | null> {
     const { data, error } = await admin
       .from("opportunity_cache")
       .select("results")
-      .eq("cache_key", detailsCacheKey(key))
+      .eq("cache_key", cacheKey)
       .eq("schema_version", OPPORTUNITY_SCHEMA_VERSION)
       .gte("expires_at", new Date().toISOString())
       .maybeSingle();
     if (error || !data || !data.results) return null;
     const parsed = opportunitySchema.safeParse(data.results);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) return null;
+    l1Set(
+      detailsL1Cache,
+      cacheKey,
+      parsed.data,
+      L1_DETAILS_TTL_MS,
+      L1_DETAILS_MAX,
+    );
+    return parsed.data;
   } catch {
     // The cache is an optimization — a cache failure must never break the
     // lookup itself.
@@ -862,13 +955,15 @@ async function readCachedDetails(key: string): Promise<Opportunity | null> {
 }
 
 async function writeCachedDetails(key: string, opportunity: Opportunity) {
+  const cacheKey = detailsCacheKey(key);
+  l1Set(detailsL1Cache, cacheKey, opportunity, L1_DETAILS_TTL_MS, L1_DETAILS_MAX);
   try {
     const admin = createAdminClient();
     const now = new Date();
     const { error } = await admin.from("opportunity_cache").upsert({
-      cache_key: detailsCacheKey(key),
+      cache_key: cacheKey,
       provider: "arbeitsagentur",
-      normalized_query: detailsCacheKey(key),
+      normalized_query: cacheKey,
       results: opportunity,
       expires_at: new Date(now.getTime() + DETAILS_CACHE_TTL_MS).toISOString(),
       schema_version: OPPORTUNITY_SCHEMA_VERSION,

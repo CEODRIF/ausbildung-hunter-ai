@@ -523,7 +523,18 @@ export function OpportunitySearch({
   }, [state]);
   const searchSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Short-lived in-memory client response cache (3 min, bypassed in unit tests)
+  // so flipping pages, switching recent searches, or re-applying filters is 0ms.
+  const clientCacheRef = useRef<
+    Map<
+      string,
+      {
+        expiresAt: number;
+        emailScan: boolean;
+        data: OpportunitySearchResponse | EmailScanResponse;
+      }
+    >
+  >(new Map());
 
   // "Back to jobs" restores the reader's PLACE, not just their query: once
   // the restored page's cards render, scroll the offer they were reading into
@@ -564,76 +575,20 @@ export function OpportunitySearch({
     return () => clearTimeout(timer);
   }, [pathname]);
 
-  const search = useCallback(async (next: SearchUrlState) => {
-    // Every search supersedes the previous one: abort the in-flight request
-    // and ignore stale responses — an out-of-order answer from an older
-    // query must never overwrite the newest results.
-    const seq = ++searchSeqRef.current;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setLoading(true);
-    setError(null);
-    setSourceStatus(null);
-    try {
-      // "Add to application only" is NOT a search filter: the source's
-      // listing carries no e-mail, so the server scans the first result
-      // pages of THIS exact search and returns only the real e-mail offers.
-      const emailScan = next.contact_email === "available";
-      const query = new URLSearchParams({
-        goal: next.goal,
-        ...(emailScan
-          ? {}
-          : { page: String(next.page), pageSize: String(PAGE_SIZE) }),
-        match: next.match ? "1" : "0",
-      });
-      if (next.keyword) query.set("q", next.keyword);
-      if (next.role) query.set("role", next.role);
-      if (next.company) query.set("company", next.company);
-      // Work place: curated cities (single city becomes the native source
-      // location server-side). Legacy free-text location from old shareable
-      // URLs is passed through when no city is selected.
-      if (next.cities.length > 0) query.set("cities", next.cities.join(","));
-      if (next.location && next.cities.length === 0)
-        query.set("location", next.location);
-      if (next.radius !== null) query.set("radius", String(next.radius));
-      if (next.beginn !== "any") query.set("beginn", next.beginn);
-      if (next.freshness !== "any") query.set("freshness", next.freshness);
-      if (next.sort !== "relevance") query.set("sort", next.sort);
-      if (next.employment !== "any") query.set("employment", next.employment);
-      if (next.training_type !== "any")
-        query.set("training_type", next.training_type);
-      if (next.home_office !== "any") query.set("home_office", next.home_office);
-      if (next.salary !== "any") query.set("salary", next.salary);
-      if (!emailScan && next.contact_email !== "any")
-        query.set("email", next.contact_email);
-      if (next.distance_max !== null)
-        query.set("distance_max", String(next.distance_max));
-      const response = await fetch(
-        `${emailScan ? "/api/opportunities/email-scan" : "/api/opportunities/search"}?${query.toString()}`,
-        { signal: controller.signal },
-      );
-      const data = (await response.json().catch(() => null)) as
+  const applySearchPayload = useCallback(
+    (
+      next: SearchUrlState,
+      emailScan: boolean,
+      data:
         | (OpportunitySearchResponse & {
             error?: string;
             source_status?: SourceStatus;
           })
-        | (EmailScanResponse & { error?: string; source_status?: SourceStatus })
-        | null;
-      if (seq !== searchSeqRef.current) return; // superseded
-      if (!response.ok) {
-        const sourceStatus = data?.source_status ?? null;
-        if (sourceStatus) {
-          // Structured source failure (the server already retried the
-          // official source): keep the previously shown results and offer a
-          // no-reload retry — a BA blip must not wipe the user's page.
-          setSourceStatus(sourceStatus);
-          setError(t("search.sourceUnavailable"));
-          return;
-        }
-        throw new Error(data?.error || t("search.error"));
-      }
-      if (!data) throw new Error(t("search.error"));
+        | (EmailScanResponse & {
+            error?: string;
+            source_status?: SourceStatus;
+          }),
+    ) => {
       const settledKeyword = next.keyword.trim();
       if (
         settledKeyword.length >= 2 &&
@@ -642,10 +597,6 @@ export function OpportunitySearch({
         recordRecent(settledKeyword, { auto: true });
       }
       if (emailScan) {
-        // The scan returns ONLY the real e-mail offers of this search (the
-        // found count IS the headline number) plus the honest bound it was
-        // computed over — users can also load the next 200-offer batch via
-        // `nextOffset`.
         const scan = data as EmailScanResponse & {
           error?: string;
           source_status?: SourceStatus;
@@ -698,6 +649,96 @@ export function OpportunitySearch({
       // Non-blocking notice only when a source actually degraded.
       const failed = page.sources?.find((s) => s.status !== "ok");
       if (failed) setSourceStatus(failed);
+    },
+    [router, recordRecent],
+  );
+
+  const search = useCallback(async (next: SearchUrlState) => {
+    // Every search supersedes the previous one: abort the in-flight request
+    // and ignore stale responses — an out-of-order answer from an older
+    // query must never overwrite the newest results.
+    const seq = ++searchSeqRef.current;
+    abortRef.current?.abort();
+
+    const emailScan = next.contact_email === "available";
+    const query = new URLSearchParams({
+      goal: next.goal,
+      ...(emailScan
+        ? {}
+        : { page: String(next.page), pageSize: String(PAGE_SIZE) }),
+      match: next.match ? "1" : "0",
+    });
+    if (next.keyword) query.set("q", next.keyword);
+    if (next.role) query.set("role", next.role);
+    if (next.company) query.set("company", next.company);
+    if (next.cities.length > 0) query.set("cities", next.cities.join(","));
+    if (next.location && next.cities.length === 0)
+      query.set("location", next.location);
+    if (next.radius !== null) query.set("radius", String(next.radius));
+    if (next.beginn !== "any") query.set("beginn", next.beginn);
+    if (next.freshness !== "any") query.set("freshness", next.freshness);
+    if (next.sort !== "relevance") query.set("sort", next.sort);
+    if (next.employment !== "any") query.set("employment", next.employment);
+    if (next.training_type !== "any")
+      query.set("training_type", next.training_type);
+    if (next.home_office !== "any") query.set("home_office", next.home_office);
+    if (next.salary !== "any") query.set("salary", next.salary);
+    if (!emailScan && next.contact_email !== "any")
+      query.set("email", next.contact_email);
+    if (next.distance_max !== null)
+      query.set("distance_max", String(next.distance_max));
+
+    const requestUrl = `${emailScan ? "/api/opportunities/email-scan" : "/api/opportunities/search"}?${query.toString()}`;
+    const allowClientCache =
+      typeof process === "undefined" || process.env.NODE_ENV !== "test";
+    if (allowClientCache) {
+      const cached = clientCacheRef.current.get(requestUrl);
+      if (cached && cached.expiresAt > Date.now()) {
+        setLoading(false);
+        setError(null);
+        setSourceStatus(null);
+        applySearchPayload(next, cached.emailScan, cached.data);
+        return;
+      }
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setLoading(true);
+    setError(null);
+    setSourceStatus(null);
+    try {
+      const response = await fetch(requestUrl, { signal: controller.signal });
+      const data = (await response.json().catch(() => null)) as
+        | (OpportunitySearchResponse & {
+            error?: string;
+            source_status?: SourceStatus;
+          })
+        | (EmailScanResponse & { error?: string; source_status?: SourceStatus })
+        | null;
+      if (seq !== searchSeqRef.current) return; // superseded
+      if (!response.ok) {
+        const sourceStatus = data?.source_status ?? null;
+        if (sourceStatus) {
+          setSourceStatus(sourceStatus);
+          setError(t("search.sourceUnavailable"));
+          return;
+        }
+        throw new Error(data?.error || t("search.error"));
+      }
+      if (!data) throw new Error(t("search.error"));
+      if (allowClientCache) {
+        if (clientCacheRef.current.size >= 40) {
+          const oldest = clientCacheRef.current.keys().next().value;
+          if (oldest !== undefined) clientCacheRef.current.delete(oldest);
+        }
+        clientCacheRef.current.set(requestUrl, {
+          expiresAt: Date.now() + 3 * 60 * 1000,
+          emailScan,
+          data,
+        });
+      }
+      applySearchPayload(next, emailScan, data);
     } catch (searchError) {
       if (controller.signal.aborted || seq !== searchSeqRef.current) return;
       setResults(null);
@@ -714,23 +755,16 @@ export function OpportunitySearch({
     } finally {
       if (seq === searchSeqRef.current) setLoading(false);
     }
-  }, [t, router, recordRecent]);
+  }, [t, applySearchPayload]);
 
   const syncUrl = (next: SearchUrlState) => {
     const qs = serializeSearchState(next);
     router.replace(qs ? `/opportunities?${qs}` : "/opportunities");
   };
 
-  /** Filters / submit / pagination: search immediately. */
+  /** Filters / explicit submit / pagination: search immediately. */
   const commitSearch = useCallback(
     (mutate: (current: SearchUrlState) => SearchUrlState, resetPage = true) => {
-      // A commit supersedes any pending debounced (text-input) search: cancel
-      // it, or its stale draft state could fire AFTER this commit and revert
-      // the results to the pre-commit query (the "filter didn't work" case).
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-        debounceRef.current = null;
-      }
       const next = mutate(stateRef.current);
       const final = resetPage ? { ...next, page: 1 } : next;
       stateRef.current = final;
@@ -742,24 +776,16 @@ export function OpportunitySearch({
     [router, search],
   );
 
-  /** Text inputs: instant local update + ONE debounced search after the
-   *  user pauses (400 ms) — never one API request per keystroke.
-   *
-   * Editing the search terms is a NEW search: the page resets to 1 (exactly
-   * like Enter/the Search button). Without this, a user sitting on page 3
-   * who edits the keyword would get the new query's (stale) page 3 — which
-   * in scan mode can render a reachable-but-empty page. */
-  const scheduleSearch = useCallback(
+  /** Text inputs: instant local draft update ONLY — never fires a network
+   *  search until the user explicitly presses Search or Enter. Resets page
+   *  to 1 so the upcoming submission never runs on a stale page number. */
+  const updateDraft = useCallback(
     (mutate: (current: SearchUrlState) => SearchUrlState) => {
       const final = { ...mutate(stateRef.current), page: 1 };
       stateRef.current = final;
       setState(final);
-      syncUrl(final);
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      debounceRef.current = setTimeout(() => void search(final), 400);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [router, search],
+    [],
   );
 
   // Restore results for a shared/returned URL on first mount.
@@ -769,10 +795,9 @@ export function OpportunitySearch({
     void search(stateRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Cancel in-flight work (pending debounce + open request) on unmount.
+  // Cancel in-flight request on unmount.
   useEffect(
     () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
       abortRef.current?.abort();
     },
     [],
@@ -1098,7 +1123,7 @@ export function OpportunitySearch({
                   setTypingFilter(val.trim().length > 0);
                   setRecentOpen(true);
                   setActiveRecentIndex(-1);
-                  scheduleSearch((current) => ({ ...current, keyword: val }));
+                  updateDraft((current) => ({ ...current, keyword: val }));
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") {
@@ -1218,7 +1243,7 @@ export function OpportunitySearch({
               value={state.role}
               maxLength={120}
               onChange={(event) =>
-                scheduleSearch((current) => ({ ...current, role: event.target.value }))
+                updateDraft((current) => ({ ...current, role: event.target.value }))
               }
               aria-label={t("search.ph.role")}
             />
@@ -1228,7 +1253,7 @@ export function OpportunitySearch({
               value={state.company}
               maxLength={160}
               onChange={(event) =>
-                scheduleSearch((current) => ({ ...current, company: event.target.value }))
+                updateDraft((current) => ({ ...current, company: event.target.value }))
               }
               aria-label={t("search.ph.company")}
             />
@@ -1693,14 +1718,6 @@ export function OpportunitySearch({
                   )}
                 </div>
               </div>
-
-              {mode === "upstream" && total !== null && total >= SEARCH_SOURCE_LIMIT && (
-                <p className="text-xs text-faint">
-                  {t("search.sourceLimit", {
-                    count: SEARCH_SOURCE_LIMIT.toLocaleString(locale),
-                  })}
-                </p>
-              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Application type. Only options the backend genuinely

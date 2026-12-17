@@ -170,7 +170,8 @@ describe("back to the reader's place after reading an offer", () => {
       'input[placeholder^="Stichwort"]',
     ) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "Marketing" } });
-    await new Promise((r) => setTimeout(r, 500)); // 400 ms debounce + fetch
+    fireEvent.submit(input.closest("form")!);
+    await new Promise((r) => setTimeout(r, 80));
     expect(scrollSpy).toHaveBeenCalledTimes(1);
   });
 
