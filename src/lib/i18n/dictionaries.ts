@@ -961,6 +961,7 @@ const de = {
       account: { title: "Kontoübersicht", hint: "Ihre aktuellen Profildaten" },
     },
     matchUi: {
+      aiBadge: "KI-Match",
       strong: "Top-Match",
       good: "Guter Match",
       fair: "Mittlerer Match",
@@ -4170,6 +4171,7 @@ const en: Dict = {
       account: { title: "Account overview", hint: "Your current profile data" },
     },
     matchUi: {
+      aiBadge: "AI Match",
       strong: "Strong match",
       good: "Good match",
       fair: "Fair match",
@@ -7354,6 +7356,7 @@ const fr: Dict = {
       account: { title: "Aperçu du compte", hint: "Vos données de profil actuelles" },
     },
     matchUi: {
+      aiBadge: "Match IA",
       strong: "Excellent match",
       good: "Bon match",
       fair: "Match moyen",
@@ -10527,6 +10530,7 @@ const ar: Dict = {
       account: { title: "نظرة على الحساب", hint: "بيانات ملفك الحالية" },
     },
     matchUi: {
+      aiBadge: "تطابق ذكي",
       strong: "تطابق ممتاز",
       good: "تطابق جيد",
       fair: "تطابق متوسط",

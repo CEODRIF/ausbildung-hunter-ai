@@ -151,6 +151,10 @@ export const matchResultSchema = z.object({
       reason: z.string().max(300),
     })
     .nullable(),
+  /** True when the Gemini Match Assistant refined this score & insights. */
+  ai_assisted: z.boolean().optional(),
+  /** Concrete offer-specific gaps or requirements to watch out for. */
+  gaps: z.array(z.string().max(240)).max(4).optional(),
 });
 export type MatchResult = z.infer<typeof matchResultSchema>;
 

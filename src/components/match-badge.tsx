@@ -152,6 +152,11 @@ export function MatchSummaryPanel({
           <span className="opacity-70">·</span>
           <span>{t(`dash.matchUi.${tier.key}`)}</span>
         </span>
+        {match.ai_assisted && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-ai/25 bg-ai-soft px-2 py-0.5 text-[10px] font-bold text-ai">
+            ✦ {t("dash.matchUi.aiBadge")}
+          </span>
+        )}
         <span
           className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-surface-2 sm:inline-block"
           aria-hidden="true"
@@ -189,6 +194,11 @@ export function MatchSummaryPanel({
           <span className={`text-xs font-bold ${tier.scoreText}`}>
             {t(`dash.matchUi.${tier.key}`)}
           </span>
+          {match.ai_assisted && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-ai/25 bg-ai-soft px-2 py-0.5 text-[10px] font-bold text-ai">
+              ✦ {t("dash.matchUi.aiBadge")}
+            </span>
+          )}
         </div>
         <div
           className="h-2 w-24 overflow-hidden rounded-full bg-surface sm:w-28"
@@ -224,6 +234,16 @@ export function MatchSummaryPanel({
           {match.reasons.slice(0, 2).map((line, index) => (
             <li key={index} className="truncate">
               ✓ {line}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {match.gaps && match.gaps.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5 text-xs text-warning">
+          {match.gaps.slice(0, 2).map((gap, index) => (
+            <li key={index} className="truncate">
+              △ {gap}
             </li>
           ))}
         </ul>

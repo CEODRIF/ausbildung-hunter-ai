@@ -15,7 +15,8 @@ import {
   hasRealContactEmail,
   resolveOpportunity,
 } from "@/lib/opportunities/providers/arbeitsagentur";
-import { applyMatch } from "@/lib/opportunities/matching";
+import { computeSmartMatch } from "@/lib/opportunities/matching/smart-match";
+import { applySmartMatchBatch } from "@/lib/opportunities/matching/ai-match-assistant";
 import {
   EMAIL_SCAN_LIMIT,
   OPPORTUNITY_SCHEMA_VERSION,
@@ -504,6 +505,8 @@ function mergeDetailsIntoListing(
     ...item,
     contact: details.contact ?? item.contact,
     enrichment: details.enrichment ?? item.enrichment,
+    description: item.description ?? details.description,
+    tasks: item.tasks.length > 0 ? item.tasks : details.tasks,
     education_requirement:
       item.education_requirement ?? details.education_requirement,
     required_skills:
@@ -677,18 +680,19 @@ export async function searchOpportunities(
 
   // If the caller only wants direct-email ("Add to application center") offers
   // and we already have a warm email-scan cache for this specialty, serve from
-  // it immediately with full per-user Match scoring & ranking.
+  // it immediately with full per-user Smart + Gemini AI Match scoring & ranking.
   if (options.onlyWithEmail && cachedEmailScan && cachedEmailScan.results.length > 0) {
-    const emailMatched = cachedEmailScan.results
-      .filter(hasRealContactEmail)
-      .map((item) => (candidate ? applyMatch(candidate, item) : item));
+    const emailCandidates = cachedEmailScan.results.filter(hasRealContactEmail);
+    let emailMatched = candidate
+      ? await applySmartMatchBatch(candidate, emailCandidates.slice(0, Math.max(params.pageSize, 12)))
+      : emailCandidates;
     if (candidate && params.sort === "match") {
-      emailMatched.sort(compareByMatch);
+      emailMatched = [...emailMatched].sort(compareByMatch);
     }
     return {
       results: emailMatched.slice(0, params.pageSize),
       page: 1,
-      total: emailMatched.length,
+      total: emailCandidates.length,
       scan_truncated: false,
       mode: "scan",
       match_available: candidate !== null,
@@ -716,25 +720,26 @@ export async function searchOpportunities(
   const filter_counts = payload.filter_counts ?? null;
 
   let window = payload.window;
-  if (matchAvailable && params.sort === "match") {
+  if (matchAvailable && candidate && params.sort === "match") {
     window = window
-      .map((opportunity) => applyMatch(candidate, opportunity))
+      .map((opportunity) => ({
+        ...opportunity,
+        match: computeSmartMatch(candidate, opportunity),
+      }))
       .sort(compareByMatch);
   }
 
   // Email-only bounded collection (cold cache): enrich up to 30 top candidates
-  // in parallel, keep ONLY real-email offers, then re-score on the enriched
-  // details and sort by best match.
+  // in parallel, keep ONLY real-email offers, then run Smart + Gemini AI Match
+  // on the enriched details and sort by best match.
   if (options.onlyWithEmail) {
     const candidatePool = window.slice(0, 30);
     const enrichedPool = await enrichContactForPage(candidatePool, 30);
     let directOnly = enrichedPool.filter(hasRealContactEmail);
     if (matchAvailable && candidate) {
-      directOnly = directOnly.map((opportunity) =>
-        applyMatch(candidate, opportunity),
-      );
+      directOnly = await applySmartMatchBatch(candidate, directOnly);
       if (params.sort === "match") {
-        directOnly.sort(compareByMatch);
+        directOnly = [...directOnly].sort(compareByMatch);
       }
     }
     const sources: SourceStatus[] | undefined = payload.degraded
@@ -778,16 +783,13 @@ export async function searchOpportunities(
     ? await enrichContactForPage(sliced)
     : sliced;
 
-  // Always compute Match on the enriched page items when enrichment is active
-  // so skills, languages, education, and requirements from the detail record
-  // contribute to the displayed score.
+  // Always run Smart + Gemini AI Match on the visible page items (after detail
+  // enrichment when enabled) so skills, languages, education, and job text
+  // produce accurate, well-differentiated scores.
   if (matchAvailable && candidate) {
-    const rescored =
-      options.enrichContact || params.sort !== "match"
-        ? pageItems.map((opportunity) => applyMatch(candidate, opportunity))
-        : pageItems;
-    if (options.enrichContact && params.sort === "match") {
-      rescored.sort(compareByMatch);
+    let rescored = await applySmartMatchBatch(candidate, pageItems);
+    if (params.sort === "match") {
+      rescored = [...rescored].sort(compareByMatch);
     }
     return {
       results: rescored,
@@ -899,14 +901,14 @@ export async function scanEmailOffers(
   ]);
   const matchAvailable = candidate !== null;
 
-  const finalize = (raw: {
+  const finalize = async (raw: {
     results: Opportunity[];
     scanned: number;
     total: number;
     exhausted: boolean;
     offset: number;
     next_offset: number | null;
-  }): EmailScanResponse => {
+  }): Promise<EmailScanResponse> => {
     if (!candidate) {
       return {
         results: raw.results,
@@ -918,8 +920,8 @@ export async function scanEmailOffers(
         next_offset: raw.next_offset,
       };
     }
-    const matched = raw.results.map((item) => applyMatch(candidate, item));
-    if (params.sort === "match") matched.sort(compareByMatch);
+    let matched = await applySmartMatchBatch(candidate, raw.results);
+    if (params.sort === "match") matched = [...matched].sort(compareByMatch);
     return {
       results: matched,
       scanned: raw.scanned,
@@ -1258,8 +1260,9 @@ export async function getOpportunityDetails(
     getCandidateProfile(auth.userId),
   ]);
   if (!candidate) return { opportunity, match_available: false };
+  const [matched] = await applySmartMatchBatch(candidate, [opportunity]);
   return {
-    opportunity: applyMatch(candidate, opportunity),
+    opportunity: matched ?? opportunity,
     match_available: true,
   };
 }
