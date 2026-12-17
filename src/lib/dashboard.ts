@@ -34,6 +34,10 @@ import {
   candidateProfileSchema,
   type CandidateProfile,
 } from "@/lib/bewerbung-schema";
+import {
+  AUTO_BEWERB_COMPANY_LIMIT,
+  AUTO_BEWERB_RESERVED_STATUSES,
+} from "@/lib/auto-bewerb/schema";
 
 export type DailyUsage = {
   emails_sent: number;
@@ -140,6 +144,17 @@ export type DashboardSubscription = {
   lookupFailed: boolean;
 };
 
+export interface DashboardAutoBewerbSummary {
+  hasProfile: boolean;
+  activeCompanies: number;
+  companyLimit: number;
+  remainingSlots: number;
+  readyCvs: number;
+  readyLetters: number;
+  scheduledCount: number;
+  sentTotal: number;
+}
+
 export type DashboardData = {
   profile: Profile;
   usage: DailyUsage;
@@ -172,6 +187,8 @@ export type DashboardData = {
   savedPreview: SavedPreviewItem[];
   recentApplications: RecentApplication[];
   recommendations: DashboardRecommendations;
+  /** Live Application Center (/auto-bewerb) progress summary (fail-soft). */
+  autoBewerb: DashboardAutoBewerbSummary | null;
 };
 
 export function buildMatchingSummary(
@@ -233,6 +250,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     candidateProfileResult,
     savedResult,
     usageSnapshotResult,
+    autoBewerb,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single<Profile>(),
     supabase.rpc("get_or_create_daily_usage").single<DailyUsage>(),
@@ -268,6 +286,8 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     listSavedOpportunities(userId).catch(() => []),
     // Server-side quota (single source of truth — no duplicated logic).
     getUsageSnapshot(userId).catch(() => null),
+    // Best-effort live summary of the Application Center (/auto-bewerb).
+    loadAutoBewerbSummary(admin, userId).catch(() => null),
   ]);
 
   // Every strict query failure is logged with the exact PostgREST reason
@@ -422,6 +442,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     savedPreview,
     recentApplications,
     recommendations,
+    autoBewerb,
   };
 }
 
@@ -718,4 +739,101 @@ async function loadRecommendations(
 export function getProfileCompletion(profile: Profile) {
   const fields = [profile.full_name, profile.email, profile.selected_goal];
   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
+}
+
+/**
+ * Lightweight, fail-soft summary of the user's live Application Center
+ * (`/auto-bewerb`) state. Uses only indexed user-scoped reads so the dashboard
+ * stays fast and never fails if a table is unavailable.
+ */
+async function loadAutoBewerbSummary(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<DashboardAutoBewerbSummary | null> {
+  try {
+    const [profileRes, companiesRes, sentAttemptsRes] = await Promise.all([
+      admin
+        .from("auto_bewerb_profiles")
+        .select("id")
+        .eq("user_id", userId)
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("auto_bewerb_companies")
+        .select("id, status")
+        .eq("user_id", userId),
+      admin
+        .from("auto_bewerb_send_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("status", "sent"),
+    ]);
+
+    if (profileRes.error || companiesRes.error || sentAttemptsRes.error) {
+      return null;
+    }
+
+    const reservedSet = new Set<string>(AUTO_BEWERB_RESERVED_STATUSES);
+    const allCompanies = Array.isArray(companiesRes.data)
+      ? (companiesRes.data as Array<{ id?: string; status?: string | null }>)
+      : [];
+
+    const activeIds: string[] = [];
+    let scheduledCount = 0;
+    let sentCompaniesCount = 0;
+
+    for (const row of allCompanies) {
+      const status = typeof row.status === "string" ? row.status : "";
+      if (reservedSet.has(status) && typeof row.id === "string") {
+        activeIds.push(row.id);
+        if (status === "scheduled" || status === "sending") {
+          scheduledCount += 1;
+        }
+      } else if (status === "sent") {
+        sentCompaniesCount += 1;
+      }
+    }
+
+    let readyCvs = 0;
+    let readyLetters = 0;
+    if (activeIds.length > 0) {
+      const docsRes = await admin
+        .from("auto_bewerb_documents")
+        .select("company_id, doc_type")
+        .eq("user_id", userId)
+        .in("company_id", activeIds);
+
+      if (!docsRes.error && Array.isArray(docsRes.data)) {
+        const cvCompanies = new Set<string>();
+        const letterCompanies = new Set<string>();
+        for (const doc of docsRes.data as Array<{
+          company_id?: string;
+          doc_type?: string;
+        }>) {
+          if (typeof doc.company_id !== "string") continue;
+          if (doc.doc_type === "cv") cvCompanies.add(doc.company_id);
+          if (doc.doc_type === "cover_letter")
+            letterCompanies.add(doc.company_id);
+        }
+        readyCvs = cvCompanies.size;
+        readyLetters = letterCompanies.size;
+      }
+    }
+
+    const activeCompanies = activeIds.length;
+    const sentTotal = Math.max(sentAttemptsRes.count ?? 0, sentCompaniesCount);
+
+    return {
+      hasProfile: Boolean(profileRes.data),
+      activeCompanies,
+      companyLimit: AUTO_BEWERB_COMPANY_LIMIT,
+      remainingSlots: Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - activeCompanies),
+      readyCvs,
+      readyLetters,
+      scheduledCount,
+      sentTotal,
+    };
+  } catch {
+    return null;
+  }
 }
