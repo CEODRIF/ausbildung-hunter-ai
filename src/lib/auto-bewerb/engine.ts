@@ -1143,6 +1143,345 @@ export async function addAutoBewerbCompanyFromOpportunity(
   });
 }
 
+export interface AutoBewerbBatchImportItem {
+  opportunityId: string;
+  status: "added" | "duplicate" | "failed";
+  code?: string;
+  companyId?: string;
+}
+
+export interface AutoBewerbBatchImportResult {
+  items: AutoBewerbBatchImportItem[];
+  addedCount: number;
+  duplicateCount: number;
+  failedCount: number;
+  reservedCount: number;
+  remainingSlots: number;
+  limit: number;
+  reachedLimit: boolean;
+}
+
+/**
+ * Fast, conflict-free batch import of official opportunities into the user's
+ * Application Center:
+ *  - Performs ONE schema check and ONE read of existing rows;
+ *  - Enforces the exact same EMAIL-ONLY gate, dedupe rules (active rows +
+ *    within-batch duplicates), released-key cleanup, and 100-company global cap
+ *    as `addAutoBewerbCompanyFromOpportunity`;
+ *  - Assigns `slot_no` sequentially in memory (ZERO intra-batch `slot_conflict`)
+ *    and performs ONE bulk insert (falling back per-row to
+ *    `createAutoBewerbCompany` only if a rare cross-tab race collides);
+ *  - Always returns the authoritative `reservedCount` and `remainingSlots`
+ *    so the UI capacity indicator stays 100% synced.
+ */
+export async function addAutoBewerbCompaniesFromOpportunities(
+  userId: string,
+  entries: ReadonlyArray<{
+    opportunityId: string;
+    opportunity: Opportunity | null;
+  }>,
+): Promise<AutoBewerbOpResult<AutoBewerbBatchImportResult>> {
+  if (!(await hasAutoBewerbSchema())) {
+    return fail(
+      "schema_pending",
+      "Die Datenbank der Bewerbungszentrale wird vorbereitet.",
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: existingData, error: existingErr } = await admin
+    .from("auto_bewerb_companies")
+    .select("id, company_key, ad_raw, slot_no, status")
+    .eq("user_id", userId);
+  if (existingErr) return classifyInsertError(existingErr);
+
+  const existingRows = (existingData ?? []) as Array<{
+    id: string;
+    company_key?: string | null;
+    ad_raw?: string | null;
+    slot_no?: number | null;
+    status?: string | null;
+  }>;
+
+  const usedSlots = new Set<number>();
+  const activeCompanyKeys = new Set<string>();
+  const activeAdRaws = new Set<string>();
+  const releasedCompanyKeys = new Set<string>();
+  let reservedCount = 0;
+
+  for (const row of existingRows) {
+    const status = row.status ?? "draft";
+    const key = (row.company_key ?? "").trim();
+    if (isAutoBewerbReservedStatus(status)) {
+      reservedCount += 1;
+      if (
+        typeof row.slot_no === "number" &&
+        row.slot_no >= 1 &&
+        row.slot_no <= AUTO_BEWERB_COMPANY_LIMIT
+      ) {
+        usedSlots.add(row.slot_no);
+      }
+      if (key) {
+        activeCompanyKeys.add(key);
+      } else if (typeof row.ad_raw === "string" && row.ad_raw.trim()) {
+        activeAdRaws.add(row.ad_raw.trim());
+      }
+    } else if (key) {
+      releasedCompanyKeys.add(key);
+    }
+  }
+
+  interface PreparedRow {
+    opportunityId: string;
+    payload: {
+      user_id: string;
+      company: string;
+      company_key: string;
+      slot_no: number;
+      ad_raw: string;
+      ad_extracted: AdExtract;
+      ad_analysis: null;
+      profile_snapshot: null;
+      status: "draft";
+      ad_confirmed_at: string;
+      approved: true;
+      approved_at: string;
+    };
+    fallbackInput: CreateAutoBewerbCompanyInput;
+  }
+
+  const items: AutoBewerbBatchImportItem[] = [];
+  const prepared: PreparedRow[] = [];
+  const releasedKeysToClear = new Set<string>();
+  const nowIso = new Date().toISOString();
+  let reachedLimit = reservedCount >= AUTO_BEWERB_COMPANY_LIMIT;
+  let nextSlotCandidate = 1;
+
+  for (const entry of entries) {
+    const { opportunityId, opportunity } = entry;
+    if (!opportunity) {
+      items.push({
+        opportunityId,
+        status: "failed",
+        code: "opportunity_unavailable",
+      });
+      continue;
+    }
+    if (!hasRealContactEmail(opportunity)) {
+      items.push({
+        opportunityId,
+        status: "failed",
+        code: "no_contact_email",
+      });
+      continue;
+    }
+    const adRaw = buildOpportunityAdText(opportunity).trim().slice(0, 30_000);
+    if (adRaw.length < 1) {
+      items.push({
+        opportunityId,
+        status: "failed",
+        code: "invalid_recipient",
+      });
+      continue;
+    }
+    const extract = buildOpportunityAdExtract(opportunity);
+    const knownCompany = (opportunity.company_name ?? extract.company ?? "")
+      .trim()
+      .slice(0, 200);
+    const company =
+      knownCompany || (extract.jobTitle ?? "").trim().slice(0, 200) || "Unternehmen";
+    const companyKey = normalizeCompanyKey(knownCompany);
+
+    if (companyKey) {
+      if (activeCompanyKeys.has(companyKey)) {
+        items.push({
+          opportunityId,
+          status: "duplicate",
+          code: "company_duplicate",
+        });
+        continue;
+      }
+    } else if (activeAdRaws.has(adRaw)) {
+      items.push({
+        opportunityId,
+        status: "duplicate",
+        code: "company_duplicate",
+      });
+      continue;
+    }
+
+    if (reservedCount >= AUTO_BEWERB_COMPANY_LIMIT) {
+      reachedLimit = true;
+      items.push({
+        opportunityId,
+        status: "failed",
+        code: "workflow_full",
+      });
+      continue;
+    }
+
+    while (
+      nextSlotCandidate <= AUTO_BEWERB_COMPANY_LIMIT &&
+      usedSlots.has(nextSlotCandidate)
+    ) {
+      nextSlotCandidate += 1;
+    }
+    if (nextSlotCandidate > AUTO_BEWERB_COMPANY_LIMIT) {
+      reachedLimit = true;
+      items.push({
+        opportunityId,
+        status: "failed",
+        code: "workflow_full",
+      });
+      continue;
+    }
+
+    const slotNo = nextSlotCandidate;
+    usedSlots.add(slotNo);
+    nextSlotCandidate += 1;
+    reservedCount += 1;
+    if (reservedCount >= AUTO_BEWERB_COMPANY_LIMIT) {
+      reachedLimit = true;
+    }
+    if (companyKey) {
+      activeCompanyKeys.add(companyKey);
+      if (releasedCompanyKeys.has(companyKey)) {
+        releasedKeysToClear.add(companyKey);
+      }
+    } else {
+      activeAdRaws.add(adRaw);
+    }
+
+    prepared.push({
+      opportunityId,
+      payload: {
+        user_id: userId,
+        company,
+        company_key: companyKey,
+        slot_no: slotNo,
+        ad_raw: adRaw,
+        ad_extracted: extract,
+        ad_analysis: null,
+        profile_snapshot: null,
+        status: "draft",
+        ad_confirmed_at: nowIso,
+        approved: true,
+        approved_at: nowIso,
+      },
+      fallbackInput: {
+        adRaw,
+        company: knownCompany || null,
+        extract,
+        analysis: null,
+      },
+    });
+  }
+
+  if (releasedKeysToClear.size > 0) {
+    await admin
+      .from("auto_bewerb_companies")
+      .update({ company_key: "" })
+      .eq("user_id", userId)
+      .in("company_key", [...releasedKeysToClear])
+      .in("status", [...AUTO_BEWERB_RELEASED_STATUSES]);
+  }
+
+  if (prepared.length > 0) {
+    const { data: insertedData, error: insertErr } = await admin
+      .from("auto_bewerb_companies")
+      .insert(prepared.map((p) => p.payload))
+      .select("id, slot_no");
+
+    if (!insertErr && Array.isArray(insertedData) && insertedData.length === prepared.length) {
+      const idBySlot = new Map<number, string>();
+      for (const row of insertedData as Array<{ id?: unknown; slot_no?: unknown }>) {
+        if (typeof row.slot_no === "number" && typeof row.id === "string") {
+          idBySlot.set(row.slot_no, row.id);
+        }
+      }
+      for (let i = 0; i < prepared.length; i++) {
+        const p = prepared[i];
+        const fallbackId = (insertedData[i] as { id?: unknown } | undefined)?.id;
+        const companyId =
+          idBySlot.get(p.payload.slot_no) ??
+          (typeof fallbackId === "string" ? fallbackId : undefined);
+        items.push({
+          opportunityId: p.opportunityId,
+          status: "added",
+          companyId,
+        });
+      }
+    } else {
+      // Rare concurrent race (e.g. two open browser tabs): fall back
+      // sequentially per row via createAutoBewerbCompany so every valid
+      // company is still inserted with accurate per-item outcomes.
+      for (const p of prepared) {
+        const single = await createAutoBewerbCompany(userId, p.fallbackInput);
+        if (single.ok && single.value) {
+          items.push({
+            opportunityId: p.opportunityId,
+            status: "added",
+            companyId: single.value.id,
+          });
+        } else if (!single.ok && single.code === "company_duplicate") {
+          items.push({
+            opportunityId: p.opportunityId,
+            status: "duplicate",
+            code: "company_duplicate",
+          });
+        } else {
+          const code = !single.ok ? single.code : "storage_error";
+          if (code === "workflow_full") reachedLimit = true;
+          items.push({
+            opportunityId: p.opportunityId,
+            status: "failed",
+            code,
+          });
+        }
+      }
+      // Refresh authoritative reserved count after fallback.
+      const { data: freshRows } = await admin
+        .from("auto_bewerb_companies")
+        .select("id")
+        .eq("user_id", userId)
+        .in("status", [...AUTO_BEWERB_RESERVED_STATUSES]);
+      if (Array.isArray(freshRows)) {
+        reservedCount = freshRows.length;
+        reachedLimit = reservedCount >= AUTO_BEWERB_COMPANY_LIMIT;
+      }
+    }
+  }
+
+  let addedCount = 0;
+  let duplicateCount = 0;
+  let failedCount = 0;
+  for (const item of items) {
+    if (item.status === "added") addedCount += 1;
+    else if (item.status === "duplicate") duplicateCount += 1;
+    else failedCount += 1;
+  }
+
+  const clampedReserved = Math.min(
+    AUTO_BEWERB_COMPANY_LIMIT,
+    Math.max(0, reservedCount),
+  );
+  const remainingSlots = Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - clampedReserved);
+
+  return {
+    ok: true,
+    value: {
+      items,
+      addedCount,
+      duplicateCount,
+      failedCount,
+      reservedCount: clampedReserved,
+      remainingSlots,
+      limit: AUTO_BEWERB_COMPANY_LIMIT,
+      reachedLimit: reachedLimit || remainingSlots === 0,
+    },
+  };
+}
+
 /** The user's ACTIVE working list — only RESERVED companies (draft / ready /
  *  scheduled / sending / failed). A company leaves this list AUTOMATICALLY the
  *  moment it is sent (or safely cancelled): its row is never deleted (history

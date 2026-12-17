@@ -14,6 +14,8 @@ import {
 export interface OpportunityUserContext {
   sentOpportunities: SentOpportunityMatchers;
   activeCenterOpportunities: SentOpportunityMatchers;
+  /** Number of currently reserved (active) companies in /auto-bewerb (0..100), or null if unavailable. */
+  activeCenterCount: number | null;
   savedOpportunityKeys: string[];
 }
 
@@ -62,7 +64,7 @@ export async function getCompletedSentOpportunityMatchers(
  * Loads all lightweight per-user opportunity states in ONE parallel server
  * round-trip for `/opportunities`:
  *   1. Completed sent offers (CV + cover letter + sent) → red banner,
- *   2. Active/reserved Application Center companies → persistent "Added ✓" state,
+ *   2. Active/reserved Application Center companies → persistent "Added ✓" state + live count,
  *   3. Saved opportunity keys → accurate initial bookmark state on every card.
  *
  * Strictly fail-safe per query: any error degrades gracefully to empty data.
@@ -85,14 +87,18 @@ export async function getOpportunityUserContext(
         .eq("user_id", userId),
     ]);
 
-    const activeCenterOpportunities = activeResult.error
-      ? EMPTY_SENT_OPPORTUNITY_MATCHERS
-      : buildActiveCompanyMatchers(
-          (activeResult.data ?? []) as Omit<
-            CompletedSentCompanyInput,
-            "sent_at"
-          >[],
-        );
+    const activeRows = activeResult.error
+      ? null
+      : ((activeResult.data ?? []) as Omit<
+          CompletedSentCompanyInput,
+          "sent_at"
+        >[]);
+
+    const activeCenterOpportunities = activeRows
+      ? buildActiveCompanyMatchers(activeRows)
+      : EMPTY_SENT_OPPORTUNITY_MATCHERS;
+
+    const activeCenterCount = activeRows ? activeRows.length : null;
 
     const savedOpportunityKeys =
       savedResult.error || !Array.isArray(savedResult.data)
@@ -106,12 +112,14 @@ export async function getOpportunityUserContext(
     return {
       sentOpportunities,
       activeCenterOpportunities,
+      activeCenterCount,
       savedOpportunityKeys,
     };
   } catch {
     return {
       sentOpportunities: EMPTY_SENT_OPPORTUNITY_MATCHERS,
       activeCenterOpportunities: EMPTY_SENT_OPPORTUNITY_MATCHERS,
+      activeCenterCount: null,
       savedOpportunityKeys: [],
     };
   }

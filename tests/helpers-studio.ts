@@ -30,7 +30,7 @@ interface ChainState {
   limit: number | null;
   pending:
     | { op: "select" }
-    | { op: "insert"; vals: Record<string, unknown> }
+    | { op: "insert"; vals: Record<string, unknown> | Record<string, unknown>[] }
     | { op: "update"; vals: Record<string, unknown> }
     | { op: "upsert"; vals: Record<string, unknown>; onConflict: string | null }
     | { op: "delete" }
@@ -156,7 +156,9 @@ export function createStudioDb(seed: Record<string, Record<string, unknown>[]> =
       gte: (col: string, val: unknown) => (st.filters.push({ kind: "gte", col, val }), chain),
       order: (..._args: unknown[]) => chain,
       limit: (n: number) => ((st.limit = n), chain),
-      insert: (vals: Record<string, unknown>) => ((st.pending = { op: "insert", vals }), chain),
+      insert: (vals: Record<string, unknown> | Record<string, unknown>[]) => (
+        (st.pending = { op: "insert", vals }), chain
+      ),
       update: (vals: Record<string, unknown>) => ((st.pending = { op: "update", vals }), chain),
       upsert: (vals: Record<string, unknown>, opts: { onConflict?: string } | null = null) => (
         (st.pending = { op: "upsert", vals, onConflict: opts?.onConflict ?? null }), chain
@@ -184,49 +186,63 @@ export function createStudioDb(seed: Record<string, Record<string, unknown>[]> =
       const ts = rows(table);
       const matched = ts.filter((r) => matches(r, st.filters));
       if (st.pending?.op === "insert") {
+        const isBulk = Array.isArray(st.pending.vals);
+        const items = isBulk
+          ? (st.pending.vals as Record<string, unknown>[])
+          : [st.pending.vals as Record<string, unknown>];
         calls.push({ table, op: "insert", filters: filterMap(st), args: [st.pending.vals] });
         if (insertErrors[table]) {
           return { data: null, error: { message: insertErrors[table] } };
         }
-        if (uniqueConflict(table, st.pending.vals)) {
-          // Postgres-accurate constraint name so engine classification
-          // (which matches on the constraint) is tested faithfully.
-          const constraint =
-            table === "studio_applications" && typeof st.pending.vals.slot_no === "number" && st.pending.vals.slot_no > 0
-              ? "studio_applications_user_slot_unique"
-              : slotUnique.has(table) && typeof st.pending.vals.slot_no === "number" && st.pending.vals.slot_no > 0
-                ? `${table}_user_slot_unique`
-                : companyKeyUnique.has(table)
-                  ? "auto_bewerb_companies_user_company_unique"
-                  : table === "studio_send_attempts"
-                  ? "studio_send_attempts_idempotency_key_key"
-                  : table === "studio_documents"
-                    ? "studio_documents_application_id_doc_type_version_key"
-                    : "unknown_unique";
-          return {
-            data: null,
-            error: { message: `duplicate key value violates unique constraint "${constraint}"` },
+        const created: Record<string, unknown>[] = [];
+        for (const item of items) {
+          if (uniqueConflict(table, item)) {
+            // Roll back any rows staged by this bulk statement before returning error.
+            for (let i = 0; i < created.length; i++) ts.pop();
+            const constraint =
+              table === "studio_applications" && typeof item.slot_no === "number" && item.slot_no > 0
+                ? "studio_applications_user_slot_unique"
+                : slotUnique.has(table) && typeof item.slot_no === "number" && item.slot_no > 0
+                  ? `${table}_user_slot_unique`
+                  : companyKeyUnique.has(table)
+                    ? "auto_bewerb_companies_user_company_unique"
+                    : table === "studio_send_attempts"
+                    ? "studio_send_attempts_idempotency_key_key"
+                    : table === "studio_documents"
+                      ? "studio_documents_application_id_doc_type_version_key"
+                      : "unknown_unique";
+            return {
+              data: null,
+              error: { message: `duplicate key value violates unique constraint "${constraint}"` },
+            };
+          }
+          const row: Record<string, unknown> = {
+            id: randomUUID(),
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            ...item,
           };
+          // The Postgres column defaults (the in-memory harness has no DDL):
+          if (table === "auto_bewerb_send_attempts") {
+            if (row.attempt_count === undefined) row.attempt_count = 0;
+            if (row.next_attempt_at === undefined) row.next_attempt_at = null;
+          }
+          if (table === "auto_bewerb_batches") {
+            if (row.started_at === undefined) row.started_at = null;
+            if (row.completed_at === undefined) row.completed_at = null;
+          }
+          ts.push(row);
+          created.push(row);
         }
-         const row: Record<string, unknown> = {
-           id: randomUUID(),
-           created_at: new Date().toISOString(),
-           updated_at: new Date().toISOString(),
-           ...st.pending.vals,
-         };
-         // The Postgres column defaults (the in-memory harness has no DDL):
-         if (table === "auto_bewerb_send_attempts") {
-           if (row.attempt_count === undefined) row.attempt_count = 0;
-           if (row.next_attempt_at === undefined) row.next_attempt_at = null;
-         }
-         if (table === "auto_bewerb_batches") {
-           if (row.started_at === undefined) row.started_at = null;
-           if (row.completed_at === undefined) row.completed_at = null;
-         }
-         ts.push(row);
-         const out = st.shape === "single" || st.selectAfter ? row : null;
-         return { data: out, error: null };
-       }
+        const out = isBulk
+          ? st.selectAfter
+            ? created
+            : null
+          : st.shape === "single" || st.selectAfter
+            ? (created[0] ?? null)
+            : null;
+        return { data: out, error: null };
+      }
        if (st.pending?.op === "upsert") {
         // Capture before the find() closure: TS resets property narrowing
         // after a function boundary (the closure could run later).

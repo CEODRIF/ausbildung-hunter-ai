@@ -111,7 +111,10 @@ export const RATE_LIMITS: Record<
   // shared). 10/min matches opportunity_search so users can switch between
   // specialties smoothly while still capping abusive bursts.
   opportunity_email_scan: { max: 10, windowSeconds: 60 },
-  opportunity_save: { max: 10, windowSeconds: 60 },
+  // 60/min supports brisk manual clicking and saving/adding offers while
+  // still capping automated abuse (active application center is separately
+  // capped at 100 companies server-side).
+  opportunity_save: { max: 60, windowSeconds: 60 },
   deckblatt_generate: { max: 3, windowSeconds: 60 },
   email_oauth: { max: 5, windowSeconds: 60 },
   account_export: { max: 2, windowSeconds: 3600 },

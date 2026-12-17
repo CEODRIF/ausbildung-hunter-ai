@@ -54,10 +54,12 @@ import {
 } from "@/components/quota-indicator";
 import type { FeatureEntitlement } from "@/lib/billing/entitlement-service";
 import {
+  addOpportunitiesToApplicationCenterBatchAction,
   addOpportunityToApplicationCenterAction,
   updateCompanyAction,
 } from "@/app/auto-bewerb/actions";
 import {
+  AUTO_BEWERB_COMPANY_LIMIT,
   mergeAutoAnalysis,
   type AdAnalysis,
   type AdExtract,
@@ -105,6 +107,9 @@ interface OpportunitySearchProps {
   /** Currently active/reserved Application Center companies so cards keep
    *  their "Added ✓" state across refreshes and filter changes. */
   activeCenterOpportunities?: SentOpportunityMatchers | null;
+  /** Server-derived count of active/reserved companies in /auto-bewerb (0..100)
+   *  for the live floating remaining-slots glass pill. */
+  initialActiveCenterCount?: number | null;
   /** Initial saved opportunity keys so SaveOpportunityButton reflects real
    *  saved state immediately on load. */
   initialSavedKeys?: readonly string[] | null;
@@ -262,6 +267,7 @@ export function OpportunitySearch({
   userId,
   sentOpportunities,
   activeCenterOpportunities,
+  initialActiveCenterCount,
   initialSavedKeys,
 }: OpportunitySearchProps) {
   const router = useRouter();
@@ -383,12 +389,22 @@ export function OpportunitySearch({
     },
     [],
   );
-  // "Add to application center" (e-mail offers only): non-blocking per-card
-  // tracking so users can click multiple offers rapidly without waiting.
+  // "Add to application center" (e-mail offers only): serialized single-add
+  // queue prevents concurrent slot_conflict races when clicking rapidly, while
+  // keeping per-card spinner feedback immediate and non-blocking.
   const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const addingIdsRef = useRef<Set<string>>(new Set());
+  const singleAddChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const bgAiQueueRef = useRef<
+    Array<{
+      companyId: string;
+      adRaw: string;
+      sourceExtract: AdExtract | null;
+    }>
+  >([]);
+  const bgAiRunningRef = useRef(false);
   const [addError, setAddError] = useState<{ id: string; code: string } | null>(
     null,
   );
@@ -396,6 +412,68 @@ export function OpportunitySearch({
     done: number;
     total: number;
   } | null>(null);
+  const [bulkSummary, setBulkSummary] = useState<{
+    added: number;
+    duplicates: number;
+    failed: number;
+    reachedLimit: boolean;
+  } | null>(null);
+  // Live Application Center capacity counter (0..100) for the floating top
+  // glassmorphic indicator shown whenever the user adds companies.
+  const [centerCount, setCenterCount] = useState<number>(() =>
+    typeof initialActiveCenterCount === "number" && initialActiveCenterCount >= 0
+      ? Math.min(AUTO_BEWERB_COMPANY_LIMIT, initialActiveCenterCount)
+      : 0,
+  );
+  const [capacityPillOpen, setCapacityPillOpen] = useState(false);
+
+  const enqueueBgAnalysis = useCallback(
+    (item: {
+      companyId: string;
+      adRaw: string;
+      sourceExtract: AdExtract | null;
+    }) => {
+      // Bound pending background AI calls so brisk manual clicking never floods
+      // /api/auto-bewerb/analyze-ad or saturates browser sockets.
+      if (bgAiQueueRef.current.length >= 3) return;
+      bgAiQueueRef.current.push(item);
+      if (bgAiRunningRef.current) return;
+      bgAiRunningRef.current = true;
+      void (async () => {
+        try {
+          while (bgAiQueueRef.current.length > 0) {
+            const next = bgAiQueueRef.current.shift();
+            if (!next) break;
+            try {
+              const res = await fetch("/api/auto-bewerb/analyze-ad", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  adText: next.adRaw,
+                  companyId: next.companyId,
+                }),
+              });
+              const data = (await res.json().catch(() => ({}))) as {
+                extract?: AdExtract;
+                analysis?: AdAnalysis;
+              };
+              if (!res.ok || !data.extract || !data.analysis) continue;
+              await updateCompanyAction(next.companyId, {
+                extract: mergeAutoAnalysis(next.sourceExtract, data.extract),
+                analysis: data.analysis,
+              });
+            } catch {
+              /* silent — source-documented fields are already saved */
+            }
+          }
+        } finally {
+          bgAiRunningRef.current = false;
+        }
+      })();
+    },
+    [],
+  );
+
   // Successfully transferred offers: their button flips to the inline success
   // state (no navigation — the user keeps reading exactly where they were).
   const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -406,105 +484,161 @@ export function OpportunitySearch({
       if (addingIdsRef.current.has(opportunityId)) return "ok";
       addingIdsRef.current.add(opportunityId);
       setAddingIds(new Set(addingIdsRef.current));
+      setCapacityPillOpen(true);
       setAddError((prev) => (prev?.id === opportunityId ? null : prev));
-      try {
-        const result =
-          await addOpportunityToApplicationCenterAction(opportunityId);
-        if (result.ok) {
-          // Everything was transferred — stay on the page and say so inline.
-          setAddedIds((prev) => {
-            const next = new Set(prev);
-            next.add(opportunityId);
-            return next;
-          });
-          // The center completes the offer's AI analysis automatically — same
-          // route/quota as its manual Analyze button — so every field lands in
-          // its place WITHOUT leaving the search: the analysis now runs in the
-          // background (fire-and-forget). A failure is silent here; the
-          // company keeps every source-documented field and the center's
-          // Analyze button remains the manual fallback.
-          const row = result.value;
-          if (row && row.ad_raw?.trim()) {
-            const companyId = row.id;
-            const adRaw = row.ad_raw;
-            const sourceExtract = row.ad_extracted;
-            void (async () => {
-              try {
-                const res = await fetch("/api/auto-bewerb/analyze-ad", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ adText: adRaw, companyId }),
-                });
-                const data = (await res.json().catch(() => ({}))) as {
-                  extract?: AdExtract;
-                  analysis?: AdAnalysis;
-                };
-                if (!res.ok || !data.extract || !data.analysis) return;
-                await updateCompanyAction(companyId, {
-                  extract: mergeAutoAnalysis(sourceExtract, data.extract),
-                  analysis: data.analysis,
-                });
-              } catch {
-                /* silent — see the note above */
-              }
-            })();
-          }
-          return "ok";
-        } else {
-          if (result.code === "company_duplicate") {
+
+      const execute = async (): Promise<"ok" | "workflow_full" | "error"> => {
+        try {
+          const result =
+            await addOpportunityToApplicationCenterAction(opportunityId);
+          if (result.ok) {
+            // Everything was transferred — stay on the page and say so inline.
             setAddedIds((prev) => {
               const next = new Set(prev);
               next.add(opportunityId);
               return next;
             });
+            setCenterCount((prev) =>
+              Math.min(AUTO_BEWERB_COMPANY_LIMIT, prev + 1),
+            );
+            // Single manual adds complete the offer's AI analysis via a bounded
+            // serial background queue (never flooding concurrent requests).
+            const row = result.value;
+            if (row && row.ad_raw?.trim()) {
+              enqueueBgAnalysis({
+                companyId: row.id,
+                adRaw: row.ad_raw,
+                sourceExtract: row.ad_extracted,
+              });
+            }
             return "ok";
+          } else {
+            if (result.code === "company_duplicate") {
+              setAddedIds((prev) => {
+                const next = new Set(prev);
+                next.add(opportunityId);
+                return next;
+              });
+              return "ok";
+            }
+            if (result.code === "workflow_full") {
+              setCenterCount(AUTO_BEWERB_COMPANY_LIMIT);
+            }
+            setAddError({ id: opportunityId, code: result.code });
+            return result.code === "workflow_full" ? "workflow_full" : "error";
           }
-          setAddError({ id: opportunityId, code: result.code });
-          return result.code === "workflow_full" ? "workflow_full" : "error";
+        } catch {
+          setAddError({ id: opportunityId, code: "add_failed" });
+          return "error";
+        } finally {
+          addingIdsRef.current.delete(opportunityId);
+          setAddingIds(new Set(addingIdsRef.current));
         }
-      } catch {
-        setAddError({ id: opportunityId, code: "add_failed" });
-        return "error";
-      } finally {
-        addingIdsRef.current.delete(opportunityId);
-        setAddingIds(new Set(addingIdsRef.current));
-      }
+      };
+
+      const chained = singleAddChainRef.current.then(execute, execute);
+      singleAddChainRef.current = chained.then(
+        () => undefined,
+        () => undefined,
+      );
+      return chained;
     },
-    [],
+    [enqueueBgAnalysis],
   );
 
   const addAllToCenter = useCallback(
     async (ids: readonly string[]) => {
       if (bulkProgress || ids.length === 0) return;
+      setCapacityPillOpen(true);
+      setBulkSummary(null);
+      setAddError(null);
       setBulkProgress({ done: 0, total: ids.length });
-      let cursor = 0;
+
+      // Chunk by 25: a standard 20-card page transfers in ONE single server
+      // action round-trip with zero slot conflicts and zero background AI flood,
+      // while larger email-scan lists stream smooth progress updates.
+      const CHUNK_SIZE = 25;
       let done = 0;
-      let stopAll = false;
-      const concurrency = 3;
-      const worker = async () => {
-        while (!stopAll && cursor < ids.length) {
-          const id = ids[cursor];
-          cursor += 1;
-          const outcome = await addToCenter(id);
-          done += 1;
-          setBulkProgress({ done, total: ids.length });
-          if (outcome === "workflow_full") {
-            stopAll = true;
-            return;
+      let totalAdded = 0;
+      let totalDuplicates = 0;
+      let totalFailed = 0;
+      let reachedLimit = false;
+      let firstError: { id: string; code: string } | null = null;
+
+      try {
+        for (let offset = 0; offset < ids.length; offset += CHUNK_SIZE) {
+          const chunk = ids.slice(offset, offset + CHUNK_SIZE);
+          for (const id of chunk) addingIdsRef.current.add(id);
+          setAddingIds(new Set(addingIdsRef.current));
+
+          try {
+            const res = await addOpportunitiesToApplicationCenterBatchAction(chunk);
+            if (res.ok) {
+              const batch = res.value;
+              setCenterCount(batch.reservedCount);
+              totalAdded += batch.addedCount;
+              totalDuplicates += batch.duplicateCount;
+              totalFailed += batch.failedCount;
+              if (batch.reachedLimit) reachedLimit = true;
+
+              const succeededIds: string[] = [];
+              for (const item of batch.items) {
+                if (item.status === "added" || item.status === "duplicate") {
+                  succeededIds.push(item.opportunityId);
+                } else if (!firstError && item.code) {
+                  firstError = { id: item.opportunityId, code: item.code };
+                }
+              }
+              if (succeededIds.length > 0) {
+                setAddedIds((prev) => {
+                  const next = new Set(prev);
+                  for (const id of succeededIds) next.add(id);
+                  return next;
+                });
+              }
+              done += chunk.length;
+              setBulkProgress({ done, total: ids.length });
+              if (batch.reachedLimit) break;
+            } else {
+              totalFailed += chunk.length;
+              if (!firstError) {
+                firstError = { id: chunk[0], code: res.code };
+              }
+              if (res.code === "workflow_full") {
+                reachedLimit = true;
+                setCenterCount(AUTO_BEWERB_COMPANY_LIMIT);
+              }
+              done += chunk.length;
+              setBulkProgress({ done, total: ids.length });
+              if (res.code === "workflow_full" || res.code === "rate_limited") {
+                break;
+              }
+            }
+          } catch {
+            totalFailed += chunk.length;
+            if (!firstError) {
+              firstError = { id: chunk[0], code: "add_failed" };
+            }
+            done += chunk.length;
+            setBulkProgress({ done, total: ids.length });
+          } finally {
+            for (const id of chunk) addingIdsRef.current.delete(id);
+            setAddingIds(new Set(addingIdsRef.current));
           }
         }
-      };
-      try {
-        await Promise.all(
-          Array.from({ length: Math.min(concurrency, ids.length) }, () =>
-            worker(),
-          ),
-        );
+
+        if (firstError) setAddError(firstError);
+        setBulkSummary({
+          added: totalAdded,
+          duplicates: totalDuplicates,
+          failed: totalFailed,
+          reachedLimit,
+        });
       } finally {
         setBulkProgress(null);
       }
     },
-    [addToCenter, bulkProgress],
+    [bulkProgress],
   );
   // View Details double-click guard: the id currently opening (any row
   // stays disabled while one is).
@@ -1009,8 +1143,118 @@ export function OpportunitySearch({
     commitSearch((current) => ({ ...current, keyword: term }));
   };
 
+  const remainingSlots = Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - centerCount);
+  const isAddingAny = addingIds.size > 0 || bulkProgress !== null;
+  const showFloatingCapacityPill = isAddingAny || capacityPillOpen;
+  const capacityRatio = Math.min(
+    100,
+    Math.round((centerCount / AUTO_BEWERB_COMPANY_LIMIT) * 100),
+  );
+  const capacityTone =
+    remainingSlots === 0
+      ? "full"
+      : remainingSlots <= 10
+        ? "low"
+        : "normal";
+
   return (
     <div className="space-y-5">
+      {/* Floating liquid-glass ("watery") top capacity pill — appears whenever
+          the user is adding companies to the Application Center and reports
+          live remaining slots before hitting the 100-company limit. */}
+      {showFloatingCapacityPill && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="center-capacity-floating-pill"
+          className="pointer-events-none fixed inset-x-0 top-[4.75rem] z-30 flex justify-center px-3 sm:top-[5.25rem]"
+        >
+          <div
+            className={`pointer-events-auto relative flex max-w-full items-center gap-2 overflow-hidden rounded-full border px-3.5 py-2 backdrop-blur-xl transition-all duration-300 sm:gap-3 sm:px-4 ${
+              capacityTone === "full"
+                ? "border-rose-300/80 bg-rose-50/80 text-rose-900 shadow-[0_10px_30px_-8px_rgba(244,63,94,0.38),inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-rose-400/35 dark:bg-rose-950/75 dark:text-rose-100"
+                : capacityTone === "low"
+                  ? "border-amber-300/80 bg-amber-50/80 text-amber-950 shadow-[0_10px_30px_-8px_rgba(245,158,11,0.35),inset_0_1px_0_rgba(255,255,255,0.75)] dark:border-amber-400/35 dark:bg-amber-950/75 dark:text-amber-100"
+                  : "border-sky-300/75 bg-sky-50/75 text-sky-950 shadow-[0_10px_32px_-8px_rgba(14,165,233,0.38),inset_0_1px_0_rgba(255,255,255,0.85)] dark:border-sky-400/30 dark:bg-slate-900/70 dark:text-sky-50"
+            }`}
+          >
+            {/* Subtle glossy top sheen for liquid-glass depth */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-full bg-gradient-to-b from-white/55 to-transparent dark:from-white/10"
+            />
+            <Link
+              href="/auto-bewerb"
+              className="relative flex min-w-0 items-center gap-2 sm:gap-2.5"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  isAddingAny ? "animate-ping" : ""
+                } ${
+                  capacityTone === "full"
+                    ? "bg-rose-500"
+                    : capacityTone === "low"
+                      ? "bg-amber-500"
+                      : "bg-sky-500"
+                }`}
+              />
+              <span className="truncate text-xs font-extrabold tracking-tight sm:text-sm">
+                {remainingSlots === 0
+                  ? t("search.centerCapacityFull", {
+                      limit: AUTO_BEWERB_COMPANY_LIMIT.toLocaleString(locale),
+                    })
+                  : t("search.centerCapacityRemaining", {
+                      remaining: remainingSlots.toLocaleString(locale),
+                      limit: AUTO_BEWERB_COMPANY_LIMIT.toLocaleString(locale),
+                    })}
+              </span>
+              <span
+                className={`num shrink-0 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                  capacityTone === "full"
+                    ? "bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-200"
+                    : capacityTone === "low"
+                      ? "bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200"
+                      : "bg-sky-500/15 text-sky-800 dark:bg-sky-400/20 dark:text-sky-200"
+                }`}
+              >
+                {centerCount.toLocaleString(locale)}/
+                {AUTO_BEWERB_COMPANY_LIMIT.toLocaleString(locale)}
+              </span>
+              <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white/70 px-2.5 py-0.5 text-[11px] font-bold text-sky-700 shadow-xs transition-colors hover:bg-white dark:bg-white/10 dark:text-sky-200 sm:inline-flex">
+                {t("search.centerCapacityOpen")}
+                <Icon name="arrowRight" size={11} className="rtl:-scale-x-100" />
+              </span>
+            </Link>
+            {!isAddingAny && (
+              <button
+                type="button"
+                onClick={() => setCapacityPillOpen(false)}
+                aria-label={t("common.close")}
+                className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-current/60 transition-colors hover:bg-black/5 hover:text-current dark:hover:bg-white/10"
+              >
+                <X size={13} />
+              </button>
+            )}
+            {/* Translucent liquid progress hairline along bottom edge */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-black/5 dark:bg-white/10"
+            >
+              <span
+                className={`block h-full transition-all duration-500 ${
+                  capacityTone === "full"
+                    ? "bg-gradient-to-r from-rose-500 to-rose-400"
+                    : capacityTone === "low"
+                      ? "bg-gradient-to-r from-amber-500 to-orange-400"
+                      : "bg-gradient-to-r from-sky-500 via-cyan-400 to-teal-400"
+                }`}
+                style={{ width: `${capacityRatio}%` }}
+              />
+            </span>
+          </div>
+        </div>
+      )}
       {/* ------------------------------------------------ search hero ---- */}
       {/* Dark premium hero (Bewerby reference): title + one big white search
           bar with the green circular submit + refinement fields. */}
@@ -1878,6 +2122,65 @@ export function OpportunitySearch({
                   </button>
                 )}
               </div>
+
+              {bulkSummary && (
+                <div
+                  role="status"
+                  data-testid="bulk-add-summary"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs font-semibold ${
+                    bulkSummary.reachedLimit || bulkSummary.failed > 0
+                      ? "border-amber-300/60 bg-warning-soft text-warning"
+                      : "border-accent/30 bg-accent-soft text-accent"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Icon name="check" size={14} />
+                    <span>
+                      {t("search.bulkAddSummary", {
+                        added: bulkSummary.added.toLocaleString(locale),
+                      })}
+                    </span>
+                    {bulkSummary.duplicates > 0 && (
+                      <span>
+                        ·{" "}
+                        {t("search.bulkAddDuplicates", {
+                          count: bulkSummary.duplicates.toLocaleString(locale),
+                        })}
+                      </span>
+                    )}
+                    {bulkSummary.failed > 0 && (
+                      <span>
+                        ·{" "}
+                        {t("search.bulkAddFailed", {
+                          count: bulkSummary.failed.toLocaleString(locale),
+                        })}
+                      </span>
+                    )}
+                    {bulkSummary.reachedLimit && (
+                      <span className="font-bold">
+                        · {t("search.bulkAddLimitReached")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/auto-bewerb"
+                      className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] font-bold text-ink shadow-xs transition-colors hover:text-accent"
+                    >
+                      {t("search.centerCapacityOpen")}
+                      <Icon name="arrowRight" size={11} className="rtl:-scale-x-100" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setBulkSummary(null)}
+                      aria-label={t("common.close")}
+                      className="flex h-6 w-6 items-center justify-center rounded-full opacity-70 transition-opacity hover:opacity-100"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

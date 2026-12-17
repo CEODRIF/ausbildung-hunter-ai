@@ -1007,6 +1007,71 @@ export async function resolveOpportunityCached(
   return pending;
 }
 
+const BATCH_RESOLVE_CONCURRENCY = 8;
+
+/**
+ * Batch-resolve multiple opportunities for fast bulk transfers into the
+ * Application Center:
+ *  1. Reads ALL cached details in ONE L1 + Supabase batch query
+ *     (`readCachedDetailsBatch`), so already-displayed search cards resolve in
+ *     milliseconds with zero upstream calls.
+ *  2. Fetches any cache misses concurrently (bounded at 8) with a single
+ *     transient fallback retry when the upstream source briefly blips.
+ *  3. Writes freshly fetched records back in one batch upsert.
+ *
+ * Returns a Map of resolved opportunities; missing/failed keys are simply
+ * omitted so callers can report per-item availability cleanly.
+ */
+export async function resolveOpportunitiesCachedBatch(
+  keys: readonly string[],
+): Promise<Map<string, Opportunity>> {
+  const uniqueKeys = [...new Set(keys.filter((k) => k.length >= 3 && k.length <= 200))];
+  if (uniqueKeys.length === 0) return new Map();
+
+  const resolved = await readCachedDetailsBatch(uniqueKeys);
+  const missing = uniqueKeys.filter((k) => !resolved.has(k));
+  if (missing.length === 0) return resolved;
+
+  const freshlyFetched: Array<{ id: string; opportunity: Opportunity }> = [];
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < missing.length) {
+      const idx = cursor;
+      cursor += 1;
+      const key = missing[idx];
+      try {
+        const opp = await resolveOpportunityDeduped(key, true);
+        resolved.set(key, opp);
+        freshlyFetched.push({ id: key, opportunity: opp });
+      } catch (err) {
+        // Retry once on transient provider/network failures (never on 404).
+        if (err instanceof OpportunityNotFoundError) continue;
+        try {
+          const opp = await resolveOpportunity(key);
+          resolved.set(key, opp);
+          freshlyFetched.push({ id: key, opportunity: opp });
+        } catch {
+          // Leave unresolved — caller maps missing entries to opportunity_unavailable.
+        }
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(BATCH_RESOLVE_CONCURRENCY, missing.length) },
+      () => worker(),
+    ),
+  );
+
+  if (freshlyFetched.length > 0) {
+    await writeCachedDetailsBatch(freshlyFetched);
+  }
+
+  return resolved;
+}
+
 export interface OpportunityDetailsResult {
   opportunity: Opportunity;
   match_available: boolean;

@@ -52,8 +52,12 @@ export default async function OpportunitiesPage({
     // and saved opportunity keys — all in one fail-safe parallel read.
     getOpportunityUserContext(user.id),
   ]);
-  const { sentOpportunities, activeCenterOpportunities, savedOpportunityKeys } =
-    userContext;
+  const {
+    sentOpportunities,
+    activeCenterOpportunities,
+    activeCenterCount,
+    savedOpportunityKeys,
+  } = userContext;
   const entries = Object.entries(raw)
     .filter(([, value]) => value !== undefined)
     .map(
@@ -101,6 +105,7 @@ export default async function OpportunitiesPage({
             userId={user.id}
             sentOpportunities={sentOpportunities}
             activeCenterOpportunities={activeCenterOpportunities}
+            initialActiveCenterCount={activeCenterCount}
             initialSavedKeys={savedOpportunityKeys}
           />
         </div>

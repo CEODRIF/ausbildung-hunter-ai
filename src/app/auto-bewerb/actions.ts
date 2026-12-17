@@ -3,6 +3,7 @@
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
 import {
+  addAutoBewerbCompaniesFromOpportunities,
   addAutoBewerbCompanyFromOpportunity,
   cancelAutoBewerbBatch,
   cancelAutoBewerbSend,
@@ -19,6 +20,7 @@ import {
   saveAutoBewerbProfile,
   updateAutoBewerbCompany,
   upsertManualAutoBewerbProfile,
+  type AutoBewerbBatchImportResult,
   type AutoBewerbBatchItemError,
   type AutoBewerbBatchResult,
   type AutoBewerbCompanyPatch,
@@ -34,7 +36,12 @@ import {
   type AutoBewerbEmailSettings,
 } from "@/lib/auto-bewerb/schema";
 import { sanitizeEmailHtml } from "@/lib/application-drafts";
-import { resolveOpportunityCached } from "@/lib/opportunities/search";
+import {
+  BaFetchFailure,
+  OpportunityProviderError,
+  resolveOpportunitiesCachedBatch,
+  resolveOpportunityCached,
+} from "@/lib/opportunities/search";
 import { hasRealContactEmail } from "@/lib/opportunities/providers/arbeitsagentur";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { checkFeature } from "@/lib/billing/entitlement-service";
@@ -214,17 +221,37 @@ export async function addOpportunityToApplicationCenterAction(
   try {
     opportunity = await resolveOpportunityCached(opportunityId);
   } catch (error) {
-    // Not-found / provider failures stay server-side; the client gets the
-    // stable code (no source message, no URL).
-    console.error(
-      "[auto-bewerb] opportunity resolve failed:",
-      error instanceof Error ? error.message : "unknown error",
-    );
-    return {
-      ok: false,
-      code: "opportunity_unavailable",
-      message: "opportunity_unavailable",
-    };
+    // One fast retry on transient upstream provider/network blips.
+    const transient =
+      error instanceof BaFetchFailure ||
+      error instanceof OpportunityProviderError;
+    if (transient) {
+      try {
+        opportunity = await resolveOpportunityCached(opportunityId);
+      } catch (retryError) {
+        console.error(
+          "[auto-bewerb] opportunity resolve failed after retry:",
+          retryError instanceof Error ? retryError.message : "unknown error",
+        );
+        return {
+          ok: false,
+          code: "opportunity_unavailable",
+          message: "opportunity_unavailable",
+        };
+      }
+    } else {
+      // Not-found / provider failures stay server-side; the client gets the
+      // stable code (no source message, no URL).
+      console.error(
+        "[auto-bewerb] opportunity resolve failed:",
+        error instanceof Error ? error.message : "unknown error",
+      );
+      return {
+        ok: false,
+        code: "opportunity_unavailable",
+        message: "opportunity_unavailable",
+      };
+    }
   }
   // Fail closed on an unresolved record (a provider bug must never reach the
   // email gate with an undefined record).
@@ -240,6 +267,63 @@ export async function addOpportunityToApplicationCenterAction(
   }
   const res = await addAutoBewerbCompanyFromOpportunity(user.id, opportunity);
   return toResult(res) as ActionResult<AutoBewerbCompanyRow>;
+}
+
+const MAX_OPPORTUNITY_BATCH_IMPORT = 100;
+
+/**
+ * Bulk-add official opportunities from `/opportunities` to `/auto-bewerb` in
+ * ONE server round-trip:
+ *  - 1 auth check + 1 rate-limit check for the whole batch (no cliff at #11),
+ *  - 1 batch cache read (+ bounded parallel fetch with single retry for misses),
+ *  - sequential in-memory slot allocation + 1 bulk DB insert (ZERO slot_conflict),
+ *  - returns per-item outcomes plus authoritative `reservedCount` / `remainingSlots`.
+ */
+export async function addOpportunitiesToApplicationCenterBatchAction(
+  opportunityIds: readonly string[],
+): Promise<ActionResult<AutoBewerbBatchImportResult>> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) return unauthorized();
+  const limited = await checkRateLimit("opportunity_save", user.id);
+  if (!limited.allowed) {
+    return { ok: false, code: "rate_limited", message: "rate_limited" };
+  }
+  if (!Array.isArray(opportunityIds) || opportunityIds.length === 0) {
+    return {
+      ok: false,
+      code: "invalid_opportunity",
+      message: "invalid_opportunity",
+    };
+  }
+  const seen = new Set<string>();
+  const validIds: string[] = [];
+  for (const rawId of opportunityIds) {
+    if (
+      typeof rawId !== "string" ||
+      rawId.length < 3 ||
+      rawId.length > 200 ||
+      seen.has(rawId)
+    ) {
+      continue;
+    }
+    seen.add(rawId);
+    validIds.push(rawId);
+    if (validIds.length >= MAX_OPPORTUNITY_BATCH_IMPORT) break;
+  }
+  if (validIds.length === 0) {
+    return {
+      ok: false,
+      code: "invalid_opportunity",
+      message: "invalid_opportunity",
+    };
+  }
+  const resolvedMap = await resolveOpportunitiesCachedBatch(validIds);
+  const entries = validIds.map((opportunityId) => ({
+    opportunityId,
+    opportunity: resolvedMap.get(opportunityId) ?? null,
+  }));
+  const res = await addAutoBewerbCompaniesFromOpportunities(user.id, entries);
+  return toResult(res) as ActionResult<AutoBewerbBatchImportResult>;
 }
 
 export async function updateCompanyAction(
