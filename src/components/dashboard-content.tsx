@@ -17,6 +17,8 @@ import {
   makeQuotaLabels,
 } from "@/components/quota-indicator";
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
+import { MatchSummaryPanel } from "@/components/match-badge";
+import { DashboardAddToCenterButton } from "@/components/dashboard-add-to-center-button";
 import { getServerT, getRequestLang } from "@/lib/i18n/server";
 import {
   localeForLang,
@@ -648,6 +650,19 @@ function StatCard({
 // Recommendations (server-resolved + matcher v2 — never fabricated)
 // ---------------------------------------------------------------------------
 
+const DIRECT_EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function hasApplicationEmail(
+  opportunity: RecommendationItem["opportunity"],
+): boolean {
+  const contactEmail = opportunity.contact?.email;
+  const enrichmentEmail = opportunity.enrichment?.email;
+  return (
+    (typeof contactEmail === "string" && DIRECT_EMAIL_SHAPE.test(contactEmail)) ||
+    (typeof enrichmentEmail === "string" && DIRECT_EMAIL_SHAPE.test(enrichmentEmail))
+  );
+}
+
 function RecommendationsCard({
   recommendations,
   t,
@@ -665,7 +680,7 @@ function RecommendationsCard({
             {t("dash.sections.recommended.title")}
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            {t("dash.sections.recommended.hint")}
+            {t("dash.sections.recommended.directHint")}
           </p>
         </div>
         <Link
@@ -692,6 +707,10 @@ function RecommendationsCard({
             icon="search"
             title={t("dash.empty.noMatches.title")}
             body={t("dash.empty.noMatches.body")}
+            cta={{
+              label: t("dash.buttons.searchAll"),
+              href: "/opportunities",
+            }}
           />
         )
       ) : (
@@ -724,69 +743,76 @@ function RecommendationRow({
   t: T;
   locale: string;
 }) {
-  const { opportunity, match, saved } = item;
-  const isComplete = match?.status === "complete";
-  const isIncomplete = match?.status === "incomplete";
+  const { opportunity, match, saved, inCenter, alreadySent } = item;
   const initial = (opportunity.company_name || "?").trim().charAt(0) || "?";
+  const canDirectApply = hasApplicationEmail(opportunity);
 
   return (
-    <div className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-2/40 sm:flex-row sm:items-center sm:px-6 sm:py-4">
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-sm font-extrabold text-accent sm:h-11 sm:w-11 sm:text-base">
-          {initial}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Link
-              href={`/opportunities/${encodeURIComponent(opportunity.id)}`}
-              className="line-clamp-2 text-sm font-bold text-ink transition-colors hover:text-accent"
-            >
-              {opportunity.title || t("dash.untitled")}
-            </Link>
-            <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-muted">
-              {opportunity.goal === "ausbildung"
-                ? t("dash.goalAusbildung")
-                : t("dash.goalArbeit")}
-            </span>
-          </div>
-          <p className="mt-1 truncate text-xs text-muted">
-            {[
-              opportunity.company_name,
-              opportunity.location,
-              opportunity.posted_at
-                ? t("dash.posted", {
-                    date: formatDate(opportunity.posted_at, locale),
-                  })
-                : null,
-              opportunity.salary?.label ?? null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || t("common.notDocumented")}
-          </p>
+    <div className="flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-surface-2/40 sm:px-6">
+      {alreadySent && (
+        <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-danger/25 bg-danger/10 px-2.5 py-0.5 text-[11px] font-bold text-danger">
+          <Icon name="check" size={11} />
+          <span>{t("search.alreadySentBefore")}</span>
         </div>
-      </div>
+      )}
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-        {isComplete && match?.score !== null && (
-          <span className="rounded-full bg-success-soft px-2.5 py-1 text-xs font-bold text-success">
-            {match.score}%
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-sm font-extrabold text-accent sm:h-11 sm:w-11 sm:text-base">
+            {initial}
           </span>
-        )}
-        {isIncomplete && (
-          <span className="rounded-full bg-warning-soft px-2.5 py-1 text-xs font-bold text-warning">
-            {t("dash.status.incomplete")}
-          </span>
-        )}
-        <Link
-          href={`/opportunities/${encodeURIComponent(opportunity.id)}`}
-          className="inline-flex min-h-[36px] items-center rounded-xl border border-line-strong bg-surface px-3 py-1.5 text-xs font-bold text-accent transition-colors hover:bg-accent-soft"
-        >
-          {t("dash.buttons.view")}
-        </Link>
-        <SaveOpportunityButton
-          opportunityKey={opportunity.id}
-          initialSaved={saved}
-        />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Link
+                href={`/opportunities/${encodeURIComponent(opportunity.id)}`}
+                className="line-clamp-2 text-sm font-bold text-ink transition-colors hover:text-accent"
+              >
+                {opportunity.title || t("dash.untitled")}
+              </Link>
+              <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-muted">
+                {opportunity.goal === "ausbildung"
+                  ? t("dash.goalAusbildung")
+                  : t("dash.goalArbeit")}
+              </span>
+            </div>
+            <p className="mt-1 truncate text-xs text-muted">
+              {[
+                opportunity.company_name,
+                opportunity.location,
+                opportunity.posted_at
+                  ? t("dash.posted", {
+                      date: formatDate(opportunity.posted_at, locale),
+                    })
+                  : null,
+                opportunity.salary?.label ?? null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || t("common.notDocumented")}
+            </p>
+            {match && (
+              <MatchSummaryPanel match={match} t={t} variant="compact" />
+            )}
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {canDirectApply && (
+            <DashboardAddToCenterButton
+              opportunityId={opportunity.id}
+              initialInCenter={Boolean(inCenter)}
+            />
+          )}
+          <Link
+            href={`/opportunities/${encodeURIComponent(opportunity.id)}`}
+            className="inline-flex min-h-[36px] items-center rounded-xl border border-line-strong bg-surface px-3 py-1.5 text-xs font-bold text-accent transition-colors hover:bg-accent-soft"
+          >
+            {t("dash.buttons.view")}
+          </Link>
+          <SaveOpportunityButton
+            opportunityKey={opportunity.id}
+            initialSaved={saved}
+          />
+        </div>
       </div>
     </div>
   );

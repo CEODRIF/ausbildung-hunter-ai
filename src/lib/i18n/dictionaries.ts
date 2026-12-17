@@ -950,14 +950,35 @@ const de = {
       allReadyBody: "Öffnen Sie die Bewerbungszentrale, um Ihre Bewerbungen zu prüfen oder abzuschicken.",
     },
     sections: {
-      recommended: { title: "Empfohlene Stellen", hint: "Aus der offiziellen Quelle, abgeglichen mit Ihrem Profil" },
+      recommended: {
+        title: "Empfohlene Stellen",
+        hint: "Aus der offiziellen Quelle, abgeglichen mit Ihrem Profil",
+        directHint: "Nur Stellen mit direkter E-Mail-Bewerbung, passend zu Ihrem Profil",
+      },
       saved: { title: "Gespeicherte Stellen", hint: "Nachweise sind historisch – die aktuelle Passung steht auf der Detailseite" },
       applications: { title: "Ihre Bewerbungen", hint: "Ihre letzten Kampagnen mit aktuellem Status", cta: "Im Studio öffnen" },
       activity: { title: "Letzte Aktivitäten", hint: "Ihr neuerster Verlauf auf der Plattform" },
-      
-      
       account: { title: "Kontoübersicht", hint: "Ihre aktuellen Profildaten" },
-      
+    },
+    matchUi: {
+      strong: "Top-Match",
+      good: "Guter Match",
+      fair: "Mittlerer Match",
+      low: "Geringer Match",
+      dims: {
+        goal: "Ziel",
+        role: "Beruf",
+        education: "Abschluss",
+        skills: "Skills",
+        experience: "Erfahrung",
+        languages: "Sprachen",
+        location: "Standort",
+        relocation: "Umzug",
+        remote: "Home Office",
+        employment: "Arbeitszeit",
+        training_type: "Ausbildungsform",
+        preferences: "Branche",
+      },
     },
     
     status: {
@@ -4138,14 +4159,35 @@ const en: Dict = {
       allReadyBody: "Open the Application Center to review and send your applications.",
     },
     sections: {
-      recommended: { title: "Recommended vacancies", hint: "Resolved from the official source and matched against your profile" },
+      recommended: {
+        title: "Recommended vacancies",
+        hint: "Resolved from the official source and matched against your profile",
+        directHint: "Direct-apply email vacancies matched against your profile",
+      },
       saved: { title: "Saved vacancies", hint: "Snapshots are historical — the live match is on the detail page" },
       applications: { title: "Your applications", hint: "Your latest campaigns with live status", cta: "Open in studio" },
       activity: { title: "Recent activity", hint: "Your latest movements on the platform" },
-      
-      
       account: { title: "Account overview", hint: "Your current profile data" },
-      
+    },
+    matchUi: {
+      strong: "Strong match",
+      good: "Good match",
+      fair: "Fair match",
+      low: "Low match",
+      dims: {
+        goal: "Goal",
+        role: "Role",
+        education: "Education",
+        skills: "Skills",
+        experience: "Experience",
+        languages: "Languages",
+        location: "Location",
+        relocation: "Relocation",
+        remote: "Remote",
+        employment: "Schedule",
+        training_type: "Training",
+        preferences: "Industry",
+      },
     },
     
     status: {
@@ -7301,14 +7343,35 @@ const fr: Dict = {
       allReadyBody: "Ouvrez le centre de candidatures pour vérifier ou envoyer vos dossiers.",
     },
     sections: {
-      recommended: { title: "Offres recommandées", hint: "Résolues depuis la source officielle et comparées à votre profil" },
+      recommended: {
+        title: "Offres recommandées",
+        hint: "Résolues depuis la source officielle et comparées à votre profil",
+        directHint: "Uniquement les offres éligibles à l'ajout au centre, comparées à votre profil",
+      },
       saved: { title: "Offres enregistrées", hint: "Les instantanés sont historiques — la correspondance en direct est sur la page de détail" },
       applications: { title: "Vos candidatures", hint: "Vos dernières campagnes avec leur statut en direct", cta: "Ouvrir dans le studio" },
       activity: { title: "Activité récente", hint: "Vos derniers mouvements sur la plateforme" },
-      
-      
       account: { title: "Aperçu du compte", hint: "Vos données de profil actuelles" },
-      
+    },
+    matchUi: {
+      strong: "Excellent match",
+      good: "Bon match",
+      fair: "Match moyen",
+      low: "Match faible",
+      dims: {
+        goal: "Objectif",
+        role: "Métier",
+        education: "Diplôme",
+        skills: "Compétences",
+        experience: "Expérience",
+        languages: "Langues",
+        location: "Lieu",
+        relocation: "Mobilité",
+        remote: "Télétravail",
+        employment: "Temps de travail",
+        training_type: "Formation",
+        preferences: "Secteur",
+      },
     },
     
     status: {
@@ -10453,14 +10516,35 @@ const ar: Dict = {
       allReadyBody: "افتح مركز طلبات التوظيف لمراجعة طلباتك وإرسالها مباشرة.",
     },
     sections: {
-      recommended: { title: "وظائف موصى بها", hint: "من المصدر الرسمي، مقابَلة مع ملفك" },
+      recommended: {
+        title: "وظائف موصى بها",
+        hint: "من المصدر الرسمي، مقابَلة مع ملفك",
+        directHint: "فقط العروض القابلة للإضافة مباشرة إلى مركز التقديم، متطابقة مع ملفك",
+      },
       saved: { title: "وظائف محفوظة", hint: "اللقطات تاريخية — الملاءمة الحية على صفحة التفاصيل" },
       applications: { title: "طلباتك", hint: "أحدث حملاتك مع الحالة المباشرة", cta: "فتح في الاستوديو" },
       activity: { title: "النشاط الأخير", hint: "أحدث أعمالك على المنصة" },
-      
-      
       account: { title: "نظرة على الحساب", hint: "بيانات ملفك الحالية" },
-      
+    },
+    matchUi: {
+      strong: "تطابق ممتاز",
+      good: "تطابق جيد",
+      fair: "تطابق متوسط",
+      low: "تطابق ضعيف",
+      dims: {
+        goal: "الهدف",
+        role: "التخصص",
+        education: "الشهادة",
+        skills: "المهارات",
+        experience: "الخبرة",
+        languages: "اللغات",
+        location: "الموقع",
+        relocation: "الانتقال",
+        remote: "عن بُعد",
+        employment: "ساعات العمل",
+        training_type: "نوع التدريب",
+        preferences: "المجال",
+      },
     },
     
     status: {

@@ -122,16 +122,31 @@ const STATUS_RANK: Record<DimensionStatus, number> = {
   match: 4,
 };
 
-/** German compound relation: one token is the suffix of the other and both
- *  are long enough (≥ 6 chars) to be meaningful profession stems. */
+/** German compound / gender-form relation: one token is the suffix of the
+ *  other (both length ≥ 6), OR one is the German feminine `-in` form of the
+ *  other (e.g. Mechatroniker / Mechatronikerin, Kauffrau / Kaufmann). */
+function genderEquivalent(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length >= 4 && b === `${a}in`) return true;
+  if (b.length >= 4 && a === `${b}in`) return true;
+  if (
+    (a.endsWith("kaufmann") && b === `${a.slice(0, -4)}frau`) ||
+    (b.endsWith("kaufmann") && a === `${b.slice(0, -4)}frau`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function compoundRelated(a: string, b: string): boolean {
   if (a.length < 6 || b.length < 6) return false;
   return b.endsWith(a) || a.endsWith(b);
 }
 
 /** Graded similarity of one documented role text against one documented
- *  opportunity text: 1.0 for exact/containment, otherwise the weighted
- *  content-token overlap ratio (0..1). Pure, deterministic. */
+ *  opportunity text: 1.0 for exact/containment or full content-token coverage
+ *  (handles gender-split titles like "Kaufmann/Kauffrau im E-Commerce"),
+ *  otherwise the weighted content-token overlap ratio (0..1). Pure, deterministic. */
 function roleSimilarity(
   roleText: string,
   roleNorm: string,
@@ -148,13 +163,26 @@ function roleSimilarity(
   }
   if (roleTokens.length === 0) return { similarity: 0, exact: false, shared: [] };
   let credit = 0;
+  let fullTokenHits = 0;
   const shared: string[] = [];
   for (const token of roleTokens) {
     if (oppTokens.has(token)) {
       credit += 1;
+      fullTokenHits += 1;
       shared.push(token);
       continue;
     }
+    let matchedGender = false;
+    for (const oppToken of oppTokens) {
+      if (genderEquivalent(token, oppToken)) {
+        credit += 1;
+        fullTokenHits += 1;
+        shared.push(token);
+        matchedGender = true;
+        break;
+      }
+    }
+    if (matchedGender) continue;
     for (const oppToken of oppTokens) {
       if (compoundRelated(token, oppToken)) {
         credit += 0.5;
@@ -163,9 +191,11 @@ function roleSimilarity(
       }
     }
   }
+  const similarity = credit / roleTokens.length;
+  const fullCoverage = roleTokens.length >= 2 && fullTokenHits === roleTokens.length;
   return {
-    similarity: credit / roleTokens.length,
-    exact: false,
+    similarity,
+    exact: fullCoverage,
     shared,
   };
 }

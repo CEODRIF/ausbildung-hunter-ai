@@ -64,6 +64,7 @@ import {
   type AdAnalysis,
   type AdExtract,
 } from "@/lib/auto-bewerb/schema";
+import { MatchSummaryPanel } from "@/components/match-badge";
 
 /** The offer is applicable BY E-MAIL: the source-documented contact block or
  *  the provenance-checked enrichment carries a structurally valid address.
@@ -2435,33 +2436,11 @@ export function OpportunitySearch({
                   )}
 
                   {opportunity.match && (
-                    <div className="mt-3 rounded-2xl bg-surface-2 p-3.5">
-                      {opportunity.match.status === "complete" ? (
-                        <>
-                          {opportunity.match.score !== null && (
-                            <p className="text-xs font-bold text-accent">
-                              {t("search.match", { score: opportunity.match.score })}
-                            </p>
-                          )}
-                          <ul className="mt-1 space-y-0.5 text-xs text-muted">
-                            {opportunity.match.reasons.slice(0, 3).map((line, index) => (
-                              <li key={index}>✓ {line}</li>
-                            ))}
-                          </ul>
-                        </>
-                      ) : (
-                        <>
-                          <p className="text-xs font-bold text-warning">
-                            {t("search.matchIncomplete")}
-                          </p>
-                          <ul className="mt-1 space-y-0.5 text-xs text-muted">
-                            {opportunity.match.missing_information.slice(0, 2).map((line, index) => (
-                              <li key={index}>△ {line}</li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </div>
+                    <MatchSummaryPanel
+                      match={opportunity.match}
+                      t={t}
+                      variant="full"
+                    />
                   )}
                 </article>
               );

@@ -305,16 +305,54 @@ export async function getCandidateProfile(
   userId: string,
 ): Promise<CandidateProfile | null> {
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("candidate_profiles")
-    .select("profile_json")
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data?.profile_json) return null;
-  const parsed = candidateProfileSchema.safeParse(data.profile_json);
-  return parsed.success ? parsed.data : null;
+  const [scannerRes, autoRes] = await Promise.all([
+    admin
+      .from("candidate_profiles")
+      .select("profile_json, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    Promise.resolve(
+      admin
+        .from("auto_bewerb_profiles")
+        .select("extracted, updated_at")
+        .eq("user_id", userId)
+        .limit(1)
+        .maybeSingle(),
+    ).catch(() => ({ data: null })),
+  ]);
+
+  const scannerRow = scannerRes?.data as {
+    profile_json?: unknown;
+    updated_at?: string | null;
+  } | null;
+  const autoRow = autoRes?.data as {
+    extracted?: unknown;
+    updated_at?: string | null;
+  } | null;
+
+  const scannerParsed = scannerRow?.profile_json
+    ? candidateProfileSchema.safeParse(scannerRow.profile_json)
+    : null;
+  const autoParsed = autoRow?.extracted
+    ? candidateProfileSchema.safeParse(autoRow.extracted)
+    : null;
+
+  const scannerProfile = scannerParsed?.success ? scannerParsed.data : null;
+  const autoProfile = autoParsed?.success ? autoParsed.data : null;
+
+  if (scannerProfile && autoProfile) {
+    const scannerTs = scannerRow?.updated_at
+      ? Date.parse(scannerRow.updated_at)
+      : 0;
+    const autoTs = autoRow?.updated_at ? Date.parse(autoRow.updated_at) : 0;
+    if (!Number.isNaN(autoTs) && autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs)) {
+      return autoProfile;
+    }
+    return scannerProfile;
+  }
+  return scannerProfile ?? autoProfile;
 }
 
 /**
@@ -454,10 +492,53 @@ async function resolveOpportunityDeduped(
   return pending;
 }
 
+/** Merge rich detail-record fields onto a listing card without discarding the
+ *  listing's own identity/match metadata. Used by both contact enrichment and
+ *  email-only scans so the Match engine sees real skills, languages, education
+ *  requirements, and working-time metadata from the already-fetched details. */
+function mergeDetailsIntoListing(
+  item: Opportunity,
+  details: Opportunity,
+): Opportunity {
+  return {
+    ...item,
+    contact: details.contact ?? item.contact,
+    enrichment: details.enrichment ?? item.enrichment,
+    education_requirement:
+      item.education_requirement ?? details.education_requirement,
+    required_skills:
+      item.required_skills.length > 0
+        ? item.required_skills
+        : details.required_skills,
+    preferred_skills:
+      item.preferred_skills.length > 0
+        ? item.preferred_skills
+        : details.preferred_skills,
+    required_languages:
+      item.required_languages.length > 0
+        ? item.required_languages
+        : details.required_languages,
+    requirements:
+      item.requirements.length > 0 ? item.requirements : details.requirements,
+    employment_type: item.employment_type ?? details.employment_type,
+    home_office: item.home_office ?? details.home_office,
+    salary: item.salary ?? details.salary,
+    extracted_keywords:
+      item.extracted_keywords.length > 0
+        ? item.extracted_keywords
+        : details.extracted_keywords,
+    alternative_professions:
+      item.alternative_professions.length > 0
+        ? item.alternative_professions
+        : details.alternative_professions,
+  };
+}
+
 /**
- * Attach the source-documented contact block (e-mail, phone, person) to a
- * batch of items using ONE batch cache read, bounded concurrent detail
- * fetches for cache misses, and ONE batch cache write.
+ * Attach the source-documented contact block (e-mail, phone, person) AND
+ * richer match-relevant detail fields to a batch of items using ONE batch
+ * cache read, bounded concurrent detail fetches for cache misses, and ONE
+ * batch cache write.
  *
  * Returns how many items were actually checked (cached or resolved before an
  * optional wall-clock deadline) alongside the enriched list so callers never
@@ -471,7 +552,7 @@ async function enrichContactBatch(
     return { items: results, checkedCount: 0, stoppedByDeadline: false };
   }
   const cached = await readCachedDetailsBatch(results.map((r) => r.id));
-  const contacts = new Map<string, NonNullable<Opportunity["contact"]>>();
+  const detailById = new Map<string, Opportunity>();
   const missing: Opportunity[] = [];
   let checkedCount = 0;
 
@@ -479,7 +560,7 @@ async function enrichContactBatch(
     const hit = cached.get(item.id);
     if (hit) {
       checkedCount += 1;
-      if (hit.contact) contacts.set(item.id, hit.contact);
+      detailById.set(item.id, hit);
     } else {
       missing.push(item);
     }
@@ -501,7 +582,7 @@ async function enrichContactBatch(
         const details = await resolveOpportunityDeduped(item.id, opts.batchFast);
         checkedCount += 1;
         freshWrites.push({ id: item.id, opportunity: details });
-        if (details.contact) contacts.set(item.id, details.contact);
+        detailById.set(item.id, details);
       } catch {
         // Graceful degradation — an unresolvable detail simply has no email.
         checkedCount += 1;
@@ -521,63 +602,99 @@ async function enrichContactBatch(
     }
   }
 
-  if (contacts.size === 0) {
+  if (detailById.size === 0) {
     return { items: results, checkedCount, stoppedByDeadline };
   }
   const enriched = results.map((item) => {
-    const contact = contacts.get(item.id);
-    return contact ? { ...item, contact } : item;
+    const details = detailById.get(item.id);
+    return details ? mergeDetailsIntoListing(item, details) : item;
   });
   return { items: enriched, checkedCount, stoppedByDeadline };
 }
 
 /**
- * Attach the source-documented contact block (e-mail, phone, person) to the
- * page's items so the UI can distinguish offers that are applicable BY E-MAIL
- * (the search listing itself carries no contact data — it lives on the
- * source's details record).
+ * Attach the source-documented contact block (e-mail, phone, person) and
+ * match-relevant details to the page's items so the UI can distinguish offers
+ * that are applicable BY E-MAIL AND score them with full requirements/skills.
  */
 async function enrichContactForPage(
   results: Opportunity[],
+  maxItems: number = CONTACT_ENRICH_MAX_ITEMS,
 ): Promise<Opportunity[]> {
-  const targets = results.slice(0, CONTACT_ENRICH_MAX_ITEMS);
+  const targets = results.slice(0, maxItems);
   if (targets.length === 0) return results;
   const { items } = await enrichContactBatch(targets, {
     concurrency: CONTACT_ENRICH_CONCURRENCY,
     deadline: Date.now() + PAGE_ENRICH_DEADLINE_MS,
     batchFast: true,
   });
-  if (results.length <= CONTACT_ENRICH_MAX_ITEMS) return items;
-  return [...items, ...results.slice(CONTACT_ENRICH_MAX_ITEMS)];
+  if (results.length <= maxItems) return items;
+  return [...items, ...results.slice(maxItems)];
 }
 
 /**
  * Server-side opportunity search for an authenticated user.
  *
  * Flow: provider → shared (user-independent) cache → normalized window →
- * authenticated candidate profile → matching engine → user-specific
- * results. The per-user match is computed AFTER the cache read and is
- * never written back to the cache. `sort=match` reorders the whole window
- * by the documented match order before slicing; the other sorts are
- * deterministic and cached.
+ * authenticated candidate profile → optional detail enrichment → matching
+ * engine → user-specific results. The per-user match is computed AFTER the
+ * cache read (and after detail enrichment when enabled) and is never written
+ * back to the cache.
  *
  * `options.enrichContact` (OPT-IN, default off): attach the source-documented
- * contact block to the current page's items (bounded, cached, graceful —
- * see enrichContactForPage). Only the public search page enables it; the
- * dashboard and every other caller keep the lean, contact-free listing.
+ * contact block + richer detail fields to the current page's items before
+ * matching so cards display both "Add to application center" eligibility and
+ * multi-dimension Match scores.
+ *
+ * `options.onlyWithEmail` (OPT-IN, default off): return ONLY offers that have
+ * a real application email (eligible for the "Add to application center"
+ * button), preferring an instant cached email-scan hit when available and
+ * otherwise enriching a bounded batch in parallel.
  */
 export async function searchOpportunities(
   params: OpportunitySearchParams,
   auth: { userId: string } | null,
-  options: { enrichContact?: boolean } = {},
+  options: { enrichContact?: boolean; onlyWithEmail?: boolean } = {},
 ): Promise<OpportunitySearchResponse> {
-  // Fetch the opportunity window and candidate profile in parallel so profile
-  // lookup never adds a sequential round-trip on top of upstream/cache fetch.
-  const [initialPayload, candidate] = await Promise.all([
+  // Fast path for email-only recommendations (e.g. dashboard): check the 15m
+  // shared email-scan cache in parallel with the candidate profile before
+  // touching upstream search windows.
+  const emailScanCacheKey = options.onlyWithEmail
+    ? buildEmailScanCacheKey(
+        { ...params, page: 1, pageSize: EMAIL_SCAN_PAGE_SIZE, contact_email: "any" },
+        0,
+      )
+    : null;
+
+  const [initialPayload, candidate, cachedEmailScan] = await Promise.all([
     fetchWindow(params),
     params.match && auth ? getCandidateProfile(auth.userId) : Promise.resolve(null),
+    emailScanCacheKey
+      ? readCachedEmailScan(emailScanCacheKey)
+      : Promise.resolve(null),
   ]);
   let payload = initialPayload;
+
+  // If the caller only wants direct-email ("Add to application center") offers
+  // and we already have a warm email-scan cache for this specialty, serve from
+  // it immediately with full per-user Match scoring & ranking.
+  if (options.onlyWithEmail && cachedEmailScan && cachedEmailScan.results.length > 0) {
+    const emailMatched = cachedEmailScan.results
+      .filter(hasRealContactEmail)
+      .map((item) => (candidate ? applyMatch(candidate, item) : item));
+    if (candidate && params.sort === "match") {
+      emailMatched.sort(compareByMatch);
+    }
+    return {
+      results: emailMatched.slice(0, params.pageSize),
+      page: 1,
+      total: emailMatched.length,
+      scan_truncated: false,
+      mode: "scan",
+      match_available: candidate !== null,
+      filter_counts: null,
+    };
+  }
 
   // Stale upstream page (an old shared URL, or a page beyond the source
   // total): the source returns an EMPTY page while total > 0 — that would
@@ -605,6 +722,36 @@ export async function searchOpportunities(
       .sort(compareByMatch);
   }
 
+  // Email-only bounded collection (cold cache): enrich up to 30 top candidates
+  // in parallel, keep ONLY real-email offers, then re-score on the enriched
+  // details and sort by best match.
+  if (options.onlyWithEmail) {
+    const candidatePool = window.slice(0, 30);
+    const enrichedPool = await enrichContactForPage(candidatePool, 30);
+    let directOnly = enrichedPool.filter(hasRealContactEmail);
+    if (matchAvailable && candidate) {
+      directOnly = directOnly.map((opportunity) =>
+        applyMatch(candidate, opportunity),
+      );
+      if (params.sort === "match") {
+        directOnly.sort(compareByMatch);
+      }
+    }
+    const sources: SourceStatus[] | undefined = payload.degraded
+      ? [{ source: BA_SOURCE_ID, status: "degraded", retryable: true }]
+      : undefined;
+    return {
+      results: directOnly.slice(0, params.pageSize),
+      page: 1,
+      total: directOnly.length,
+      scan_truncated: payload.scan_truncated,
+      mode: payload.mode,
+      match_available: matchAvailable,
+      filter_counts,
+      ...(sources ? { sources } : {}),
+    };
+  }
+
   // Scan mode is page-independent: the window IS the full filtered set, so an
   // out-of-range page (e.g. a stale page after the user edited the query)
   // would slice to an EMPTY list while total says otherwise. Clamp to the
@@ -626,10 +773,24 @@ export async function searchOpportunities(
   const sources: SourceStatus[] | undefined = payload.degraded
     ? [{ source: BA_SOURCE_ID, status: "degraded", retryable: true }]
     : undefined;
-  if (matchAvailable && params.sort !== "match") {
-    const matched = sliced.map((opportunity) => applyMatch(candidate, opportunity));
+
+  const pageItems = options.enrichContact
+    ? await enrichContactForPage(sliced)
+    : sliced;
+
+  // Always compute Match on the enriched page items when enrichment is active
+  // so skills, languages, education, and requirements from the detail record
+  // contribute to the displayed score.
+  if (matchAvailable && candidate) {
+    const rescored =
+      options.enrichContact || params.sort !== "match"
+        ? pageItems.map((opportunity) => applyMatch(candidate, opportunity))
+        : pageItems;
+    if (options.enrichContact && params.sort === "match") {
+      rescored.sort(compareByMatch);
+    }
     return {
-      results: options.enrichContact ? await enrichContactForPage(matched) : matched,
+      results: rescored,
       page: effectivePage,
       total: payload.total,
       scan_truncated: payload.scan_truncated,
@@ -640,7 +801,7 @@ export async function searchOpportunities(
     };
   }
   return {
-    results: options.enrichContact ? await enrichContactForPage(sliced) : sliced,
+    results: pageItems,
     page: effectivePage,
     total: payload.total,
     scan_truncated: payload.scan_truncated,

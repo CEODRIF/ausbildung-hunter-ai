@@ -38,6 +38,15 @@ import {
   AUTO_BEWERB_COMPANY_LIMIT,
   AUTO_BEWERB_RESERVED_STATUSES,
 } from "@/lib/auto-bewerb/schema";
+import {
+  buildActiveCompanyMatchers,
+  buildSentOpportunityMatchers,
+  isOpportunityAlreadySent,
+  toSentOpportunityMatcherSets,
+  type AutoBewerbDocTypeRow,
+  type CompletedSentCompanyInput,
+  type SentOpportunityMatcherSets,
+} from "@/lib/opportunities/sent-status";
 
 export type DailyUsage = {
   emails_sent: number;
@@ -119,6 +128,8 @@ export interface RecommendationItem {
   opportunity: Opportunity;
   match: MatchResult | null;
   saved: boolean;
+  inCenter?: boolean;
+  alreadySent?: boolean;
 }
 
 /** The recommendation layer resolves everything server-side from the
@@ -250,7 +261,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     candidateProfileResult,
     savedResult,
     usageSnapshotResult,
-    autoBewerb,
+    autoBundle,
   ] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", userId).single<Profile>(),
     supabase.rpc("get_or_create_daily_usage").single<DailyUsage>(),
@@ -286,8 +297,8 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     listSavedOpportunities(userId).catch(() => []),
     // Server-side quota (single source of truth — no duplicated logic).
     getUsageSnapshot(userId).catch(() => null),
-    // Best-effort live summary of the Application Center (/auto-bewerb).
-    loadAutoBewerbSummary(admin, userId).catch(() => null),
+    // Best-effort live summary + active/sent opportunity matchers of /auto-bewerb.
+    loadAutoBewerbBundle(admin, userId).catch(() => null),
   ]);
 
   // Every strict query failure is logged with the exact PostgREST reason
@@ -343,6 +354,27 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
   if (typeof candidateProfileResult.data?.updated_at === "string") {
     profileRevision = candidateProfileResult.data.updated_at;
   }
+
+  // If the user filled or updated their manual profile in /auto-bewerb more
+  // recently than candidate_profiles (or has no scanner profile yet), use it
+  // so recommendations and Match scores stay synchronized with Step 1.
+  if (autoBundle?.autoProfile) {
+    const scannerTs = profileRevision ? Date.parse(profileRevision) : 0;
+    const autoTs = autoBundle.autoProfile.updatedAt
+      ? Date.parse(autoBundle.autoProfile.updatedAt)
+      : 0;
+    if (
+      !candidateProfile ||
+      (!Number.isNaN(autoTs) && autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs))
+    ) {
+      candidateProfile = autoBundle.autoProfile.profile;
+      if (autoBundle.autoProfile.updatedAt) {
+        profileRevision = autoBundle.autoProfile.updatedAt;
+      }
+    }
+  }
+
+  const autoBewerb = autoBundle?.summary ?? null;
   const completeness = candidateProfile
     ? evaluateProfileCompleteness(candidateProfile)
     : null;
@@ -389,8 +421,14 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       // Campaigns (post-migration) or, pre-migration, the historical draft +
       // campaign/message join.
       loadRecentApplications(admin, userId),
-      // Existing search + matcher v2, server-side only.
-      loadRecommendations(candidateProfile, userId, savedKeys),
+      // Existing search + matcher, filtered to direct-email ("Add to center") offers.
+      loadRecommendations(
+        candidateProfile,
+        userId,
+        savedKeys,
+        autoBundle?.activeMatcherSets ?? null,
+        autoBundle?.sentMatcherSets ?? null,
+      ),
       (async () => {
         try {
           const sub = await resolveSubscription(userId);
@@ -711,6 +749,8 @@ async function loadRecommendations(
   candidateProfile: CandidateProfile | null,
   userId: string,
   savedKeys: Set<string>,
+  activeMatcherSets: SentOpportunityMatcherSets | null = null,
+  sentMatcherSets: SentOpportunityMatcherSets | null = null,
 ): Promise<DashboardRecommendations> {
   if (!candidateProfile) {
     return { available: false, blockedReason: "no_profile", items: [] };
@@ -720,12 +760,22 @@ async function loadRecommendations(
     return { available: false, blockedReason: "no_keyword", items: [] };
   }
   try {
-    const response = await searchOpportunities(query, { userId });
+    const response = await searchOpportunities(
+      query,
+      { userId },
+      { enrichContact: true, onlyWithEmail: true },
+    );
     const items: RecommendationItem[] = response.results
       .map((opportunity) => ({
         opportunity,
         match: opportunity.match ?? null,
         saved: savedKeys.has(opportunity.id),
+        inCenter: activeMatcherSets
+          ? isOpportunityAlreadySent(opportunity, activeMatcherSets)
+          : false,
+        alreadySent: sentMatcherSets
+          ? isOpportunityAlreadySent(opportunity, sentMatcherSets)
+          : false,
       }))
       .slice(0, 6);
     return { available: true, blockedReason: null, items };
@@ -741,26 +791,44 @@ export function getProfileCompletion(profile: Profile) {
   return Math.round((fields.filter(Boolean).length / fields.length) * 100);
 }
 
+interface DashboardAutoBewerbBundle {
+  summary: DashboardAutoBewerbSummary;
+  autoProfile: {
+    profile: CandidateProfile;
+    updatedAt: string | null;
+  } | null;
+  activeMatcherSets: SentOpportunityMatcherSets;
+  sentMatcherSets: SentOpportunityMatcherSets;
+}
+
 /**
  * Lightweight, fail-soft summary of the user's live Application Center
- * (`/auto-bewerb`) state. Uses only indexed user-scoped reads so the dashboard
+ * (`/auto-bewerb`) state, plus active/sent company matchers and the latest
+ * manual Step-1 profile. Uses only indexed user-scoped reads so the dashboard
  * stays fast and never fails if a table is unavailable.
  */
+async function loadAutoBewerbBundle(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string,
+): Promise<DashboardAutoBewerbBundle | null> {
+  return loadAutoBewerbSummary(admin, userId);
+}
+
 async function loadAutoBewerbSummary(
   admin: ReturnType<typeof createAdminClient>,
   userId: string,
-): Promise<DashboardAutoBewerbSummary | null> {
+): Promise<DashboardAutoBewerbBundle | null> {
   try {
     const [profileRes, companiesRes, sentAttemptsRes] = await Promise.all([
       admin
         .from("auto_bewerb_profiles")
-        .select("id")
+        .select("id, extracted, updated_at")
         .eq("user_id", userId)
         .limit(1)
         .maybeSingle(),
       admin
         .from("auto_bewerb_companies")
-        .select("id, status")
+        .select("id, status, company, recipient_email, ad_raw, ad_extracted, sent_at")
         .eq("user_id", userId),
       admin
         .from("auto_bewerb_send_attempts")
@@ -773,44 +841,75 @@ async function loadAutoBewerbSummary(
       return null;
     }
 
+    const profileRow = profileRes.data as {
+      id?: string;
+      extracted?: unknown;
+      updated_at?: string | null;
+    } | null;
+    let autoProfile: DashboardAutoBewerbBundle["autoProfile"] = null;
+    if (profileRow?.extracted) {
+      const parsed = candidateProfileSchema.safeParse(profileRow.extracted);
+      if (parsed.success) {
+        autoProfile = {
+          profile: parsed.data,
+          updatedAt:
+            typeof profileRow.updated_at === "string"
+              ? profileRow.updated_at
+              : null,
+        };
+      }
+    }
+
     const reservedSet = new Set<string>(AUTO_BEWERB_RESERVED_STATUSES);
     const allCompanies = Array.isArray(companiesRes.data)
-      ? (companiesRes.data as Array<{ id?: string; status?: string | null }>)
+      ? (companiesRes.data as Array<
+          CompletedSentCompanyInput & { status?: string | null }
+        >)
       : [];
 
     const activeIds: string[] = [];
+    const activeRows: Omit<CompletedSentCompanyInput, "sent_at">[] = [];
+    const sentRows: CompletedSentCompanyInput[] = [];
     let scheduledCount = 0;
-    let sentCompaniesCount = 0;
 
     for (const row of allCompanies) {
       const status = typeof row.status === "string" ? row.status : "";
       if (reservedSet.has(status) && typeof row.id === "string") {
         activeIds.push(row.id);
+        activeRows.push(row);
         if (status === "scheduled" || status === "sending") {
           scheduledCount += 1;
         }
       } else if (status === "sent") {
-        sentCompaniesCount += 1;
+        sentRows.push(row);
       }
     }
 
     let readyCvs = 0;
     let readyLetters = 0;
-    if (activeIds.length > 0) {
+    const allDocCompanyIds = [
+      ...activeIds,
+      ...sentRows
+        .map((r) => r.id)
+        .filter((id): id is string => typeof id === "string"),
+    ];
+    let allDocs: AutoBewerbDocTypeRow[] = [];
+
+    if (allDocCompanyIds.length > 0) {
       const docsRes = await admin
         .from("auto_bewerb_documents")
         .select("company_id, doc_type")
         .eq("user_id", userId)
-        .in("company_id", activeIds);
+        .in("company_id", allDocCompanyIds);
 
       if (!docsRes.error && Array.isArray(docsRes.data)) {
+        allDocs = docsRes.data as AutoBewerbDocTypeRow[];
+        const activeIdSet = new Set(activeIds);
         const cvCompanies = new Set<string>();
         const letterCompanies = new Set<string>();
-        for (const doc of docsRes.data as Array<{
-          company_id?: string;
-          doc_type?: string;
-        }>) {
+        for (const doc of allDocs) {
           if (typeof doc.company_id !== "string") continue;
+          if (!activeIdSet.has(doc.company_id)) continue;
           if (doc.doc_type === "cv") cvCompanies.add(doc.company_id);
           if (doc.doc_type === "cover_letter")
             letterCompanies.add(doc.company_id);
@@ -821,17 +920,29 @@ async function loadAutoBewerbSummary(
     }
 
     const activeCompanies = activeIds.length;
-    const sentTotal = Math.max(sentAttemptsRes.count ?? 0, sentCompaniesCount);
+    const sentTotal = Math.max(sentAttemptsRes.count ?? 0, sentRows.length);
 
     return {
-      hasProfile: Boolean(profileRes.data),
-      activeCompanies,
-      companyLimit: AUTO_BEWERB_COMPANY_LIMIT,
-      remainingSlots: Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - activeCompanies),
-      readyCvs,
-      readyLetters,
-      scheduledCount,
-      sentTotal,
+      summary: {
+        hasProfile: Boolean(profileRow),
+        activeCompanies,
+        companyLimit: AUTO_BEWERB_COMPANY_LIMIT,
+        remainingSlots: Math.max(0, AUTO_BEWERB_COMPANY_LIMIT - activeCompanies),
+        readyCvs,
+        readyLetters,
+        scheduledCount,
+        sentTotal,
+      },
+      autoProfile,
+      activeMatcherSets: toSentOpportunityMatcherSets(
+        buildActiveCompanyMatchers(activeRows),
+      ),
+      sentMatcherSets: toSentOpportunityMatcherSets(
+        buildSentOpportunityMatchers(
+          sentRows.filter((r) => Boolean(r.sent_at)),
+          allDocs,
+        ),
+      ),
     };
   } catch {
     return null;

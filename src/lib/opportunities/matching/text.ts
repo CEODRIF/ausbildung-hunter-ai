@@ -75,11 +75,11 @@ export function parseCefrLevel(text: string | null): CefrLevel | null {
     return levels[code];
   }
   if (
-    /muttersprache|native|fließend|native speaker|muttersprachlich/.test(
+    /muttersprache|native|fliessend|fließend|verhandlungssicher|native speaker|muttersprachlich/.test(
       normalized,
     )
   ) {
-    return 6; // native is treated as C2-equivalent (documented)
+    return 6; // native / fluent is treated as C2-equivalent (documented)
   }
   return null;
 }
@@ -88,18 +88,24 @@ export function parseCefrLevel(text: string | null): CefrLevel | null {
 const LANGUAGE_SYNONYMS: Record<string, string> = {
   deutsch: "german",
   german: "german",
+  allemand: "german",
   de: "german",
   englisch: "english",
   english: "english",
+  anglais: "english",
   en: "english",
   französisch: "french",
+  franzoesisch: "french",
   french: "french",
+  francais: "french",
   fr: "french",
   spanisch: "spanish",
   spanish: "spanish",
+  espagnol: "spanish",
   es: "spanish",
   italienisch: "italian",
   italian: "italian",
+  italien: "italian",
   it: "italian",
   portugiesisch: "portuguese",
   portuguese: "portuguese",
@@ -108,10 +114,12 @@ const LANGUAGE_SYNONYMS: Record<string, string> = {
   russian: "russian",
   ru: "russian",
   türkisch: "turkish",
+  tuerkisch: "turkish",
   turkish: "turkish",
   tr: "turkish",
   arabisch: "arabic",
   arabic: "arabic",
+  arabe: "arabic",
   ar: "arabic",
   polnisch: "polish",
   polish: "polish",
@@ -135,7 +143,7 @@ export function parseLanguageRequirement(
   const withoutLevel = normalized
     .replace(/\b(a[12]|b[12]|c[12])\b/g, " ")
     .replace(
-      /muttersprache|native|fließend|native speaker|muttersprachlich/g,
+      /muttersprache|native|fliessend|fließend|verhandlungssicher|native speaker|muttersprachlich/g,
       " ",
     )
     .trim();
@@ -144,8 +152,8 @@ export function parseLanguageRequirement(
   return { name, cefr };
 }
 
-/** Map a documented education string (free text, German) onto the hierarchy.
- *  Returns null when no level is recognizable (never guessed). */
+/** Map a documented education string (free text, German / international) onto
+ *  the hierarchy. Returns null when no level is recognizable (never guessed). */
 export function parseEducationLevel(
   text: string | null,
 ): EducationLevel | null {
@@ -157,7 +165,7 @@ export function parseEducationLevel(
   if (/fachhochschulreife|fachabitur|fachobert/.test(normalized))
     return "advanced";
   if (
-    /hochschulreife|gymnasial|abitur|bachelor|master|diplom|studienabschluss|fernstudium|universit/.test(
+    /hochschulreife|gymnasial|abitur|baccalaureat|baccalauréat|\bbac\b|high school|lycee|lycée|bachelor|licence|master|diplom|diplome|diplôme|bts|dut|technicien|studienabschluss|fernstudium|universit|بكالوريا|الثانوية|إجازة|ماستر/.test(
       normalized,
     )
   )
