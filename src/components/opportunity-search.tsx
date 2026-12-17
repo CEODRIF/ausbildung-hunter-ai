@@ -788,8 +788,37 @@ export function OpportunitySearch({
     const requestUrl = `${emailScan ? "/api/opportunities/email-scan" : "/api/opportunities/search"}?${query.toString()}`;
     const allowClientCache =
       typeof process === "undefined" || process.env.NODE_ENV !== "test";
+    const sessionCacheKey = `aw:opp-cache:v1:${userId ?? "anon"}:${requestUrl}`;
     if (allowClientCache) {
-      const cached = clientCacheRef.current.get(requestUrl);
+      let cached = clientCacheRef.current.get(requestUrl);
+      if (!cached && typeof window !== "undefined") {
+        try {
+          const raw = window.sessionStorage.getItem(sessionCacheKey);
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              expiresAt?: number;
+              emailScan?: boolean;
+              data?: OpportunitySearchResponse | EmailScanResponse;
+            };
+            if (
+              typeof parsed.expiresAt === "number" &&
+              parsed.expiresAt > Date.now() &&
+              parsed.data
+            ) {
+              cached = {
+                expiresAt: parsed.expiresAt,
+                emailScan: Boolean(parsed.emailScan),
+                data: parsed.data,
+              };
+              clientCacheRef.current.set(requestUrl, cached);
+            } else {
+              window.sessionStorage.removeItem(sessionCacheKey);
+            }
+          }
+        } catch {
+          // Ignore storage quota or private-mode errors.
+        }
+      }
       if (cached && cached.expiresAt > Date.now()) {
         setLoading(false);
         setError(null);
@@ -825,15 +854,23 @@ export function OpportunitySearch({
       }
       if (!data) throw new Error(t("search.error"));
       if (allowClientCache) {
-        if (clientCacheRef.current.size >= 40) {
+        const entry = {
+          expiresAt: Date.now() + 5 * 60 * 1000,
+          emailScan,
+          data,
+        };
+        if (clientCacheRef.current.size >= 60) {
           const oldest = clientCacheRef.current.keys().next().value;
           if (oldest !== undefined) clientCacheRef.current.delete(oldest);
         }
-        clientCacheRef.current.set(requestUrl, {
-          expiresAt: Date.now() + 3 * 60 * 1000,
-          emailScan,
-          data,
-        });
+        clientCacheRef.current.set(requestUrl, entry);
+        if (typeof window !== "undefined") {
+          try {
+            window.sessionStorage.setItem(sessionCacheKey, JSON.stringify(entry));
+          } catch {
+            // Quota full — memory cache still covers this session.
+          }
+        }
       }
       applySearchPayload(next, emailScan, data);
     } catch (searchError) {
@@ -852,11 +889,19 @@ export function OpportunitySearch({
     } finally {
       if (seq === searchSeqRef.current) setLoading(false);
     }
-  }, [t, applySearchPayload]);
+  }, [t, applySearchPayload, userId]);
 
   const syncUrl = (next: SearchUrlState) => {
     const qs = serializeSearchState(next);
-    router.replace(qs ? `/opportunities?${qs}` : "/opportunities");
+    const targetUrl = qs ? `/opportunities?${qs}` : "/opportunities";
+    // Update the address bar in-place without triggering a redundant Next.js
+    // Server Component re-render (which previously re-ran page.tsx auth +
+    // billing + Supabase queries on every single filter/page click).
+    if (typeof window !== "undefined" && window.history?.replaceState) {
+      window.history.replaceState(window.history.state, "", targetUrl);
+      return;
+    }
+    router.replace(targetUrl, { scroll: false });
   };
 
   /** Filters / explicit submit / pagination: search immediately. */
@@ -2256,7 +2301,7 @@ export function OpportunitySearch({
                     openDetails(opportunity.id, opportunity);
                   }
                 }}
-                className={`group relative min-w-0 w-full rounded-3xl cursor-pointer border bg-surface p-4 shadow-[var(--shadow-card)] outline-none transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[var(--shadow-float)] focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 sm:p-5 ${
+                className={`group relative min-w-0 w-full rounded-3xl cursor-pointer border bg-surface p-4 shadow-[var(--shadow-card)] outline-none transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[var(--shadow-float)] focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 [content-visibility:auto] [contain-intrinsic-size:auto_210px] sm:p-5 ${
                   returnHighlightId === opportunity.id || openingId === opportunity.id
                     ? "border-accent ring-2 ring-accent/40"
                     : alreadySent

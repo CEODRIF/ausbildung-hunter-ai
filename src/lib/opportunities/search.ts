@@ -168,10 +168,16 @@ interface L1Entry<T> {
 }
 
 const L1_WINDOW_MAX = 120;
-const L1_DETAILS_MAX = 600;
+const L1_DETAILS_MAX = 1200;
 const L1_DETAILS_TTL_MS = 30 * 60 * 1000;
+const L1_EMAIL_SCAN_MAX = 60;
+const L1_PROFILE_MAX = 200;
+const L1_PROFILE_TTL_MS = 60 * 1000;
 const windowL1Cache = new Map<string, L1Entry<CachePayload>>();
 const detailsL1Cache = new Map<string, L1Entry<Opportunity>>();
+const emailScanL1Cache = new Map<string, L1Entry<EmailScanCachePayload>>();
+const profileL1Cache = new Map<string, L1Entry<CandidateProfile | null>>();
+const inFlightWindows = new Map<string, Promise<CachePayload>>();
 
 function l1Get<T>(cache: Map<string, L1Entry<T>>, key: string): T | null {
   if (!isL1CacheEnabled()) return null;
@@ -230,29 +236,36 @@ async function writeCachedPayload(
   ttlMs: number = CACHE_TTL_MS,
 ) {
   l1Set(windowL1Cache, key, payload, ttlMs, L1_WINDOW_MAX);
-  const admin = createAdminClient();
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
-  // Run opportunistic expired-row cleanup in parallel with the upsert so it
-  // never adds a second sequential round-trip to uncached searches.
-  const [, upsertResult] = await Promise.all([
-    admin
-      .from("opportunity_cache")
-      .delete()
-      .or(
-        `expires_at.lt.${now.toISOString()},schema_version.lt.${OPPORTUNITY_SCHEMA_VERSION}`,
-      ),
-    admin.from("opportunity_cache").upsert({
-      cache_key: key,
-      provider: "arbeitsagentur",
-      normalized_query: key,
-      results: payload,
-      expires_at: expiresAt,
-      schema_version: OPPORTUNITY_SCHEMA_VERSION,
-    }),
-  ]);
-  if (upsertResult.error)
-    console.error("[opportunities] cache write failed:", upsertResult.error.message);
+  const persist = async () => {
+    const admin = createAdminClient();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + ttlMs).toISOString();
+    // Run opportunistic expired-row cleanup in parallel with the upsert so it
+    // never adds a second sequential round-trip to uncached searches.
+    const [, upsertResult] = await Promise.all([
+      admin
+        .from("opportunity_cache")
+        .delete()
+        .or(
+          `expires_at.lt.${now.toISOString()},schema_version.lt.${OPPORTUNITY_SCHEMA_VERSION}`,
+        ),
+      admin.from("opportunity_cache").upsert({
+        cache_key: key,
+        provider: "arbeitsagentur",
+        normalized_query: key,
+        results: payload,
+        expires_at: expiresAt,
+        schema_version: OPPORTUNITY_SCHEMA_VERSION,
+      }),
+    ]);
+    if (upsertResult.error)
+      console.error("[opportunities] cache write failed:", upsertResult.error.message);
+  };
+  if (process.env.VITEST) {
+    await persist();
+  } else {
+    void persist().catch(() => {});
+  }
 }
 
 /** Fetch (or read from the shared cache) the user-independent window. */
@@ -262,16 +275,30 @@ async function fetchWindow(
   const key = buildCacheKey(params);
   const cached = await readCachedPayload(key);
   if (cached) return cached;
-  const window = await fetchOpportunityWindow(params);
-  const payload = cachePayloadSchema.parse({
-    ...window,
-    generated_at: new Date().toISOString(),
-  });
-  // A degraded window is real but partial: cache it briefly so the failure
-  // does not amplify into repeated upstream scans, short enough that the
-  // cache self-heals quickly once the source recovers.
-  await writeCachedPayload(key, payload, window.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS);
-  return payload;
+  const existing = inFlightWindows.get(key);
+  if (existing) return existing;
+  const pending = (async () => {
+    try {
+      const window = await fetchOpportunityWindow(params);
+      const payload = cachePayloadSchema.parse({
+        ...window,
+        generated_at: new Date().toISOString(),
+      });
+      // A degraded window is real but partial: cache it briefly so the failure
+      // does not amplify into repeated upstream scans, short enough that the
+      // cache self-heals quickly once the source recovers.
+      await writeCachedPayload(
+        key,
+        payload,
+        window.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
+      );
+      return payload;
+    } finally {
+      inFlightWindows.delete(key);
+    }
+  })();
+  inFlightWindows.set(key, pending);
+  return pending;
 }
 
 /**
@@ -305,6 +332,12 @@ export async function fetchOpportunityWindowCached(
 export async function getCandidateProfile(
   userId: string,
 ): Promise<CandidateProfile | null> {
+  if (isL1CacheEnabled()) {
+    const cached = profileL1Cache.get(userId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+  }
   const admin = createAdminClient();
   const [scannerRes, autoRes] = await Promise.all([
     admin
@@ -343,17 +376,21 @@ export async function getCandidateProfile(
   const scannerProfile = scannerParsed?.success ? scannerParsed.data : null;
   const autoProfile = autoParsed?.success ? autoParsed.data : null;
 
+  let resolved: CandidateProfile | null;
   if (scannerProfile && autoProfile) {
     const scannerTs = scannerRow?.updated_at
       ? Date.parse(scannerRow.updated_at)
       : 0;
     const autoTs = autoRow?.updated_at ? Date.parse(autoRow.updated_at) : 0;
-    if (!Number.isNaN(autoTs) && autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs)) {
-      return autoProfile;
-    }
-    return scannerProfile;
+    resolved =
+      !Number.isNaN(autoTs) && autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs)
+        ? autoProfile
+        : scannerProfile;
+  } else {
+    resolved = scannerProfile ?? autoProfile;
   }
-  return scannerProfile ?? autoProfile;
+  l1Set(profileL1Cache, userId, resolved, L1_PROFILE_TTL_MS, L1_PROFILE_MAX);
+  return resolved;
 }
 
 /**
@@ -376,16 +413,16 @@ function compareByMatch(a: Opportunity, b: Opportunity): number {
   return a.id < b.id ? -1 : 1;
 }
 
-/** Bounded contact enrichment for the CURRENT page only. */
+/** Bounded contact enrichment for the CURRENT page only (1 single concurrent wave). */
 const CONTACT_ENRICH_MAX_ITEMS = 20;
-const CONTACT_ENRICH_CONCURRENCY = 14;
-const EMAIL_SCAN_ENRICH_CONCURRENCY = 16;
-const PAGE_ENRICH_DEADLINE_MS = 4500;
+const CONTACT_ENRICH_CONCURRENCY = 20;
+const EMAIL_SCAN_ENRICH_CONCURRENCY = 28;
+const PAGE_ENRICH_DEADLINE_MS = 3000;
 const BATCH_DETAIL_FETCH_OPTIONS = {
-  timeoutMs: 3800,
-  maxAttempts: 2,
-  deadlineMs: 6000,
-  backoffBaseMs: 150,
+  timeoutMs: 2200,
+  maxAttempts: 1,
+  deadlineMs: 2800,
+  backoffBaseMs: 120,
   label: "details",
 } as const;
 
@@ -449,28 +486,35 @@ async function writeCachedDetailsBatch(
       L1_DETAILS_MAX,
     );
   }
-  try {
-    const admin = createAdminClient();
-    const expiresAt = new Date(Date.now() + DETAILS_CACHE_TTL_MS).toISOString();
-    const rows = entries.map(({ id, opportunity }) => ({
-      cache_key: detailsCacheKey(id),
-      provider: "arbeitsagentur",
-      normalized_query: detailsCacheKey(id),
-      results: opportunity,
-      expires_at: expiresAt,
-      schema_version: OPPORTUNITY_SCHEMA_VERSION,
-    }));
-    const { error } = await admin.from("opportunity_cache").upsert(rows);
-    if (error)
+  const persist = async () => {
+    try {
+      const admin = createAdminClient();
+      const expiresAt = new Date(Date.now() + DETAILS_CACHE_TTL_MS).toISOString();
+      const rows = entries.map(({ id, opportunity }) => ({
+        cache_key: detailsCacheKey(id),
+        provider: "arbeitsagentur",
+        normalized_query: detailsCacheKey(id),
+        results: opportunity,
+        expires_at: expiresAt,
+        schema_version: OPPORTUNITY_SCHEMA_VERSION,
+      }));
+      const { error } = await admin.from("opportunity_cache").upsert(rows);
+      if (error)
+        console.error(
+          "[opportunities] details batch cache write failed:",
+          error.message,
+        );
+    } catch (error) {
       console.error(
         "[opportunities] details batch cache write failed:",
-        error.message,
+        error instanceof Error ? error.message : String(error),
       );
-  } catch (error) {
-    console.error(
-      "[opportunities] details batch cache write failed:",
-      error instanceof Error ? error.message : String(error),
-    );
+    }
+  };
+  if (process.env.VITEST) {
+    await persist();
+  } else {
+    void persist();
   }
 }
 
@@ -817,6 +861,8 @@ export async function searchOpportunities(
 async function readCachedEmailScan(
   key: string,
 ): Promise<EmailScanCachePayload | null> {
+  const mem = l1Get(emailScanL1Cache, key);
+  if (mem) return mem;
   try {
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -828,7 +874,15 @@ async function readCachedEmailScan(
       .maybeSingle();
     if (error || !data || !data.results) return null;
     const parsed = emailScanCacheSchema.safeParse(data.results);
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) return null;
+    l1Set(
+      emailScanL1Cache,
+      key,
+      parsed.data,
+      EMAIL_SCAN_CACHE_TTL_MS,
+      L1_EMAIL_SCAN_MAX,
+    );
+    return parsed.data;
   } catch {
     return null;
   }
@@ -839,21 +893,29 @@ async function writeCachedEmailScan(
   payload: EmailScanCachePayload,
   ttlMs: number = EMAIL_SCAN_CACHE_TTL_MS,
 ): Promise<void> {
-  try {
-    const admin = createAdminClient();
-    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
-    const { error } = await admin.from("opportunity_cache").upsert({
-      cache_key: key,
-      provider: "arbeitsagentur",
-      normalized_query: key,
-      results: payload,
-      expires_at: expiresAt,
-      schema_version: OPPORTUNITY_SCHEMA_VERSION,
-    });
-    if (error)
-      console.error("[opportunities] email-scan cache write failed:", error.message);
-  } catch {
-    // Cache writes are best-effort.
+  l1Set(emailScanL1Cache, key, payload, ttlMs, L1_EMAIL_SCAN_MAX);
+  const persist = async () => {
+    try {
+      const admin = createAdminClient();
+      const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+      const { error } = await admin.from("opportunity_cache").upsert({
+        cache_key: key,
+        provider: "arbeitsagentur",
+        normalized_query: key,
+        results: payload,
+        expires_at: expiresAt,
+        schema_version: OPPORTUNITY_SCHEMA_VERSION,
+      });
+      if (error)
+        console.error("[opportunities] email-scan cache write failed:", error.message);
+    } catch {
+      // Cache writes are best-effort.
+    }
+  };
+  if (process.env.VITEST) {
+    await persist();
+  } else {
+    void persist();
   }
 }
 
@@ -868,18 +930,15 @@ async function writeCachedEmailScan(
  * button.
  *
  * Performance & reliability:
- * - uses BA's native 50-item listing pages (4 requests per 200 offers instead
- *   of 10), cutting search HTTP overhead by 60%;
- * - supports optional `offset` pagination (0, 200, 400, …) so users can click
- *   "Scan 200 more" to fetch additional batches without losing earlier results;
- * - user-independent scan results are cached for 15 min & details for 2 h;
- * - crisp batch detail timeouts (5.5 s) + soft 24 s deadline prevent slow
- *   stragglers from timing out the scan.
+ * - L1 in-memory + 15-min Supabase email-scan cache + 2-hour details cache;
+ * - uses BA's native 50-item listing pages (4 requests per 200 offers) and
+ *   overlaps fetching pages 2..4 WITH enriching page 1;
+ * - unified 28-worker detail enrichment pool with crisp 2.2s per-item timeout
+ *   and 16s soft deadline so slow stragglers never stall the 200-offer scan.
  */
 export const EMAIL_SCAN_PAGE_SIZE = 50;
 export const EMAIL_SCAN_MAX_PAGES = EMAIL_SCAN_LIMIT / EMAIL_SCAN_PAGE_SIZE;
-const EMAIL_SCAN_DEADLINE_MS = 24_000;
-const EMAIL_SCAN_PAGE_WAVE = 3;
+const EMAIL_SCAN_DEADLINE_MS = 16_000;
 
 export async function scanEmailOffers(
   params: OpportunitySearchParams,
@@ -971,85 +1030,73 @@ export async function scanEmailOffers(
   total = firstPayload.total;
 
   if (firstPayload.mode === "scan") {
-    // Scan mode already fetched & filtered the entire specialty window once.
+    // Scan mode already fetched & filtered the entire specialty window once:
+    // feed all up-to-200 candidates into ONE smooth 28-worker pool (1 batch
+    // cache read + 1 batch cache write, zero chunk-boundary stalls).
     const candidates = firstPayload.window.slice(offset, offset + EMAIL_SCAN_LIMIT);
-    const chunkSize = EMAIL_SCAN_PAGE_SIZE;
-    for (let i = 0; i < candidates.length; i += chunkSize) {
-      if (Date.now() >= deadline) {
-        incomplete = true;
-        break;
-      }
-      const stopped = await collectBatch(candidates.slice(i, i + chunkSize));
-      if (stopped) break;
-    }
+    await collectBatch(candidates);
     exhausted =
       !incomplete &&
       scanned >= candidates.length &&
       offset + candidates.length >= firstPayload.window.length;
   } else {
-    // Upstream mode: collect first page of this batch, then remaining pages in waves of 2.
-    const stoppedFirst = await collectBatch(firstPayload.window);
+    // Upstream mode: overlap fetching remaining pages (2..4) WITH enriching
+    // page 1 so listing network latency is completely hidden behind enrichment.
+    const totalPages = Math.max(1, Math.ceil(total / EMAIL_SCAN_PAGE_SIZE));
+    const endPage = Math.min(
+      startPageNumber + EMAIL_SCAN_MAX_PAGES - 1,
+      totalPages,
+    );
+    const remainingPages: number[] = [];
+    if (firstPayload.window.length >= EMAIL_SCAN_PAGE_SIZE) {
+      for (let p = startPageNumber + 1; p <= endPage; p += 1) {
+        remainingPages.push(p);
+      }
+    }
+
+    const [stoppedFirst, remainingSettled] = await Promise.all([
+      collectBatch(firstPayload.window),
+      remainingPages.length > 0
+        ? Promise.allSettled(
+            remainingPages.map((page) => fetchWindow({ ...scanParams, page })),
+          )
+        : Promise.resolve([] as PromiseSettledResult<CachePayload>[]),
+    ]);
+
     if (
       !stoppedFirst &&
       (firstPayload.window.length < EMAIL_SCAN_PAGE_SIZE || offset + scanned >= total)
     ) {
       exhausted = true;
-    } else if (!stoppedFirst) {
-      const totalPages = Math.max(1, Math.ceil(total / EMAIL_SCAN_PAGE_SIZE));
-      const endPage = Math.min(
-        startPageNumber + EMAIL_SCAN_MAX_PAGES - 1,
-        totalPages,
-      );
-      for (
-        let waveStart = startPageNumber + 1;
-        waveStart <= endPage;
-        waveStart += EMAIL_SCAN_PAGE_WAVE
-      ) {
-        if (Date.now() >= deadline) {
-          incomplete = true;
-          break;
-        }
-        const wavePages: number[] = [];
-        for (
-          let p = waveStart;
-          p < waveStart + EMAIL_SCAN_PAGE_WAVE && p <= endPage;
-          p++
-        ) {
-          wavePages.push(p);
-        }
-        const settled = await Promise.allSettled(
-          wavePages.map((page) => fetchWindow({ ...scanParams, page })),
-        );
-        let waveStopped = false;
-        let hitShortPage = false;
-        const waveItems: Opportunity[] = [];
-        for (const entry of settled) {
-          if (entry.status === "rejected") {
-            const err = entry.reason;
-            if (err instanceof BaFetchFailure && err.retryable && scanned > 0) {
-              incomplete = true;
-              waveStopped = true;
-              break;
-            }
-            throw err;
-          }
-          total = entry.value.total;
-          waveItems.push(...entry.value.window);
-          if (entry.value.window.length < EMAIL_SCAN_PAGE_SIZE) {
-            hitShortPage = true;
-          }
-        }
-        if (waveItems.length > 0) {
-          const stoppedByTime = await collectBatch(waveItems);
-          if (stoppedByTime) {
+    } else if (!stoppedFirst && remainingSettled.length > 0) {
+      let waveStopped = false;
+      let hitShortPage = false;
+      const waveItems: Opportunity[] = [];
+      for (const entry of remainingSettled) {
+        if (entry.status === "rejected") {
+          const err = entry.reason;
+          if (err instanceof BaFetchFailure && err.retryable && scanned > 0) {
+            incomplete = true;
             waveStopped = true;
+            break;
           }
+          throw err;
         }
-        if (waveStopped) break;
-        if (hitShortPage || offset + scanned >= total) {
-          exhausted = true;
-          break;
+        total = entry.value.total;
+        waveItems.push(...entry.value.window);
+        if (entry.value.window.length < EMAIL_SCAN_PAGE_SIZE) {
+          hitShortPage = true;
         }
+      }
+      if (!waveStopped && waveItems.length > 0 && Date.now() < deadline) {
+        const stoppedByTime = await collectBatch(waveItems);
+        if (stoppedByTime) waveStopped = true;
+      } else if (Date.now() >= deadline) {
+        incomplete = true;
+        waveStopped = true;
+      }
+      if (!waveStopped && (hitShortPage || offset + scanned >= total)) {
+        exhausted = true;
       }
     }
   }

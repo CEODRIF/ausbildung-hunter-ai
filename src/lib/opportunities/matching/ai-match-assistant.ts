@@ -31,7 +31,7 @@ import { computeSmartMatch, extractOpportunitySignals } from "./smart-match";
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const FALLBACK_GEMINI_MODEL = "gemini-2.0-flash";
-const AI_MATCH_TIMEOUT_MS = 4800;
+const AI_MATCH_TIMEOUT_MS = 2400;
 const AI_MATCH_MAX_BATCH = 20;
 const AI_CACHE_TTL_MS = 15 * 60 * 1000;
 const AI_CACHE_MAX_ENTRIES = 600;

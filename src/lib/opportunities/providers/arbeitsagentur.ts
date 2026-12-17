@@ -1430,7 +1430,7 @@ export async function fetchOpportunityWindow(
       SCAN_MAX_PAGES,
       Math.max(1, Math.ceil(sourceTotal / SCAN_PAGE_SIZE)),
     );
-    const SCAN_WAVE_CONCURRENCY = 4;
+    const SCAN_WAVE_CONCURRENCY = 9;
     for (
       let waveStart = 2;
       waveStart <= targetMaxPage;
