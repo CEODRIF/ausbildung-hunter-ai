@@ -345,6 +345,41 @@ export async function revokeEmailAuthorization(
 
 export async function deleteEmailAccount(userId: string, accountId: string) {
   const admin = createAdminClient();
+
+  // Clean up any legacy `application_drafts` referencing this sender account
+  // (which carry an ON DELETE RESTRICT foreign key) before deleting the
+  // account so users can disconnect freely without hitting FK 23503 errors.
+  const { data: legacyDrafts, error: draftsLookupError } = await admin
+    .from("application_drafts")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("sender_email_account_id", accountId);
+  if (draftsLookupError) throw new Error(draftsLookupError.message);
+
+  const draftIds = (legacyDrafts ?? [])
+    .map((row) => (row as { id?: string }).id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  if (draftIds.length > 0) {
+    // Delete legacy non-active campaigns referencing these drafts first
+    // (email_campaigns.draft_id is ON DELETE RESTRICT; active queued/sending
+    // campaigns are already guarded before deleteEmailAccount is called).
+    const { error: campaignsCleanupError } = await admin
+      .from("email_campaigns")
+      .delete()
+      .eq("user_id", userId)
+      .in("draft_id", draftIds)
+      .not("status", "in", '("queued","sending")');
+    if (campaignsCleanupError) throw new Error(campaignsCleanupError.message);
+
+    const { error: draftsCleanupError } = await admin
+      .from("application_drafts")
+      .delete()
+      .eq("user_id", userId)
+      .in("id", draftIds);
+    if (draftsCleanupError) throw new Error(draftsCleanupError.message);
+  }
+
   const { error } = await admin
     .from("email_accounts")
     .delete()
@@ -355,38 +390,31 @@ export async function deleteEmailAccount(userId: string, accountId: string) {
 
 export type DisconnectBlockers = {
   /** Campaigns still `queued`/`sending` on this sender. Disconnecting
-   *  would strand live sends — blocked (campaigns are SET NULL only
-   *  after they reach a terminal state, by which point no sends remain). */
+   *  would strand live sends — blocked until they finish. */
   activeCampaigns: number;
-  /** Drafts that use this account as sender. A draft must keep its
-   *  sender to stay sendable (FK RESTRICT) — blocked until the user
-   *  deletes or reassigns them. */
+  /** Legacy drafts no longer block disconnecting — always 0 and cleaned up
+   *  automatically inside deleteEmailAccount. */
   drafts: number;
 };
 
-/** Server-derived usage counts for one of the user's accounts. Both
- *  queries are user- AND account-scoped (head counts, no rows moved). */
+/** Server-derived usage counts for one of the user's accounts. Only live
+ *  in-flight campaigns (`queued`/`sending`) block disconnecting; legacy
+ *  drafts are no longer blockers. */
 export async function getDisconnectBlockers(
   userId: string,
   accountId: string,
 ): Promise<DisconnectBlockers> {
   const admin = createAdminClient();
-  const [campaigns, drafts] = await Promise.all([
-    admin
-      .from("email_campaigns")
-      .select("id", { count: "exact", head: true })
-      .eq("email_account_id", accountId)
-      .eq("user_id", userId)
-      .in("status", ["queued", "sending"]),
-    admin
-      .from("application_drafts")
-      .select("id", { count: "exact", head: true })
-      .eq("sender_email_account_id", accountId)
-      .eq("user_id", userId),
-  ]);
+  const campaigns = await admin
+    .from("email_campaigns")
+    .select("id", { count: "exact", head: true })
+    .eq("email_account_id", accountId)
+    .eq("user_id", userId)
+    .in("status", ["queued", "sending"]);
+  if (campaigns.error) throw new Error(campaigns.error.message);
   return {
     activeCampaigns: campaigns.count ?? 0,
-    drafts: drafts.count ?? 0,
+    drafts: 0,
   };
 }
 

@@ -448,24 +448,23 @@ describe("reassignment unblocks the disconnect (end to end)", () => {
       accounts: [accountRow(ACC_A), accountRow(ACC_B)],
     });
     mockSession(USER);
-    // Before: the draft blocks ACC_A.
+    // Legacy drafts no longer block disconnect on ACC_A.
     expect(await getDisconnectBlockers(USER, ACC_A)).toEqual({
       activeCampaigns: 0,
-      drafts: 1,
+      drafts: 0,
     });
-    // Reassign to ACC_B.
+    // Reassign to ACC_B still moves the draft cleanly.
     const url = await redirectUrl(
       reassignDraftSender(reassignForm(DRAFT, ACC_B)),
     );
     expect(url).toContain("reassigned=1");
-    // After: ACC_A is free, ACC_B now holds the draft.
     expect(await getDisconnectBlockers(USER, ACC_A)).toEqual({
       activeCampaigns: 0,
       drafts: 0,
     });
     expect(await getDisconnectBlockers(USER, ACC_B)).toEqual({
       activeCampaigns: 0,
-      drafts: 1,
+      drafts: 0,
     });
     // The existing disconnect flow now succeeds against ACC_A.
     const disconnectUrl = await redirectUrl(

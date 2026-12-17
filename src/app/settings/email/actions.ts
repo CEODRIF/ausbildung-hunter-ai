@@ -36,7 +36,6 @@ export async function disconnectEmailAccount(
   }
   if (blockers.activeCampaigns > 0)
     redirect("/settings/email?error=active_campaigns");
-  if (blockers.drafts > 0) redirect("/settings/email?error=drafts_in_use");
   try {
     await revokeEmailAuthorization(user.id, accountId);
   } catch {

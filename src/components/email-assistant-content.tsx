@@ -222,8 +222,7 @@ function ProviderCard({
         !a.requires_reconnect,
     );
     const blockers = primaryRow ? blockersByAccountId[primaryRow.id] : undefined;
-    const inUse =
-      (blockers?.activeCampaigns ?? 0) > 0 || (blockers?.drafts ?? 0) > 0;
+    const inUse = (blockers?.activeCampaigns ?? 0) > 0;
     return (
       <Card className="border-success/25 p-6 transition-shadow hover:shadow-[var(--shadow-float)]">
         {head}
@@ -267,8 +266,7 @@ function ProviderCard({
         (a.requires_reconnect || !a.is_active),
     );
     const blockers = staleRow ? blockersByAccountId[staleRow.id] : undefined;
-    const inUse =
-      (blockers?.activeCampaigns ?? 0) > 0 || (blockers?.drafts ?? 0) > 0;
+    const inUse = (blockers?.activeCampaigns ?? 0) > 0;
     return (
       <Card className="border-warning/25 p-6">
         {head}
@@ -341,8 +339,7 @@ function AccountCard({
   account: EmailAccountStatus;
   blockers?: DisconnectBlockers;
 }) {
-  const inUse =
-    (blockers?.activeCampaigns ?? 0) > 0 || (blockers?.drafts ?? 0) > 0;
+  const inUse = (blockers?.activeCampaigns ?? 0) > 0;
   const needsReconnect = !account.is_active || account.requires_reconnect;
   return (
     <Card className="p-5 transition-shadow hover:shadow-[var(--shadow-card)] sm:p-6">
@@ -378,11 +375,9 @@ function AccountCard({
           </span>
           {inUse && (
             <span className="rounded-full bg-warning-soft px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-warning">
-              {(blockers?.activeCampaigns ?? 0) > 0
-                ? t("account.inUseCampaigns", {
-                    count: blockers!.activeCampaigns,
-                  })
-                : t("account.inUseDrafts", { count: blockers!.drafts })}
+              {t("account.inUseCampaigns", {
+                count: blockers!.activeCampaigns,
+              })}
             </span>
           )}
           <span className="flex items-center gap-1 text-xs text-faint">

@@ -145,15 +145,10 @@ describe("getDisconnectBlockers", () => {
     expect(campaignCall?.filters["status"]).toEqual(["queued", "sending"]);
   });
 
-  it("counts drafts by sender, scoped to user AND account", async () => {
-    mockCounts({ activeCampaigns: 0, drafts: 2 });
+  it("ignores legacy drafts so they never block disconnecting", async () => {
+    mockCounts({ activeCampaigns: 0, drafts: 53 });
     const result = await getDisconnectBlockers(USER_ID, ACCOUNT_ID);
-    expect(result).toEqual({ activeCampaigns: 0, drafts: 2 });
-    const draftCall = ACTION_CALLS.find(
-      (c) => c.table === "application_drafts",
-    );
-    expect(draftCall?.filters["user_id"]).toBe(USER_ID);
-    expect(draftCall?.filters["sender_email_account_id"]).toBe(ACCOUNT_ID);
+    expect(result).toEqual({ activeCampaigns: 0, drafts: 0 });
   });
 
   it("returns zeros instead of throwing when counts are null", async () => {
@@ -197,7 +192,7 @@ describe("getDisconnectBlockers", () => {
     } as never);
     const own = await getDisconnectBlockers(USER_ID, ACCOUNT_ID);
     const foreign = await getDisconnectBlockers(OTHER_USER_ID, ACCOUNT_ID);
-    expect(own).toEqual({ activeCampaigns: 3, drafts: 2 });
+    expect(own).toEqual({ activeCampaigns: 3, drafts: 0 });
     expect(foreign).toEqual({ activeCampaigns: 0, drafts: 0 });
   });
 });
@@ -230,15 +225,15 @@ describe("disconnectEmailAccount action", () => {
     expect(deleteEmailAccount).not.toHaveBeenCalled();
   });
 
-  it("blocks while drafts use the sender — nothing is revoked or deleted", async () => {
+  it("allows disconnect even when legacy drafts exist (cleaned up inside deleteEmailAccount)", async () => {
     mockSession(USER_ID);
-    mockCounts({ activeCampaigns: 0, drafts: 4 });
+    mockCounts({ activeCampaigns: 0, drafts: 53 });
     const url = await redirectUrl(
       disconnectEmailAccount(actionForm(ACCOUNT_ID)),
     );
-    expect(url).toContain("error=drafts_in_use");
-    expect(revokeEmailAuthorization).not.toHaveBeenCalled();
-    expect(deleteEmailAccount).not.toHaveBeenCalled();
+    expect(url).toContain("disconnected=1");
+    expect(revokeEmailAuthorization).toHaveBeenCalledWith(USER_ID, ACCOUNT_ID);
+    expect(deleteEmailAccount).toHaveBeenCalledWith(USER_ID, ACCOUNT_ID);
   });
 
   it("allows disconnect with terminal-only history (active count is 0)", async () => {
