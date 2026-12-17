@@ -221,44 +221,6 @@ function RadioRow({
   );
 }
 
-/**
- * View Details — opens the half-screen drawer IN PLACE (no navigation, no new
- * tab). Double-click protected: while one row is open, the others stay
- * disabled. `onHover` is a bounded no-op kept for the button's contract (the
- * drawer fetches its own details on open — there is no route to pre-fetch).
- */
-function ViewDetailsButton({
-  opportunity,
-  openingId,
-  onOpen,
-  onHover,
-  t,
-}: {
-  opportunity: Opportunity;
-  openingId: string | null;
-  onOpen: (id: string, opportunity: Opportunity) => void;
-  onHover?: () => void;
-  t: (path: string, vars?: Record<string, string | number>) => string;
-}) {
-  const opening = openingId === opportunity.id;
-  return (
-    <button
-      type="button"
-      disabled={openingId !== null}
-      onClick={() => onOpen(opportunity.id, opportunity)}
-      onPointerEnter={onHover}
-      onFocus={onHover}
-      className={`inline-flex min-h-10 w-full items-center justify-center rounded-xl border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-wait disabled:opacity-60 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-4 sm:text-xs ${
-        opening
-          ? "border-accent bg-accent-soft text-accent"
-          : "border-accent/45 text-accent hover:border-accent hover:bg-accent-soft"
-      }`}
-    >
-      {opening ? t("search.viewDetailsLoading") : t("search.viewDetails")}
-    </button>
-  );
-}
-
 export function OpportunitySearch({
   defaultGoal,
   initialUrlState,
@@ -2272,8 +2234,29 @@ export function OpportunitySearch({
                 key={opportunity.id}
                 data-opportunity-id={opportunity.id}
                 data-already-sent={alreadySent ? "true" : undefined}
-                 className={`group relative min-w-0 w-full rounded-3xl border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-[var(--shadow-float)] sm:p-5 ${
-                  returnHighlightId === opportunity.id
+                tabIndex={0}
+                onClick={(event) => {
+                  const target = event.target as HTMLElement | null;
+                  if (target?.closest("a, button, input, select, textarea, label")) {
+                    return;
+                  }
+                  if (
+                    typeof window !== "undefined" &&
+                    window.getSelection()?.toString().trim()
+                  ) {
+                    return;
+                  }
+                  openDetails(opportunity.id, opportunity);
+                }}
+                onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openDetails(opportunity.id, opportunity);
+                  }
+                }}
+                className={`group relative min-w-0 w-full rounded-3xl cursor-pointer border bg-surface p-4 shadow-[var(--shadow-card)] outline-none transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-[var(--shadow-float)] focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 sm:p-5 ${
+                  returnHighlightId === opportunity.id || openingId === opportunity.id
                     ? "border-accent ring-2 ring-accent/40"
                     : alreadySent
                       ? "border-danger/40"
@@ -2282,7 +2265,10 @@ export function OpportunitySearch({
               >
                   {/* Bookmark floats in the corner so the company row and the
                       German job title get the full card width. */}
-                  <div className="absolute end-3 top-3 z-10">
+                  <div
+                    className="absolute end-3 top-3 z-10"
+                    onClick={(event) => event.stopPropagation()}
+                  >
                     <SaveOpportunityButton
                       opportunityKey={opportunity.id}
                       initialSaved={isSaved}
@@ -2388,7 +2374,10 @@ export function OpportunitySearch({
                       {meta && <p className="mt-1 truncate text-[11px] text-faint">{meta}</p>}
                     </div>
 
-                    <div className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center">
+                    <div
+                      className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:shrink-0 sm:flex-wrap sm:items-center"
+                      onClick={(event) => event.stopPropagation()}
+                    >
                       {/* "Add to application center" — ONLY on offers the
                           source documents an application e-mail for (the
                           server re-checks on every add; the e-mail gate is
@@ -2399,7 +2388,7 @@ export function OpportunitySearch({
                           // the inline success state and links to the center.
                           <Link
                             href="/auto-bewerb"
-                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-2 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
+                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent-soft px-3 py-2 text-[11px] font-bold text-accent transition-colors hover:bg-accent/20 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
                           >
                             <Icon name="check" size={12} />
                             {t("search.addedToCenter")}
@@ -2409,8 +2398,11 @@ export function OpportunitySearch({
                             type="button"
                             disabled={isAddingThis}
                             aria-busy={isAddingThis}
-                            onClick={() => void addToCenter(opportunity.id)}
-                             className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-2 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void addToCenter(opportunity.id);
+                            }}
+                            className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl bg-accent px-3 py-2 text-[11px] font-bold text-white transition-colors hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3.5 sm:text-xs"
                           >
                             <Icon name="send" size={12} />
                             {isAddingThis
@@ -2422,17 +2414,12 @@ export function OpportunitySearch({
                         href={opportunity.application_url ?? opportunity.source_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl px-2 py-2 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
+                        onClick={(event) => event.stopPropagation()}
+                        className="col-span-2 inline-flex min-h-10 w-full items-center justify-center gap-1 rounded-xl px-3 py-2 text-[11px] font-bold text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink sm:col-span-1 sm:min-h-9 sm:w-auto sm:rounded-full sm:px-3 sm:text-xs"
                       >
                         {t("search.apply")}
                         <Icon name="arrowRight" size={12} className="rtl:-scale-x-100" />
                       </a>
-                      <ViewDetailsButton
-                        opportunity={opportunity}
-                        openingId={openingId}
-                        onOpen={openDetails}
-                        t={t}
-                      />
                     </div>
                   </div>
 
