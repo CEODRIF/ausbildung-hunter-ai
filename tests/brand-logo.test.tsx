@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
@@ -52,7 +52,7 @@ describe("BrandLogo theme-aware transparent artwork", () => {
     expect(images[1]).toHaveAttribute("src", BRAND_LOGO_DARK_WORDMARK_URL);
   });
 
-  it("ships dedicated light and dark favicons plus app icons", () => {
+  it("ships dedicated light and dark favicons plus app icons and class-based dark variant", () => {
     expect(BRAND_FAVICON_LIGHT_URL).toBe("/branding/favicon-light.png");
     expect(BRAND_FAVICON_DARK_URL).toBe("/branding/favicon-dark.png");
     expect(existsSync("public/branding/favicon-light.png")).toBe(true);
@@ -60,5 +60,7 @@ describe("BrandLogo theme-aware transparent artwork", () => {
     expect(existsSync("src/app/icon.png")).toBe(true);
     expect(existsSync("src/app/apple-icon.png")).toBe(true);
     expect(existsSync("src/app/favicon.ico")).toBe(true);
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain("@custom-variant dark");
   });
 });
