@@ -745,6 +745,13 @@ async function loadRecentApplicationsLegacy(
   });
 }
 
+const RECS_L1_TTL_MS = 2 * 60 * 1000;
+const RECS_L1_MAX = 150;
+const recommendationsL1Cache = new Map<
+  string,
+  { expiresAt: number; opportunities: Opportunity[] }
+>();
+
 async function loadRecommendations(
   candidateProfile: CandidateProfile | null,
   userId: string,
@@ -760,12 +767,39 @@ async function loadRecommendations(
     return { available: false, blockedReason: "no_keyword", items: [] };
   }
   try {
-    const response = await searchOpportunities(
-      query,
-      { userId },
-      { enrichContact: true, onlyWithEmail: true },
-    );
-    const items: RecommendationItem[] = response.results
+    const cacheEnabled = !process.env.VITEST;
+    const cacheKey = `${userId}:${query.goal}:${query.keyword}:${query.location}:${query.role}`;
+    let rawResults: Opportunity[] | null = null;
+
+    if (cacheEnabled) {
+      const hit = recommendationsL1Cache.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) {
+        rawResults = hit.opportunities;
+      } else if (hit) {
+        recommendationsL1Cache.delete(cacheKey);
+      }
+    }
+
+    if (!rawResults) {
+      const response = await searchOpportunities(
+        query,
+        { userId },
+        { enrichContact: true, onlyWithEmail: true },
+      );
+      rawResults = response.results;
+      if (cacheEnabled) {
+        if (recommendationsL1Cache.size >= RECS_L1_MAX) {
+          const oldest = recommendationsL1Cache.keys().next().value;
+          if (oldest !== undefined) recommendationsL1Cache.delete(oldest);
+        }
+        recommendationsL1Cache.set(cacheKey, {
+          expiresAt: Date.now() + RECS_L1_TTL_MS,
+          opportunities: rawResults,
+        });
+      }
+    }
+
+    const items: RecommendationItem[] = rawResults
       .map((opportunity) => ({
         opportunity,
         match: opportunity.match ?? null,

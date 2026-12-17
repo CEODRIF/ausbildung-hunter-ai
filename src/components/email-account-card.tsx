@@ -1,14 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import type { SafeEmailAccount } from "@/lib/email-oauth";
-import { getServerT } from "@/lib/i18n/server";
+import { useI18n } from "@/lib/i18n";
 
-export async function EmailAccountCard({
+export function EmailAccountCard({
   account,
 }: {
   account: SafeEmailAccount | null;
 }) {
-  const t = await getServerT();
+  const { t } = useI18n();
   const label = account
     ? t(
         account.provider === "gmail"

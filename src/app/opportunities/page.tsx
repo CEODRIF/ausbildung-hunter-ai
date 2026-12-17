@@ -4,7 +4,7 @@ import { getCurrentUserAndProfile } from "@/lib/auth";
 import { OpportunitySearch } from "@/components/opportunity-search";
 import { PageGuide } from "@/components/page-guide";
 import { sanitizeSearchUrlState } from "@/lib/opportunities/types";
-import { getServerT } from "@/lib/i18n/server";
+import { I18nText } from "@/lib/i18n";
 import { checkFeature } from "@/lib/billing/entitlement-service";
 import { getOpportunityUserContext } from "@/lib/opportunities/sent-status-server";
 import { RETURN_TO_MAX_LENGTH } from "@/lib/return-to";
@@ -42,8 +42,7 @@ export default async function OpportunitiesPage({
     );
   }
   // Independent server reads run together (one round trip, not two).
-  const [t, searchEntitlement, userContext] = await Promise.all([
-    getServerT(),
+  const [searchEntitlement, userContext] = await Promise.all([
     // Canonical search entitlement for the shared quota indicator (P0 quota
     // audit): server-derived; a failed read surfaces as the indicator's
     // honest unknown state.
@@ -85,14 +84,14 @@ export default async function OpportunitiesPage({
       <div className="mx-auto max-w-6xl">
         <div className="flex items-center justify-between gap-3">
           <p className="hidden text-sm font-semibold text-muted sm:block">
-            {t("pages.opportunities.subtitle")}
+            <I18nText path="pages.opportunities.subtitle" />
           </p>
           <div className="flex items-center gap-4">
             <Link
               href="/opportunities/saved"
               className="text-sm font-semibold text-accent transition-colors hover:text-accent-deep"
             >
-              {t("pages.opportunitiesSaved.title")}
+              <I18nText path="pages.opportunitiesSaved.title" />
             </Link>
           </div>
         </div>

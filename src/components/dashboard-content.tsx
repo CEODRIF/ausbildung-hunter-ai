@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { Button } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icon";
@@ -19,10 +21,9 @@ import {
 import { SaveOpportunityButton } from "@/components/opportunity-save-button";
 import { MatchSummaryPanel } from "@/components/match-badge";
 import { DashboardAddToCenterButton } from "@/components/dashboard-add-to-center-button";
-import { getServerT, getRequestLang } from "@/lib/i18n/server";
+import { useI18n } from "@/lib/i18n";
 import {
   localeForLang,
-  type Language,
   type TranslateVars,
 } from "@/lib/i18n/core";
 
@@ -40,12 +41,12 @@ type T = (path: string, vars?: TranslateVars) => string;
 //        Right → Connected email account, Subscription status
 //
 // Every value comes from getDashboardData — no synthetic data, no broken
-// legacy links, no duplicate sidebar clutter.
+// legacy links, no duplicate sidebar clutter. Rendered with client useI18n()
+// so switching languages updates every label on /dashboard in 0ms.
 // ---------------------------------------------------------------------------
 
-export async function DashboardContent({ data }: { data: DashboardData }) {
-  const t = await getServerT();
-  const lang = (await getRequestLang()) as Language;
+export function DashboardContent({ data }: { data: DashboardData }) {
+  const { t, lang } = useI18n();
   const locale = localeForLang(lang);
   const {
     profile,
@@ -139,14 +140,20 @@ export async function DashboardContent({ data }: { data: DashboardData }) {
           <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
+                <p
+                  suppressHydrationWarning
+                  className="text-[11px] font-bold uppercase tracking-[0.12em] text-faint"
+                >
                   {dateLabel}
                 </p>
                 <span className="rounded-full border border-accent/20 bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
                   {t("dash.goalLabel", { goal: goalLabel })}
                 </span>
               </div>
-              <h1 className="display-title mt-2 text-2xl text-ink sm:text-3xl lg:text-4xl">
+              <h1
+                suppressHydrationWarning
+                className="display-title mt-2 text-2xl text-ink sm:text-3xl lg:text-4xl"
+              >
                 {t(greetingKey, { name: firstName })}
               </h1>
             </div>
