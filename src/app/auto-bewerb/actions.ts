@@ -15,6 +15,7 @@ import {
   prepareAutoBewerbSend,
   processDueAutoBewerbAttemptsForUser,
   saveAutoBewerbDocument,
+  saveAutoBewerbDocumentsBatch,
   saveAutoBewerbEmailSettings,
   saveAutoBewerbEmailTemplate,
   saveAutoBewerbProfile,
@@ -23,6 +24,7 @@ import {
   type AutoBewerbBatchImportResult,
   type AutoBewerbBatchItemError,
   type AutoBewerbBatchResult,
+  type AutoBewerbBatchSaveDocsResult,
   type AutoBewerbCompanyPatch,
   type AutoBewerbDocType,
   type AutoBewerbScheduleInput,
@@ -365,6 +367,28 @@ export async function saveCompanyDocumentAction(
   const res = await saveAutoBewerbDocument(user.id, companyId, docType, content);
   if (!ok(res) || !res.value) return toResult(res) as ActionResult<{ version: number }>;
   return { ok: true, value: { version: (res.value as { version: number }).version } };
+}
+
+const MAX_DOC_BATCH_SAVE = 25;
+
+/** Persist a batch of freshly generated CVs or cover letters in ONE server round-trip. */
+export async function saveCompanyDocumentsBatchAction(
+  docType: AutoBewerbDocType,
+  entries: ReadonlyArray<{ companyId: string; content: unknown }>,
+): Promise<ActionResult<AutoBewerbBatchSaveDocsResult>> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) return unauthorized();
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return { ok: true, value: { saved: {}, failed: {} } };
+  }
+  const bounded = entries
+    .filter(
+      (e): e is { companyId: string; content: unknown } =>
+        Boolean(e) && typeof e.companyId === "string" && e.companyId.length > 0,
+    )
+    .slice(0, MAX_DOC_BATCH_SAVE);
+  const res = await saveAutoBewerbDocumentsBatch(user.id, docType, bounded);
+  return toResult(res) as ActionResult<AutoBewerbBatchSaveDocsResult>;
 }
 
 /** Mark a generated document as reviewed by the user (clears on re-gen). */

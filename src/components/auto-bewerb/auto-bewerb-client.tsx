@@ -240,18 +240,27 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     };
   }, [initialHasActiveSends]);
 
-  // Background sync: while the page is open, silently re-read the workspace.
-  // Paused when the tab is hidden or on Step 7 (where Step 7 already runs its
-  // own lightweight 2-second /api/auto-bewerb/send-status poller).
+  // Background sync: while the page is open, silently re-read the workspace
+  // ONLY when there are active/scheduled sends or running batches (when idle
+  // on Steps 1–6 there is nothing changing server-side, so polling wastes DB
+  // queries and mobile battery). Step 7 keeps its own 2-second live poller.
   const wsReady = ws.ready;
+  const hasActiveBackgroundWork = useMemo(
+    () =>
+      ws.companies.some(
+        (c) => c.company.status === "scheduled" || c.company.status === "sending",
+      ) ||
+      ws.batches.some((b) => b.status === "sending" || b.status === "waiting"),
+    [ws.batches, ws.companies],
+  );
   useEffect(() => {
-    if (!wsReady || step === 7) return;
+    if (!wsReady || step === 7 || !hasActiveBackgroundWork) return;
     const id = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void runRefresh(true, true);
     }, 15_000);
     return () => clearInterval(id);
-  }, [wsReady, step, runRefresh]);
+  }, [wsReady, step, hasActiveBackgroundWork, runRefresh]);
 
   const goToStep = useCallback((n: number) => {
     const next = Math.min(7, Math.max(1, n));

@@ -11,6 +11,7 @@ import {
   getGenerationAllowanceAction,
   markDocumentReviewedAction,
   saveCompanyDocumentAction,
+  saveCompanyDocumentsBatchAction,
   type GenerationAllowance,
 } from "@/app/auto-bewerb/actions";
 import { companyLabel, Note, SectionCard, useAutoBewerb } from "./shared";
@@ -179,22 +180,47 @@ export function Step5CoverLetter() {
       const byId = new Map(data.items.map((it) => [it.companyId, it.letter]));
       const succeeded: string[] = [];
       const failed: Record<string, string> = {};
-      await Promise.all(
-        batch.map(async (view) => {
-          const letter = byId.get(view.company.id);
-          if (!letter) {
-            failed[view.company.id] = t("autoBewerb.generateError");
-            return;
-          }
-          const saveRes = await saveCompanyDocumentAction(view.company.id, "cover_letter", letter);
-          if (saveRes.ok) {
-            applySavedLetter(view.company.id, letter, saveRes.value.version);
-            succeeded.push(view.company.id);
+      const toSave: Array<{ companyId: string; content: AutoBewerbLetter }> = [];
+      for (const view of batch) {
+        const letter = byId.get(view.company.id);
+        if (!letter) {
+          failed[view.company.id] = t("autoBewerb.generateError");
+        } else {
+          toSave.push({ companyId: view.company.id, content: letter });
+        }
+      }
+      if (toSave.length > 0) {
+        if (typeof saveCompanyDocumentsBatchAction === "function") {
+          const batchSaveRes = await saveCompanyDocumentsBatchAction("cover_letter", toSave);
+          if (batchSaveRes.ok) {
+            for (const entry of toSave) {
+              const savedEntry = batchSaveRes.value.saved[entry.companyId];
+              if (savedEntry) {
+                applySavedLetter(entry.companyId, entry.content, savedEntry.version);
+                succeeded.push(entry.companyId);
+              } else {
+                failed[entry.companyId] = t("autoBewerb.saveError");
+              }
+            }
           } else {
-            failed[view.company.id] = t("autoBewerb.saveError");
+            for (const entry of toSave) {
+              failed[entry.companyId] = t("autoBewerb.saveError");
+            }
           }
-        }),
-      );
+        } else {
+          await Promise.all(
+            toSave.map(async (entry) => {
+              const saveRes = await saveCompanyDocumentAction(entry.companyId, "cover_letter", entry.content);
+              if (saveRes.ok) {
+                applySavedLetter(entry.companyId, entry.content, saveRes.value.version);
+                succeeded.push(entry.companyId);
+              } else {
+                failed[entry.companyId] = t("autoBewerb.saveError");
+              }
+            }),
+          );
+        }
+      }
       return { succeeded, failed };
     } catch {
       return {
@@ -212,10 +238,17 @@ export function Step5CoverLetter() {
       return next;
     });
 
+  const failedViews = ws.companies.filter(
+    (c) =>
+      !c.letter &&
+      typeof perCompany[c.company.id] === "string" &&
+      perCompany[c.company.id] !== "generating",
+  );
+
   /** The bulk operation — sends compact batches of up to 3 companies per AI
-   *  call (or 1 single call when only 1 target remains), updates UI instantly
-   *  via patchWs, supports clean Stop mid-run, and skips companies that
-   *  already have a saved letter (no unnecessary overwrite). */
+   *  call (or 1 single call when only 1 target remains), persists each batch
+   *  in ONE server round-trip, updates UI instantly via patchWs, supports
+   *  clean Stop mid-run, and skips companies that already have a saved letter. */
   const quotaLeft = allowance?.remaining ?? null;
   const quotaBlocked = quotaLeft === 0;
   const resetLabel =
@@ -225,15 +258,15 @@ export function Step5CoverLetter() {
         )
       : null;
 
-  const generateAll = async () => {
-    if (running || targets.length === 0 || !ws.profile?.extracted) return;
+  const runBulkQueue = async (queue: AutoBewerbCompanyView[]) => {
+    if (running || queue.length === 0 || !ws.profile?.extracted) return;
     stopRef.current = false;
     setStopped(false);
-    setBulk({ total: targets.length, done: 0, failed: 0, currentId: targets[0].company.id, finished: false });
+    setBulk({ total: queue.length, done: 0, failed: 0, currentId: queue[0].company.id, finished: false });
     setQuotaStop(false);
 
-    if (targets.length === 1) {
-      for (const c of targets) {
+    if (queue.length === 1) {
+      for (const c of queue) {
         if (stopRef.current) {
           setStopped(true);
           break;
@@ -256,12 +289,12 @@ export function Step5CoverLetter() {
         setBulk((b) => (b ? { ...b, done: b.done + 1, failed: b.failed + (failure === null ? 0 : 1), currentId: null } : b));
       }
     } else {
-      for (let i = 0; i < targets.length; i += LETTER_BATCH_SIZE) {
+      for (let i = 0; i < queue.length; i += LETTER_BATCH_SIZE) {
         if (stopRef.current) {
           setStopped(true);
           break;
         }
-        const chunk = targets.slice(i, i + LETTER_BATCH_SIZE);
+        const chunk = queue.slice(i, i + LETTER_BATCH_SIZE);
         setBulk((b) => (b ? { ...b, currentId: chunk[0].company.id } : b));
         setPerCompany((p) => {
           const next = { ...p };
@@ -299,6 +332,16 @@ export function Step5CoverLetter() {
     setBulk((b) => (b ? { ...b, finished: true, currentId: null } : b));
     void refresh(true);
     void loadAllowance();
+  };
+
+  const generateAll = async () => {
+    if (running || targets.length === 0 || !ws.profile?.extracted) return;
+    await runBulkQueue(targets);
+  };
+
+  const retryFailed = async () => {
+    if (running || failedViews.length === 0 || !ws.profile?.extracted) return;
+    await runBulkQueue(failedViews);
   };
 
   /** Retry ONE failed company — successful letters are never regenerated. */
@@ -407,6 +450,17 @@ export function Step5CoverLetter() {
             >
               <Square size={14} />
               {t("autoBewerb.bulkStopButton")}
+            </Button>
+          )}
+          {!running && failedViews.length > 0 && !quotaBlocked && (
+            <Button
+              variant="secondary"
+              data-testid="step5-retry-failed"
+              onClick={() => void retryFailed()}
+              className="w-full border-danger/35 text-danger hover:bg-danger-soft/60 sm:w-auto"
+            >
+              <RefreshCw size={14} />
+              {t("autoBewerb.retryFailedButton", { count: failedViews.length })}
             </Button>
           )}
           <span className="text-sm font-medium text-muted">

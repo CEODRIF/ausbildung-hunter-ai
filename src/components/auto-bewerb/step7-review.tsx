@@ -10,11 +10,13 @@ import {
   ChevronDown,
   Circle,
   Clock,
+  Download,
   FileText,
   List,
   Loader2,
   Paperclip,
   Radio,
+  RotateCcw,
   Search,
   Send,
   ShieldCheck,
@@ -41,6 +43,7 @@ import type {
   AutoBewerbScheduleInput,
 } from "@/lib/auto-bewerb/engine";
 import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
+import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
 import {
   cancelSendAction,
   createBatchAction,
@@ -348,15 +351,56 @@ export function Step7Review() {
   const allReady = selectedViews.length > 0 && readyViews.length === selectedViews.length;
   const atCap = selection.size >= AUTO_BEWERB_COMPANY_LIMIT;
   const selectableViews = ws.companies.filter(selectable);
+  const failedSelectableViews = selectableViews.filter((v) => v.company.status === "failed");
   const allSelected = selectableViews.length > 0 && selectableViews.every((v) => selection.has(v.company.id));
   const toggleAll = () => {
     if (allSelected) setSelected(new Set());
     else setSelected(new Set(selectableViews.slice(0, AUTO_BEWERB_COMPANY_LIMIT).map((v) => v.company.id)));
   };
+  const selectFailedOnly = () => {
+    if (failedSelectableViews.length === 0) return;
+    setSelected(
+      new Set(
+        failedSelectableViews
+          .slice(0, AUTO_BEWERB_COMPANY_LIMIT)
+          .map((v) => v.company.id),
+      ),
+    );
+    setListFilter("failed");
+  };
 
   const history = ws.sendHistory ?? [];
   const historySentCount = history.filter((h) => h.status === "sent").length;
   const historyFailedCount = history.filter((h) => (h.status as string) === "failed").length;
+
+  const exportHistoryCsv = () => {
+    if (history.length === 0 || typeof window === "undefined") return;
+    const csv = buildSendHistoryCsv(
+      history,
+      {
+        company: t("autoBewerb.historyColCompany"),
+        position: t("autoBewerb.historyColPosition"),
+        recipient: t("autoBewerb.historyColEmail"),
+        status: t("autoBewerb.historyColStatus"),
+        sentAt: t("autoBewerb.historyColSentAt"),
+        account: t("autoBewerb.historySender"),
+        statusSent: t("autoBewerb.statusSent"),
+        statusCancelled: t("autoBewerb.statusCancelled"),
+      },
+      locale,
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `ausbildungsweg-send-history-${dateStamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify("success", t("autoBewerb.historyExportedNote"));
+  };
 
   // Compact search & status filtering for Section 1 (keeps large lists tidy).
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -742,9 +786,26 @@ export function Step7Review() {
                 />
                 {t("autoBewerb.selectAll")}
               </label>
-              <span className="text-xs font-semibold text-muted">
-                {t("autoBewerb.selectedCountLine", { x: selection.size, y: ws.companies.length })}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {failedSelectableViews.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="step7-select-failed"
+                    onClick={selectFailedOnly}
+                    className="inline-flex items-center gap-1 rounded-full border border-danger/35 bg-danger-soft/60 px-2.5 py-1 text-[11px] font-bold text-danger transition-colors hover:bg-danger-soft"
+                  >
+                    <RotateCcw size={12} aria-hidden="true" />
+                    <span>
+                      {t("autoBewerb.selectFailedButton", {
+                        count: failedSelectableViews.length,
+                      })}
+                    </span>
+                  </button>
+                )}
+                <span className="text-xs font-semibold text-muted">
+                  {t("autoBewerb.selectedCountLine", { x: selection.size, y: ws.companies.length })}
+                </span>
+              </div>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1351,46 +1412,60 @@ export function Step7Review() {
           the design and count from real data (0 today — failed sends keep
           their company in the ACTIVE list, where they are tracked). */}
       <section className="rounded-3xl border border-line bg-surface shadow-[var(--shadow-card)]">
-        <button
-          type="button"
-          aria-expanded={historyOpen}
-          aria-controls="send-history-panel"
-          onClick={() => setHistoryOpen((open) => !open)}
-          className="flex w-full flex-wrap items-center justify-between gap-3 rounded-3xl p-5 text-start transition-colors hover:bg-surface-2/40 sm:p-6"
-        >
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
-              <List size={18} />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-ink">{t("autoBewerb.historyTitle")}</h2>
-              <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.historySubtitle")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 p-5 sm:p-6">
+          <button
+            type="button"
+            aria-expanded={historyOpen}
+            aria-controls="send-history-panel"
+            onClick={() => setHistoryOpen((open) => !open)}
+            className="-m-2 flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 rounded-2xl p-2 text-start transition-colors hover:bg-surface-2/40"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
+                <List size={18} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-ink">{t("autoBewerb.historyTitle")}</h2>
+                <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.historySubtitle")}</p>
+              </div>
             </div>
-          </div>
-          {/* Summary badges + toggle arrow — counts of the EXACT rows below. */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft/50 px-3 py-1 text-xs font-bold text-success">
-              <CheckCircle2 size={13} />
-              {t("autoBewerb.historyBadgeSuccess")}: {historySentCount}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger-soft/50 px-3 py-1 text-xs font-bold text-danger">
-              <XCircle size={13} />
-              {t("autoBewerb.historyBadgeFailed")}: {historyFailedCount}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-xs font-bold text-ink-soft">
-              {t("autoBewerb.historyBadgeTotal")}: {history.length}
-            </span>
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2/70 text-ink-soft transition-colors"
+            {/* Summary badges + toggle arrow — counts of the EXACT rows below. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft/50 px-3 py-1 text-xs font-bold text-success">
+                <CheckCircle2 size={13} />
+                {t("autoBewerb.historyBadgeSuccess")}: {historySentCount}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/30 bg-danger-soft/50 px-3 py-1 text-xs font-bold text-danger">
+                <XCircle size={13} />
+                {t("autoBewerb.historyBadgeFailed")}: {historyFailedCount}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-xs font-bold text-ink-soft">
+                {t("autoBewerb.historyBadgeTotal")}: {history.length}
+              </span>
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2/70 text-ink-soft transition-colors"
+              >
+                <ChevronDown
+                  size={16}
+                  className={`transition-transform duration-200 ${historyOpen ? "rotate-180" : ""}`}
+                />
+              </span>
+            </div>
+          </button>
+
+          {history.length > 0 && (
+            <button
+              type="button"
+              data-testid="step7-export-history-csv"
+              onClick={exportHistoryCsv}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-xs font-bold text-ink transition-colors hover:border-accent/50 hover:bg-accent-soft/40 hover:text-accent"
             >
-              <ChevronDown
-                size={16}
-                className={`transition-transform duration-200 ${historyOpen ? "rotate-180" : ""}`}
-              />
-            </span>
-          </div>
-        </button>
+              <Download size={13} aria-hidden="true" />
+              <span>{t("autoBewerb.historyExportCsv")}</span>
+            </button>
+          )}
+        </div>
 
         {historyOpen && (
           <div id="send-history-panel" className="border-t border-line px-5 pb-5 pt-4 sm:px-6 sm:pb-6">

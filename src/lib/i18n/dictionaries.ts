@@ -2796,6 +2796,10 @@ const de = {
     quotaStoppedBody:
       "{done} von {total} wurden erstellt, dann war das Limit erreicht (zurückgesetzt am {reset}). Bereits erstellte Dokumente bleiben erhalten.",
     bulkStopButton: "Stoppen",
+    retryFailedButton: "Fehlgeschlagene wiederholen ({count})",
+    selectFailedButton: "Fehlgeschlagene auswählen ({count})",
+    historyExportCsv: "CSV exportieren",
+    historyExportedNote: "Versand-Historie als CSV heruntergeladen.",
     bulkStoppedNote:
       "Vorgang gestoppt — {done} bereits erstellte Dokumente wurden sicher gespeichert.",
     previewCompanyLabel: "Vorschau für Unternehmen",
@@ -5910,6 +5914,10 @@ const en: Dict = {
     quotaStoppedBody:
       "{done} of {total} were created, then the limit was reached (resets on {reset}). Documents already created are kept.",
     bulkStopButton: "Stop",
+    retryFailedButton: "Retry failed ({count})",
+    selectFailedButton: "Select failed ({count})",
+    historyExportCsv: "Export CSV",
+    historyExportedNote: "Send history downloaded as CSV.",
     bulkStoppedNote:
       "Stopped — {done} already created documents have been safely saved.",
     previewCompanyLabel: "Preview for company",
@@ -9038,6 +9046,10 @@ const fr: Dict = {
     quotaStoppedBody:
       "{done} sur {total} ont été créés, puis la limite a été atteinte (réinitialisée le {reset}). Les documents déjà créés sont conservés.",
     bulkStopButton: "Arrêter",
+    retryFailedButton: "Réessayer les échecs ({count})",
+    selectFailedButton: "Sélectionner les échecs ({count})",
+    historyExportCsv: "Exporter CSV",
+    historyExportedNote: "Historique téléchargé au format CSV.",
     bulkStoppedNote:
       "Arrêté — {done} documents déjà créés ont été enregistrés en toute sécurité.",
     previewCompanyLabel: "Aperçu pour l'entreprise",
@@ -12072,6 +12084,10 @@ const ar: Dict = {
     quotaStoppedBody:
       "أُنشئ {done} من {total} ثم وصلت للحدّ (يتجدّد في {reset}). المستندات التي أُنشئت محفوظة.",
     bulkStopButton: "إيقاف",
+    retryFailedButton: "إعادة محاولة الفاشلة ({count})",
+    selectFailedButton: "تحديد الفاشلة لإعادة الإرسال ({count})",
+    historyExportCsv: "تصدير CSV",
+    historyExportedNote: "تم تحميل سجل الإرسال بصيغة CSV.",
     bulkStoppedNote:
       "تم إيقاف الإنشاء — المستندات التي أُنشئت ({done}) محفوظة بأمان.",
     previewCompanyLabel: "معاينة لشركة",

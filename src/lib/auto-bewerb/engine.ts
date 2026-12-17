@@ -1790,6 +1790,149 @@ export async function saveAutoBewerbDocument(
   return { ok: true, value: data as unknown as AutoBewerbDocumentRow };
 }
 
+export interface AutoBewerbBatchSaveDocsResult {
+  saved: Record<string, { version: number }>;
+  failed: Record<string, string>;
+}
+
+/**
+ * Batch-save newly generated CVs or cover letters for up to 25 companies in
+ * ONE server round-trip:
+ *  - 1 schema check + 1 ownership check (.in("id", ...))
+ *  - identical server-side Zod / CV validation per document
+ *  - 1 version lookup + 1 bulk INSERT + 1 batch review-timestamp reset
+ * Falls back per-row to `saveAutoBewerbDocument` only on a rare bulk DB error.
+ */
+export async function saveAutoBewerbDocumentsBatch(
+  userId: string,
+  docType: AutoBewerbDocType,
+  entries: ReadonlyArray<{ companyId: string; content: unknown }>,
+): Promise<AutoBewerbOpResult<AutoBewerbBatchSaveDocsResult>> {
+  if (!(await hasAutoBewerbSchema())) {
+    return fail(
+      "schema_pending",
+      "Die Datenbank der Bewerbungszentrale wird vorbereitet.",
+    );
+  }
+  const saved: Record<string, { version: number }> = {};
+  const failed: Record<string, string> = {};
+  if (entries.length === 0) return { ok: true, value: { saved, failed } };
+
+  const admin = createAdminClient();
+  const uniqueIds = [...new Set(entries.map((e) => e.companyId).filter(Boolean))];
+  const { data: ownedRows, error: ownedErr } = await admin
+    .from("auto_bewerb_companies")
+    .select("id")
+    .eq("user_id", userId)
+    .in("id", uniqueIds);
+  if (ownedErr) return fail("storage_error", "Dokumente konnten nicht gespeichert werden.");
+
+  const ownedSet = new Set(
+    ((ownedRows ?? []) as Array<{ id?: unknown }>)
+      .map((r) => (typeof r.id === "string" ? r.id : null))
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  const validated: Array<{ companyId: string; content: unknown }> = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const { companyId, content } = entry;
+    if (!companyId || seen.has(companyId)) continue;
+    seen.add(companyId);
+    if (!ownedSet.has(companyId)) {
+      failed[companyId] = "not_found";
+      continue;
+    }
+    if (docType === "cv") {
+      const cv = sanitizeCvDocument(content);
+      if (!cv || !cvHasContent(cv)) {
+        failed[companyId] = "invalid_document";
+        continue;
+      }
+      validated.push({ companyId, content: cv });
+    } else {
+      const letter = autoBewerbLetterSchema.safeParse(content);
+      if (!letter.success) {
+        failed[companyId] = "invalid_document";
+        continue;
+      }
+      validated.push({ companyId, content: letter.data });
+    }
+  }
+
+  if (validated.length === 0) {
+    return { ok: true, value: { saved, failed } };
+  }
+
+  const validIds = validated.map((v) => v.companyId);
+  const { data: existingDocs } = await admin
+    .from("auto_bewerb_documents")
+    .select("company_id, version")
+    .eq("user_id", userId)
+    .eq("doc_type", docType)
+    .in("company_id", validIds);
+
+  const maxVersionByCompany = new Map<string, number>();
+  for (const row of (existingDocs ?? []) as Array<{
+    company_id?: unknown;
+    version?: unknown;
+  }>) {
+    if (typeof row.company_id !== "string" || typeof row.version !== "number") continue;
+    const prev = maxVersionByCompany.get(row.company_id) ?? 0;
+    if (row.version > prev) maxVersionByCompany.set(row.company_id, row.version);
+  }
+
+  const insertRows = validated.map((item) => {
+    const nextVersion = (maxVersionByCompany.get(item.companyId) ?? 0) + 1;
+    maxVersionByCompany.set(item.companyId, nextVersion);
+    return {
+      company_id: item.companyId,
+      user_id: userId,
+      doc_type: docType,
+      version: nextVersion,
+      content: item.content,
+    };
+  });
+
+  const { data: inserted, error: insertErr } = await admin
+    .from("auto_bewerb_documents")
+    .insert(insertRows)
+    .select("company_id, version");
+
+  if (!insertErr && Array.isArray(inserted) && inserted.length === insertRows.length) {
+    for (const row of insertRows) {
+      saved[row.company_id] = { version: row.version };
+    }
+    const reviewPatch =
+      docType === "cv"
+        ? { cv_reviewed_at: null, updated_at: new Date().toISOString() }
+        : { letter_reviewed_at: null, updated_at: new Date().toISOString() };
+    await admin
+      .from("auto_bewerb_companies")
+      .update(reviewPatch)
+      .eq("user_id", userId)
+      .in("id", validIds);
+  } else {
+    // Resilient fallback: persist individually so one conflicted row never
+    // loses the rest of the batch.
+    for (const item of validated) {
+      const single = await saveAutoBewerbDocument(
+        userId,
+        item.companyId,
+        docType,
+        item.content,
+      );
+      if (single.ok && single.value) {
+        saved[item.companyId] = { version: single.value.version };
+      } else {
+        failed[item.companyId] = !single.ok ? single.code : "storage_error";
+      }
+    }
+  }
+
+  return { ok: true, value: { saved, failed } };
+}
+
 /** Parse the latest stored document of a type into its typed content
  *  (null = not generated yet or unparsable). */
 export async function getLatestAutoBewerbDocument(
