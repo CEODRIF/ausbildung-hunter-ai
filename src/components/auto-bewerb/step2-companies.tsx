@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Building2, CalendarClock, CheckCheck, ChevronRight, Pencil, RefreshCw, Search, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, CalendarClock, CheckCheck, CheckSquare, ChevronRight, Pencil, RefreshCw, Search, Square, Trash2, X } from "lucide-react";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
 import {
   addCompanyAction,
+  deleteCompaniesBatchAction,
   deleteCompanyAction,
   updateCompanyAction,
 } from "@/app/auto-bewerb/actions";
@@ -19,6 +20,35 @@ import {
   type AutoBewerbCompanyRow,
 } from "@/lib/auto-bewerb/schema";
 import { Note, SectionCard, companyLabel, statusPill, useAutoBewerb } from "./shared";
+
+/** True when a company row is locked by workflow status (scheduled/sending/sent)
+ *  and therefore cannot be edited or deleted in Step 2. */
+function isCompanyLocked(c: AutoBewerbCompanyRow): boolean {
+  return c.status === "sent" || c.status === "sending" || c.status === "scheduled";
+}
+
+/** Case-insensitive search across the user-visible company fields (name, job
+ *  title, occupation, location, email, contact person). */
+function matchesCompanyQuery(c: AutoBewerbCompanyRow, normalizedQuery: string): boolean {
+  if (!normalizedQuery) return true;
+  const { name, job } = companyLabel(c);
+  const ex = c.ad_extracted;
+  const haystack = [
+    name,
+    job,
+    c.company,
+    ex?.company,
+    ex?.jobTitle,
+    ex?.occupation,
+    ex?.location,
+    ex?.applicationEmail,
+    ex?.contactPerson,
+  ]
+    .filter((v): v is string => typeof v === "string" && v.length > 0)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(normalizedQuery);
+}
 
 interface PendingAnalysis {
   extract: AdExtract;
@@ -109,6 +139,9 @@ export function Step2Companies() {
   const [editing, setEditing] = useState<AutoBewerbCompanyRow | null>(null);
   const [deleting, setDeleting] = useState<AutoBewerbCompanyRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   // GLOBAL capacity — PERSISTED server counters (the active list is the same
   // reserved set; the server value is the truth for the "X / 100" display and
@@ -318,6 +351,64 @@ export function Step2Companies() {
     }
   };
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredCompanies = useMemo(() => {
+    if (!normalizedQuery) return ws.companies;
+    return ws.companies.filter((c) => matchesCompanyQuery(c.company, normalizedQuery));
+  }, [ws.companies, normalizedQuery]);
+
+  const deletableIdSet = useMemo(
+    () => new Set(ws.companies.filter((c) => !isCompanyLocked(c.company)).map((c) => c.company.id)),
+    [ws.companies],
+  );
+
+  // Intersect user selection with currently deletable rows so stale or newly
+  // locked (scheduled/sending) rows can never remain selected.
+  const effectiveSelectedIds = useMemo(() => {
+    const next = new Set<string>();
+    for (const id of selectedForDelete) {
+      if (deletableIdSet.has(id)) next.add(id);
+    }
+    return next;
+  }, [selectedForDelete, deletableIdSet]);
+
+  const visibleDeletableIds = useMemo(
+    () => filteredCompanies.filter((c) => !isCompanyLocked(c.company)).map((c) => c.company.id),
+    [filteredCompanies],
+  );
+
+  const allVisibleSelected =
+    visibleDeletableIds.length > 0 && visibleDeletableIds.every((id) => effectiveSelectedIds.has(id));
+
+  const selectedCompanies = useMemo(
+    () => ws.companies.filter((c) => effectiveSelectedIds.has(c.company.id)),
+    [ws.companies, effectiveSelectedIds],
+  );
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedForDelete((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedForDelete((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const id of visibleDeletableIds) next.delete(id);
+      } else {
+        for (const id of visibleDeletableIds) next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => setSelectedForDelete(new Set());
+
   const doDelete = async () => {
     if (!deleting) return;
     const id = deleting.id;
@@ -325,7 +416,23 @@ export function Step2Companies() {
     // INSTANT feedback: close the dialog and hide the card right away; the
     // server call runs behind it and a failure restores the real list.
     setDeleting(null);
-    patchWs?.((prev) => ({ ...prev, companies: prev.companies.filter((c) => c.company.id !== id) }));
+    setSelectedForDelete((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    patchWs?.((prev) => ({
+      ...prev,
+      companies: prev.companies.filter((c) => c.company.id !== id),
+      capacity: prev.capacity
+        ? {
+            ...prev.capacity,
+            reserved: Math.max(0, prev.capacity.reserved - 1),
+            available: Math.min(prev.capacity.capacity, prev.capacity.available + 1),
+          }
+        : prev.capacity,
+    }));
     setBusy(true);
     const res = await deleteCompanyAction(id);
     setBusy(false);
@@ -339,6 +446,45 @@ export function Step2Companies() {
         "error",
         res.code === "scheduled_protected" ? t("autoBewerb.scheduledProtectedNote") : t("autoBewerb.saveError"),
       );
+    }
+  };
+
+  const doBulkDelete = async () => {
+    const ids = Array.from(effectiveSelectedIds);
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const wasActiveSelected = companyId !== null && idSet.has(companyId);
+    // INSTANT feedback: close dialog, clear selection, and remove rows right
+    // away; server confirmation reconciles via background refresh.
+    setConfirmBulkDelete(false);
+    setSelectedForDelete(new Set());
+    patchWs?.((prev) => ({
+      ...prev,
+      companies: prev.companies.filter((c) => !idSet.has(c.company.id)),
+      capacity: prev.capacity
+        ? {
+            ...prev.capacity,
+            reserved: Math.max(0, prev.capacity.reserved - ids.length),
+            available: Math.min(prev.capacity.capacity, prev.capacity.available + ids.length),
+          }
+        : prev.capacity,
+    }));
+    setBusy(true);
+    const res = await deleteCompaniesBatchAction(ids);
+    setBusy(false);
+    if (res.ok) {
+      if (wasActiveSelected) selectCompany(null);
+      const deletedCount = res.value.deletedIds.length;
+      const skippedCount = res.value.protectedIds.length + res.value.sendingIds.length;
+      if (skippedCount > 0) {
+        notify("info", t("autoBewerb.bulkDeletePartialProtected", { deleted: deletedCount, skipped: skippedCount }));
+      } else if (deletedCount > 0) {
+        notify("success", t("autoBewerb.bulkDeleteSuccess", { count: deletedCount }));
+      }
+      void refresh(true);
+    } else {
+      void refresh(true);
+      notify("error", t("autoBewerb.saveError"));
     }
   };
 
@@ -418,19 +564,105 @@ export function Step2Companies() {
       {ws.companies.length === 0 ? (
         <EmptyState title={t("autoBewerb.noCompaniesTitle")} body={t("autoBewerb.noCompaniesBody")} illustration={<Building2 size={34} strokeWidth={1.6} />} />
       ) : (
-        <div className="flex flex-col gap-4">
-          {ws.companies.map((c) => (
-            <CompanyCard
-              key={c.company.id}
-              view={c}
-              selected={companyId === c.company.id}
-              analyzing={autoAnalyzing && autoAnalyzeId === c.company.id}
-              onSelect={() => selectCompany(c.company.id)}
-              onEdit={() => setEditing(c.company)}
-              onDelete={() => setDeleting(c.company)}
-              onGoToReview={() => goToStep(7)}
-            />
-          ))}
+        <div className="space-y-3">
+          {/* Search + bulk-select / bulk-delete toolbar */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                size={15}
+                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t("autoBewerb.searchCompaniesPlaceholder")}
+                aria-label={t("autoBewerb.searchCompaniesPlaceholder")}
+                className="w-full rounded-xl border border-line bg-surface-2/60 py-2 pe-9 ps-9 text-sm text-ink placeholder:text-faint transition-colors focus:border-accent focus:bg-surface focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label={t("autoBewerb.clearSearch")}
+                  title={t("autoBewerb.clearSearch")}
+                  className="absolute end-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {normalizedQuery && (
+                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-semibold text-muted">
+                  {t("autoBewerb.searchCompaniesCount", {
+                    shown: filteredCompanies.length,
+                    total: ws.companies.length,
+                  })}
+                </span>
+              )}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={toggleSelectAllVisible}
+                disabled={busy || visibleDeletableIds.length === 0}
+              >
+                {allVisibleSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+                {allVisibleSelected ? t("autoBewerb.deselectAllCompanies") : t("autoBewerb.selectAllCompanies")}
+              </Button>
+              {effectiveSelectedIds.size > 0 && (
+                <>
+                  {!allVisibleSelected && (
+                    <Button variant="ghost" size="sm" onClick={clearSelection} disabled={busy}>
+                      {t("autoBewerb.deselectAllCompanies")}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="border-danger/40 bg-danger-soft/40 text-danger hover:bg-danger-soft"
+                    onClick={() => setConfirmBulkDelete(true)}
+                    disabled={busy}
+                  >
+                    <Trash2 size={14} />
+                    {t("autoBewerb.bulkDeleteButton", { count: effectiveSelectedIds.size })}
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {filteredCompanies.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-3xl border border-line bg-surface p-8 text-center">
+              <Search size={28} className="text-faint" />
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-ink">{t("autoBewerb.searchNoMatchesTitle")}</p>
+                <p className="text-xs text-muted">{t("autoBewerb.searchNoMatchesBody")}</p>
+              </div>
+              <Button variant="secondary" size="sm" onClick={() => setSearchQuery("")}>
+                {t("autoBewerb.clearSearch")}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {filteredCompanies.map((c) => (
+                <CompanyCard
+                  key={c.company.id}
+                  view={c}
+                  selected={companyId === c.company.id}
+                  checked={effectiveSelectedIds.has(c.company.id)}
+                  analyzing={autoAnalyzing && autoAnalyzeId === c.company.id}
+                  onToggleCheck={() => toggleSelectOne(c.company.id)}
+                  onSelect={() => selectCompany(c.company.id)}
+                  onEdit={() => setEditing(c.company)}
+                  onDelete={() => setDeleting(c.company)}
+                  onGoToReview={() => goToStep(7)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -444,7 +676,7 @@ export function Step2Companies() {
         }}
       />
 
-      {/* Delete modal */}
+      {/* Delete modal (single) */}
       <Modal open={Boolean(deleting)} onClose={() => !busy && setDeleting(null)} title={t("autoBewerb.deleteTitle")}>
         <p className="text-sm leading-6 text-muted">
           {t("autoBewerb.deleteBody")}
@@ -459,6 +691,44 @@ export function Step2Companies() {
           </Button>
         </div>
       </Modal>
+
+      {/* Bulk delete modal */}
+      <Modal
+        open={confirmBulkDelete && effectiveSelectedIds.size > 0}
+        onClose={() => !busy && setConfirmBulkDelete(false)}
+        title={t("autoBewerb.bulkDeleteTitle")}
+      >
+        <p className="text-sm leading-6 text-muted">
+          {t("autoBewerb.bulkDeleteBody", { count: effectiveSelectedIds.size })}
+        </p>
+        {selectedCompanies.length > 0 && (
+          <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto rounded-2xl bg-surface-2/60 p-3 text-xs text-ink-soft">
+            {selectedCompanies.slice(0, 5).map((item) => (
+              <li key={item.company.id} className="truncate font-medium">
+                • {companyLabel(item.company).name}
+              </li>
+            ))}
+            {selectedCompanies.length > 5 && (
+              <li className="font-semibold text-muted">
+                … {t("autoBewerb.bulkDeleteMore", { count: selectedCompanies.length - 5 })}
+              </li>
+            )}
+          </ul>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConfirmBulkDelete(false)} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            variant="secondary"
+            className="border-danger/40 text-danger hover:bg-danger-soft"
+            onClick={() => void doBulkDelete()}
+            disabled={busy}
+          >
+            {t("autoBewerb.bulkDeleteButton", { count: effectiveSelectedIds.size })}
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -466,8 +736,8 @@ export function Step2Companies() {
 // ---------------------------------------------------------------------------
 
 /**
- * Compact company card — COLLAPSED by default (the essential row: expand
- * arrow, name, job title, status, edit, delete). The full stored analysis
+ * Compact company card — COLLAPSED by default (the essential row: checkbox,
+ * expand arrow, name, job title, status, edit, delete). The full stored analysis
  * is revealed inside the same card via `expanded` — a per-card local state,
  * so expanding one company never touches another card.
  *
@@ -479,7 +749,9 @@ export function Step2Companies() {
 function CompanyCard({
   view,
   selected,
+  checked,
   analyzing,
+  onToggleCheck,
   onSelect,
   onEdit,
   onDelete,
@@ -487,8 +759,10 @@ function CompanyCard({
 }: {
   view: { company: AutoBewerbCompanyRow };
   selected: boolean;
+  checked: boolean;
   /** True while the transferred offer's AI analysis is running. */
   analyzing?: boolean;
+  onToggleCheck: () => void;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -503,17 +777,36 @@ function CompanyCard({
   // refused with scheduled_protected); the UI shows the scheduled indicator
   // and disables the manual actions so the user cannot fight the server.
   const scheduled = c.status === "scheduled";
-  const locked = c.status === "sent" || c.status === "sending" || scheduled;
+  const locked = isCompanyLocked(c);
   const [expanded, setExpanded] = useState(false);
 
   return (
     <div
       className={`rounded-3xl border transition-colors ${
-        selected ? "border-accent bg-accent-soft/20" : "border-line bg-surface"
+        checked
+          ? "border-danger/50 bg-danger-soft/20"
+          : selected
+            ? "border-accent bg-accent-soft/20"
+            : "border-line bg-surface"
       }`}
     >
       {/* Collapsed header — the only thing visible by default */}
       <div className="flex items-center gap-2 p-3 sm:p-4">
+        <label
+          className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 ${
+            locked ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:bg-surface-2"
+          }`}
+          title={scheduled ? t("autoBewerb.scheduledProtectedNote") : t("autoBewerb.selectCompanyCheckbox")}
+        >
+          <input
+            type="checkbox"
+            checked={checked}
+            disabled={locked}
+            onChange={onToggleCheck}
+            aria-label={`${t("autoBewerb.selectCompanyCheckbox")}: ${name}`}
+            className="h-4 w-4 cursor-pointer rounded border-line-strong accent-danger disabled:cursor-not-allowed"
+          />
+        </label>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
@@ -524,7 +817,7 @@ function CompanyCard({
           <ChevronRight size={16} className={`transition-transform duration-150 ${expanded ? "rotate-90" : ""}`} />
         </button>
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={onSelect} className="block max-w-full truncate text-left text-sm font-bold text-ink hover:text-accent">
+          <button type="button" onClick={onSelect} className="block max-w-full truncate text-start text-sm font-bold text-ink hover:text-accent">
             {name}
           </button>
           {job && <p className="truncate text-xs text-muted">{job}</p>}

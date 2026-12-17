@@ -27,6 +27,7 @@ import { adExtractSchema, type AdExtract } from "@/lib/auto-bewerb/schema";
 
 vi.mock("@/app/auto-bewerb/actions", () => ({
   addCompanyAction: vi.fn(),
+  deleteCompaniesBatchAction: vi.fn(),
   deleteCompanyAction: vi.fn(),
   updateCompanyAction: vi.fn(),
 }));

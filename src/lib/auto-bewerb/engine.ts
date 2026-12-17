@@ -1721,6 +1721,105 @@ export async function deleteAutoBewerbCompany(
   return { ok: true };
 }
 
+export interface AutoBewerbBatchDeleteResult {
+  deletedIds: string[];
+  protectedIds: string[];
+  sendingIds: string[];
+}
+
+/** Delete multiple companies in ONE server round-trip: enforces owner check,
+ *  protects scheduled and in-flight sending rows (identical rules to
+ *  deleteAutoBewerbCompany), cancels queued attempts first, removes per-company
+ *  PDFs, deletes child rows, then deletes the company rows to free their slots. */
+export async function deleteAutoBewerbCompaniesBatch(
+  userId: string,
+  companyIds: readonly string[],
+): Promise<AutoBewerbOpResult<AutoBewerbBatchDeleteResult>> {
+  const uniqueIds = Array.from(
+    new Set(
+      companyIds
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0 && id.length <= 128)
+        .map((id) => id.trim()),
+    ),
+  ).slice(0, AUTO_BEWERB_COMPANY_LIMIT);
+
+  if (uniqueIds.length === 0) {
+    return { ok: true, value: { deletedIds: [], protectedIds: [], sendingIds: [] } };
+  }
+
+  const admin = createAdminClient();
+  const { data: rowsData, error: fetchError } = await admin
+    .from("auto_bewerb_companies")
+    .select("id, company, status")
+    .eq("user_id", userId)
+    .in("id", uniqueIds);
+  if (fetchError) return fail("storage_error", "Löschen fehlgeschlagen.");
+
+  const rows = (rowsData ?? []) as unknown as Array<{ id: string; company: string; status: string }>;
+  const deletableIds: string[] = [];
+  const protectedIds: string[] = [];
+  const sendingIds: string[] = [];
+
+  for (const row of rows) {
+    if (row.status === "scheduled") {
+      protectedIds.push(row.id);
+    } else if (row.status === "sending") {
+      sendingIds.push(row.id);
+    } else {
+      deletableIds.push(row.id);
+    }
+  }
+
+  if (deletableIds.length === 0) {
+    return { ok: true, value: { deletedIds: [], protectedIds, sendingIds } };
+  }
+
+  // 1) Cancel queued attempts FIRST so the scheduler can never fire.
+  await admin
+    .from("auto_bewerb_send_attempts")
+    .update({ status: "cancelled", failure_code: "company_deleted" })
+    .in("company_id", deletableIds)
+    .eq("user_id", userId)
+    .eq("status", "queued");
+
+  // 2) Remove rendered PDFs in one storage batch (shared library stays untouched).
+  const pdfPaths = deletableIds.flatMap((id) => [
+    autoBewerbCvPdfStoragePath(userId, id),
+    autoBewerbLetterPdfStoragePath(userId, id),
+  ]);
+  if (pdfPaths.length > 0) {
+    await admin.storage.from(ATTACHMENT_BUCKET).remove(pdfPaths).catch(() => undefined);
+  }
+
+  // 3) Delete child rows explicitly (scoped to these companies AND the owner).
+  for (const table of ["auto_bewerb_documents", "auto_bewerb_send_attempts", "auto_bewerb_company_attachments"] as const) {
+    const { error: childError } = await admin
+      .from(table)
+      .delete()
+      .in("company_id", deletableIds)
+      .eq("user_id", userId);
+    if (childError) return fail("storage_error", "Löschen fehlgeschlagen.");
+  }
+
+  // 4) Delete the company rows themselves (frees all slots at once).
+  const { error: delError } = await admin
+    .from("auto_bewerb_companies")
+    .delete()
+    .in("id", deletableIds)
+    .eq("user_id", userId);
+  if (delError) return fail("storage_error", "Löschen fehlgeschlagen.");
+
+  void logAutoBewerbActivity(
+    userId,
+    "auto_bewerb_company_deleted",
+    "Bewerbungszentrale: Unternehmen gesammelt entfernt",
+    undefined,
+    { count: deletableIds.length },
+  );
+
+  return { ok: true, value: { deletedIds: deletableIds, protectedIds, sendingIds } };
+}
+
 // ---------------------------------------------------------------------------
 // Steps 4–5 — versioned generated documents (per company)
 // ---------------------------------------------------------------------------

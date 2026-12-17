@@ -9,6 +9,7 @@ import {
   cancelAutoBewerbSend,
   createAutoBewerbBatch,
   createAutoBewerbCompany,
+  deleteAutoBewerbCompaniesBatch,
   deleteAutoBewerbCompany,
   deleteAutoBewerbProfile,
   getAutoBewerbWorkspace,
@@ -21,6 +22,7 @@ import {
   saveAutoBewerbProfile,
   updateAutoBewerbCompany,
   upsertManualAutoBewerbProfile,
+  type AutoBewerbBatchDeleteResult,
   type AutoBewerbBatchImportResult,
   type AutoBewerbBatchItemError,
   type AutoBewerbBatchResult,
@@ -31,6 +33,7 @@ import {
   type AutoBewerbSendResult,
 } from "@/lib/auto-bewerb/engine";
 import {
+  AUTO_BEWERB_COMPANY_LIMIT,
   autoBewerbEmailSettingsSchema,
   type AdAnalysis,
   type AdExtract,
@@ -351,6 +354,29 @@ export async function deleteCompanyAction(companyId: string): Promise<ActionResu
   const { user } = await getCurrentUserAndProfile();
   if (!user) return unauthorized();
   return toResult(await deleteAutoBewerbCompany(user.id, companyId)) as ActionResult<{ ok: true }>;
+}
+
+/** Delete multiple companies in a single server round-trip (respecting
+ *  ownership and scheduled/sending protection). */
+export async function deleteCompaniesBatchAction(
+  companyIds: readonly string[],
+): Promise<ActionResult<AutoBewerbBatchDeleteResult>> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) return unauthorized();
+  if (!Array.isArray(companyIds) || companyIds.length === 0) {
+    return { ok: true, value: { deletedIds: [], protectedIds: [], sendingIds: [] } };
+  }
+  const cleanIds = Array.from(
+    new Set(
+      companyIds
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0 && id.length <= 128)
+        .map((id) => id.trim()),
+    ),
+  ).slice(0, AUTO_BEWERB_COMPANY_LIMIT);
+  if (cleanIds.length === 0) {
+    return { ok: true, value: { deletedIds: [], protectedIds: [], sendingIds: [] } };
+  }
+  return toResult(await deleteAutoBewerbCompaniesBatch(user.id, cleanIds)) as ActionResult<AutoBewerbBatchDeleteResult>;
 }
 
 // ---------------------------------------------------------------------------

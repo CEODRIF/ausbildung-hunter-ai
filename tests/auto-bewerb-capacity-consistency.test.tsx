@@ -58,6 +58,7 @@ vi.mock("@/lib/auto-bewerb/sending-window", () => ({
 }));
 vi.mock("@/app/auto-bewerb/actions", () => ({
   addCompanyAction: vi.fn(),
+  deleteCompaniesBatchAction: vi.fn(),
   deleteCompanyAction: vi.fn(),
   updateCompanyAction: vi.fn(),
 }));
