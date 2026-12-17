@@ -2,9 +2,12 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 
 /**
- * Returns the canonical server-side Route Handler URL that Supabase password
- * recovery emails redirect to. Always points to `/api/auth/recovery` so that
- * HTTP-only session cookies are attached directly on the redirect response.
+ * Returns the canonical URL that Supabase password-recovery emails redirect to.
+ * Points to `/reset-password` so cross-device implicit recovery tokens
+ * (`#access_token=...&refresh_token=...&type=recovery`) work on every browser
+ * and mobile in-app WebView (Gmail, Outlook, Safari, Chrome), while query-based
+ * `?code=` / `?token_hash=` links are transparently forwarded to
+ * `/api/auth/recovery`.
  */
 export function getPasswordResetCallbackUrl(): string {
   const appUrl = (
@@ -14,7 +17,7 @@ export function getPasswordResetCallbackUrl(): string {
   )
     .trim()
     .replace(/\/+$/, "");
-  return `${appUrl}/api/auth/recovery`;
+  return `${appUrl}/reset-password`;
 }
 
 export interface PasswordStrength {

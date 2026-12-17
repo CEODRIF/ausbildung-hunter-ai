@@ -22,7 +22,6 @@ import { updatePassword } from "@/app/reset-password/actions";
 import { scorePasswordStrength } from "@/lib/auth-recovery";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/i18n/dictionaries";
-import { createClient } from "@/lib/supabase/client";
 
 type CopyBundle = {
   // Request mode
@@ -196,6 +195,7 @@ export function ResetPasswordForm({
   const [sessionActive, setSessionActive] = useState(hasSession);
   const [activeEmail, setActiveEmail] = useState(accountEmail);
   const [forceRequestMode, setForceRequestMode] = useState(false);
+  const [hashExpired, setHashExpired] = useState(false);
 
   const [updateState, updateAction, updatePending] = useActionState(
     updatePassword,
@@ -216,33 +216,68 @@ export function ResetPasswordForm({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  // Fallback for Supabase implicit hash-fragment recovery links
-  // (`#access_token=...&refresh_token=...&type=recovery`) in case an old email
-  // template or browser environment redirects directly to `/reset-password#...`.
+  // Cross-device implicit recovery handler:
+  // Supabase sends `#access_token=...&refresh_token=...&type=recovery` in the
+  // URL hash (or `#error=...&error_code=otp_expired` when expired). We hand
+  // the tokens to `POST /api/auth/recovery` so the server verifies them with
+  // Supabase Auth and sets HTTP-only session cookies that work across every
+  // browser and mobile in-app WebView (Gmail, Outlook, Safari, Chrome).
   useEffect(() => {
     if (sessionActive || typeof window === "undefined") return;
     const rawHash = window.location.hash.replace(/^#/, "");
     if (!rawHash) return;
 
     const hashParams = new URLSearchParams(rawHash);
+    const hashError = hashParams.get("error") || hashParams.get("error_code");
     const accessToken = hashParams.get("access_token");
     const refreshToken = hashParams.get("refresh_token");
     const type = hashParams.get("type");
-    if (!accessToken || !refreshToken || type !== "recovery") return;
 
     let cancelled = false;
-    const supabase = createClient();
-    void supabase.auth
-      .setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
+
+    if (hashError) {
+      window.history.replaceState(null, "", "/reset-password?expired=1");
+      void Promise.resolve().then(() => {
+        if (!cancelled) setHashExpired(true);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!accessToken || !refreshToken || (type && type !== "recovery")) return;
+
+    void fetch("/api/auth/recovery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ accessToken, refreshToken }),
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          window.history.replaceState(null, "", "/reset-password?expired=1");
+          setHashExpired(true);
+          return;
+        }
+        const data = (await res.json()) as { ok?: boolean; email?: string };
+        if (cancelled) return;
+        if (data.ok) {
+          window.history.replaceState(null, "", "/reset-password?ready=1");
+          setActiveEmail(data.email ?? "");
+          setSessionActive(true);
+          setForceRequestMode(false);
+          setHashExpired(false);
+        } else {
+          window.history.replaceState(null, "", "/reset-password?expired=1");
+          setHashExpired(true);
+        }
       })
-      .then(({ data, error }) => {
-        if (cancelled || error || !data.user) return;
-        window.history.replaceState(null, "", "/reset-password?ready=1");
-        setActiveEmail(data.user.email ?? "");
-        setSessionActive(true);
-        setForceRequestMode(false);
+      .catch(() => {
+        if (!cancelled) {
+          window.history.replaceState(null, "", "/reset-password?expired=1");
+          setHashExpired(true);
+        }
       });
 
     return () => {
@@ -260,6 +295,7 @@ export function ResetPasswordForm({
   }, [cooldown]);
 
   const showSetPasswordMode = sessionActive && !forceRequestMode;
+  const showExpiredBanner = linkExpired || hashExpired;
   const strength = scorePasswordStrength(password);
   const activeScore = strength.score === 0 ? null : strength.score;
   const confirmTyped = confirmPassword.length > 0;
@@ -271,7 +307,7 @@ export function ResetPasswordForm({
   if (!showSetPasswordMode) {
     return (
       <div className="space-y-4">
-        {linkExpired && !requestState.success && (
+        {showExpiredBanner && !requestState.success && (
           <div
             role="alert"
             className="flex items-start gap-2.5 rounded-2xl border border-warning/35 bg-warning-soft px-3.5 py-3 text-xs leading-5 text-ink"

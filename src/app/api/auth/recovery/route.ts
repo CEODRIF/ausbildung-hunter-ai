@@ -4,6 +4,12 @@ import { getSupabaseEnv } from "@/lib/supabase/config";
 
 export const runtime = "nodejs";
 
+type PendingCookie = {
+  name: string;
+  value: string;
+  options?: Record<string, unknown>;
+};
+
 function scrub(message: string): string {
   return message
     .replace(/Bearer\s+[A-Za-z0-9._~+/-]+/gi, "Bearer [redacted]")
@@ -13,41 +19,9 @@ function scrub(message: string): string {
     );
 }
 
-/**
- * GET /api/auth/recovery
- *
- * Dedicated Route Handler for Supabase password-recovery email links.
- * Unlike a Server Component page, a Route Handler reliably attaches all
- * HTTP-only Supabase session cookies directly onto the redirect response.
- *
- * Supports BOTH Supabase email-link formats:
- *  1. PKCE authorization code (`?code=...&sb_flow_id=...`)
- *  2. Cross-device OTP token hash (`?token_hash=...&type=recovery`)
- *
- * Always redirects to `/reset-password?ready=1` on success, or
- * `/reset-password?expired=1` when the link is missing, invalid, or expired
- * (never an open redirect).
- */
-export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code")?.trim() || null;
-  const flowId = url.searchParams.get("sb_flow_id")?.trim() || null;
-  const tokenHash = url.searchParams.get("token_hash")?.trim() || null;
-  const otpType = url.searchParams.get("type")?.trim() || null;
-
-  const successDestination = new URL("/reset-password?ready=1", request.url);
-  const expiredDestination = new URL("/reset-password?expired=1", request.url);
-
-  if (!code && !(tokenHash && otpType === "recovery")) {
-    return NextResponse.redirect(expiredDestination);
-  }
-
+function createCookieCollectingClient(request: NextRequest) {
   const { supabaseUrl, supabaseAnonKey } = getSupabaseEnv();
-  const pendingCookies: Array<{
-    name: string;
-    value: string;
-    options?: Record<string, unknown>;
-  }> = [];
+  const pendingCookies: PendingCookie[] = [];
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     auth: {
@@ -69,6 +43,47 @@ export async function GET(request: NextRequest) {
       },
     },
   });
+
+  return { supabase, pendingCookies };
+}
+
+function applyCookies(response: NextResponse, cookies: PendingCookie[]) {
+  for (const cookie of cookies) {
+    response.cookies.set(
+      cookie.name,
+      cookie.value,
+      cookie.options as Parameters<typeof response.cookies.set>[2],
+    );
+  }
+  return response;
+}
+
+/**
+ * GET /api/auth/recovery
+ *
+ * Dedicated Route Handler for query-based Supabase password-recovery links:
+ *  1. PKCE authorization code (`?code=...&sb_flow_id=...`)
+ *  2. Cross-device OTP token hash (`?token_hash=...&type=recovery`)
+ *
+ * Always redirects to `/reset-password?ready=1` on success, or
+ * `/reset-password?expired=1` when the link is missing, invalid, or expired
+ * (never an open redirect).
+ */
+export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code")?.trim() || null;
+  const flowId = url.searchParams.get("sb_flow_id")?.trim() || null;
+  const tokenHash = url.searchParams.get("token_hash")?.trim() || null;
+  const otpType = url.searchParams.get("type")?.trim() || null;
+
+  const successDestination = new URL("/reset-password?ready=1", request.url);
+  const expiredDestination = new URL("/reset-password?expired=1", request.url);
+
+  if (!code && !(tokenHash && otpType === "recovery")) {
+    return NextResponse.redirect(expiredDestination);
+  }
+
+  const { supabase, pendingCookies } = createCookieCollectingClient(request);
 
   try {
     if (tokenHash && otpType === "recovery") {
@@ -102,18 +117,78 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(expiredDestination);
     }
 
-    const response = NextResponse.redirect(successDestination);
-    for (const cookie of pendingCookies) {
-      response.cookies.set(
-        cookie.name,
-        cookie.value,
-        cookie.options as Parameters<typeof response.cookies.set>[2],
-      );
-    }
-    return response;
+    return applyCookies(
+      NextResponse.redirect(successDestination),
+      pendingCookies,
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown_error";
     console.error(`[auth/recovery] unexpected failure: "${scrub(message)}"`);
     return NextResponse.redirect(expiredDestination);
+  }
+}
+
+/**
+ * POST /api/auth/recovery
+ *
+ * Exchanges cross-device implicit recovery tokens delivered in the URL hash
+ * fragment (`#access_token=...&refresh_token=...&type=recovery`) into
+ * server-verified HTTP-only Supabase session cookies. This works on EVERY
+ * browser and mobile in-app WebView (Gmail, Outlook, Safari, Chrome) even
+ * when the reset was requested from a different device.
+ */
+export async function POST(request: NextRequest) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+
+  const record =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  const accessToken =
+    typeof record.accessToken === "string" ? record.accessToken.trim() : "";
+  const refreshToken =
+    typeof record.refreshToken === "string" ? record.refreshToken.trim() : "";
+
+  if (
+    !accessToken ||
+    !refreshToken ||
+    accessToken.length > 8192 ||
+    refreshToken.length > 4096
+  ) {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+
+  const { supabase, pendingCookies } = createCookieCollectingClient(request);
+
+  try {
+    const { error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+    if (error) {
+      console.error(
+        `[auth/recovery] setSession failed: "${scrub(error.message)}"`,
+      );
+      return NextResponse.json({ ok: false }, { status: 401 });
+    }
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ ok: false }, { status: 401 });
+    }
+
+    return applyCookies(
+      NextResponse.json({ ok: true, email: user.email ?? "" }),
+      pendingCookies,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "unknown_error";
+    console.error(`[auth/recovery] POST unexpected: "${scrub(message)}"`);
+    return NextResponse.json({ ok: false }, { status: 500 });
   }
 }

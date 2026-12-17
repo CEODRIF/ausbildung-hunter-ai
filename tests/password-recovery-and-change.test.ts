@@ -4,9 +4,11 @@ import { NextRequest } from "next/server";
 const {
   mockCreateServerClient,
   mockCreateClient,
+  mockCreateRecoveryEmailClient,
   mockCheckRateLimit,
   mockExchangeCodeForSession,
   mockVerifyOtp,
+  mockSetSession,
   mockGetUser,
   mockSignInWithPassword,
   mockUpdateUser,
@@ -14,9 +16,11 @@ const {
 } = vi.hoisted(() => ({
   mockCreateServerClient: vi.fn(),
   mockCreateClient: vi.fn(),
+  mockCreateRecoveryEmailClient: vi.fn(),
   mockCheckRateLimit: vi.fn(),
   mockExchangeCodeForSession: vi.fn(),
   mockVerifyOtp: vi.fn(),
+  mockSetSession: vi.fn(),
   mockGetUser: vi.fn(),
   mockSignInWithPassword: vi.fn(),
   mockUpdateUser: vi.fn(),
@@ -29,6 +33,10 @@ vi.mock("@supabase/ssr", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: mockCreateClient,
+}));
+
+vi.mock("@/lib/supabase/recovery", () => ({
+  createRecoveryEmailClient: mockCreateRecoveryEmailClient,
 }));
 
 vi.mock("@/lib/supabase/config", () => ({
@@ -49,7 +57,10 @@ import {
   getPasswordResetCallbackUrl,
   scorePasswordStrength,
 } from "@/lib/auth-recovery";
-import { GET as recoveryGET } from "@/app/api/auth/recovery/route";
+import {
+  GET as recoveryGET,
+  POST as recoveryPOST,
+} from "@/app/api/auth/recovery/route";
 import {
   changeAccountPassword,
   sendProfilePasswordResetEmail,
@@ -68,10 +79,10 @@ describe("auth-recovery helpers", () => {
     else process.env.NEXT_PUBLIC_APP_URL = originalPublicAppUrl;
   });
 
-  it("points password reset callbacks to /api/auth/recovery", () => {
+  it("points password reset redirects to /reset-password for cross-device implicit recovery", () => {
     process.env.APP_URL = "https://ausbildungsweg.net/";
     expect(getPasswordResetCallbackUrl()).toBe(
-      "https://ausbildungsweg.net/api/auth/recovery",
+      "https://ausbildungsweg.net/reset-password",
     );
   });
 
@@ -85,7 +96,7 @@ describe("auth-recovery helpers", () => {
   });
 });
 
-describe("GET /api/auth/recovery", () => {
+describe("/api/auth/recovery (GET + POST)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetUser.mockResolvedValue({
@@ -94,6 +105,7 @@ describe("GET /api/auth/recovery", () => {
     });
     mockExchangeCodeForSession.mockResolvedValue({ error: null });
     mockVerifyOtp.mockResolvedValue({ error: null });
+    mockSetSession.mockResolvedValue({ error: null });
 
     mockCreateServerClient.mockImplementation(
       (
@@ -128,6 +140,19 @@ describe("GET /api/auth/recovery", () => {
                 {
                   name: "sb-access-token",
                   value: "otp-cookie-val",
+                  options: { httpOnly: true, path: "/" },
+                },
+              ]);
+            }
+            return res;
+          },
+          setSession: async (...args: unknown[]) => {
+            const res = await mockSetSession(...args);
+            if (!res.error) {
+              opts.cookies.setAll([
+                {
+                  name: "sb-access-token",
+                  value: "implicit-cookie-val",
                   options: { httpOnly: true, path: "/" },
                 },
               ]);
@@ -201,6 +226,59 @@ describe("GET /api/auth/recovery", () => {
     );
     expect(res.cookies.get("sb-access-token")).toBeUndefined();
   });
+
+  it("POST exchanges cross-device implicit recovery tokens into server session cookies", async () => {
+    const req = new NextRequest("https://ausbildungsweg.net/api/auth/recovery", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accessToken: "at-valid-123",
+        refreshToken: "rt-valid-456",
+      }),
+    });
+    const res = await recoveryPOST(req);
+
+    expect(mockSetSession).toHaveBeenCalledWith({
+      access_token: "at-valid-123",
+      refresh_token: "rt-valid-456",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, email: "user@example.com" });
+    expect(res.cookies.get("sb-access-token")?.value).toBe(
+      "implicit-cookie-val",
+    );
+  });
+
+  it("POST rejects missing or invalid implicit tokens without setting cookies", async () => {
+    const badReq = new NextRequest(
+      "https://ausbildungsweg.net/api/auth/recovery",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessToken: "" }),
+      },
+    );
+    const badRes = await recoveryPOST(badReq);
+    expect(badRes.status).toBe(400);
+
+    mockSetSession.mockResolvedValueOnce({
+      error: { message: "Invalid Refresh Token" },
+    });
+    const expiredReq = new NextRequest(
+      "https://ausbildungsweg.net/api/auth/recovery",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accessToken: "expired-at",
+          refreshToken: "expired-rt",
+        }),
+      },
+    );
+    const expiredRes = await recoveryPOST(expiredReq);
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.cookies.get("sb-access-token")).toBeUndefined();
+  });
 });
 
 describe("profile password actions & reset-password action", () => {
@@ -219,6 +297,11 @@ describe("profile password actions & reset-password action", () => {
         getUser: mockGetUser,
         signInWithPassword: mockSignInWithPassword,
         updateUser: mockUpdateUser,
+        resetPasswordForEmail: mockResetPasswordForEmail,
+      },
+    });
+    mockCreateRecoveryEmailClient.mockReturnValue({
+      auth: {
         resetPasswordForEmail: mockResetPasswordForEmail,
       },
     });
@@ -299,12 +382,13 @@ describe("profile password actions & reset-password action", () => {
     });
   });
 
-  it("sends a recovery link from profile settings to the user's own email", async () => {
+  it("sends a cross-device recovery link from profile settings to the user's own email", async () => {
     expect(await sendProfilePasswordResetEmail()).toEqual({ ok: true });
+    expect(mockCreateRecoveryEmailClient).toHaveBeenCalledTimes(1);
     expect(mockResetPasswordForEmail).toHaveBeenCalledWith(
       "user@example.com",
       expect.objectContaining({
-        redirectTo: expect.stringMatching(/\/api\/auth\/recovery$/),
+        redirectTo: expect.stringMatching(/\/reset-password$/),
       }),
     );
   });

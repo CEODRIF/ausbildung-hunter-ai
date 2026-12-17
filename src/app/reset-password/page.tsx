@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/auth-shell";
 import { ResetPasswordForm } from "@/app/reset-password/reset-password-form";
 import { getRequestLang } from "@/lib/i18n/server";
@@ -5,6 +6,17 @@ import type { Language } from "@/lib/i18n/dictionaries";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+
+type ResetSearchParams = {
+  expired?: string;
+  ready?: string;
+  code?: string;
+  sb_flow_id?: string;
+  token_hash?: string;
+  type?: string;
+  error?: string;
+  error_code?: string;
+};
 
 const SET_PASSWORD_HEADINGS: Record<
   Language,
@@ -57,11 +69,28 @@ const REQUEST_LINK_HEADINGS: Record<
 export default async function ResetPasswordPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ expired?: string; ready?: string }>;
+  searchParams?: Promise<ResetSearchParams>;
 }) {
-  const [lang, params, supabase] = await Promise.all([
+  const params = await (searchParams ?? Promise.resolve({} as ResetSearchParams));
+
+  // If a query-based recovery link (`?code=` or `?token_hash=&type=recovery`)
+  // lands directly on `/reset-password`, forward it immediately to the Route
+  // Handler so HTTP-only Supabase cookies are attached on redirect.
+  const code = params.code?.trim();
+  const tokenHash = params.token_hash?.trim();
+  const otpType = params.type?.trim();
+  if (code || (tokenHash && otpType === "recovery")) {
+    const forward = new URLSearchParams();
+    if (code) forward.set("code", code);
+    if (params.sb_flow_id?.trim())
+      forward.set("sb_flow_id", params.sb_flow_id.trim());
+    if (tokenHash) forward.set("token_hash", tokenHash);
+    if (otpType) forward.set("type", otpType);
+    redirect(`/api/auth/recovery?${forward.toString()}`);
+  }
+
+  const [lang, supabase] = await Promise.all([
     getRequestLang(),
-    searchParams ?? Promise.resolve({} as { expired?: string; ready?: string }),
     createClient(),
   ]);
 
@@ -70,7 +99,11 @@ export default async function ResetPasswordPage({
   } = await supabase.auth.getUser();
 
   const hasSession = Boolean(user);
-  const linkExpired = !hasSession && params.expired === "1";
+  const linkExpired =
+    !hasSession &&
+    (params.expired === "1" ||
+      Boolean(params.error) ||
+      Boolean(params.error_code));
   const heading = hasSession
     ? SET_PASSWORD_HEADINGS[lang]
     : REQUEST_LINK_HEADINGS[lang];

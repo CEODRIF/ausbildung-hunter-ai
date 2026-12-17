@@ -8,6 +8,7 @@ import {
   clientIpKey,
 } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
+import { createRecoveryEmailClient } from "@/lib/supabase/recovery";
 import { safeReturnTo } from "@/lib/return-to";
 import { getPasswordResetCallbackUrl } from "@/lib/auth-recovery";
 
@@ -103,8 +104,8 @@ export async function requestPasswordReset(
   }
 
   try {
-    const supabase = await createClient();
-    await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    const recoveryClient = createRecoveryEmailClient();
+    await recoveryClient.auth.resetPasswordForEmail(parsed.data.email, {
       redirectTo: getPasswordResetCallbackUrl(),
     });
   } catch {

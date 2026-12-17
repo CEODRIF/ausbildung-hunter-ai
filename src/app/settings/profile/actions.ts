@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { createRecoveryEmailClient } from "@/lib/supabase/recovery";
 import {
   hasApplicantProfileColumns,
   hasProfileAvatarColumn,
@@ -445,9 +446,13 @@ export async function sendProfilePasswordResetEmail(): Promise<ProfilePasswordRe
     // Fail-open per rate-limiter policy.
   }
 
-  const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-    redirectTo: getPasswordResetCallbackUrl(),
-  });
+  const recoveryClient = createRecoveryEmailClient();
+  const { error } = await recoveryClient.auth.resetPasswordForEmail(
+    user.email,
+    {
+      redirectTo: getPasswordResetCallbackUrl(),
+    },
+  );
   if (error) return { ok: false, error: "failed" };
 
   return { ok: true };
