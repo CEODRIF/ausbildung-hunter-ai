@@ -15,6 +15,12 @@ import {
   hasRealContactEmail,
   resolveOpportunity,
 } from "@/lib/opportunities/providers/arbeitsagentur";
+import {
+  fetchSecondaryOpportunities,
+  isSecondaryProviderKey,
+  mergeOpportunitiesWithDedupe,
+  resolveSecondaryOpportunity,
+} from "@/lib/opportunities/providers/multi-source";
 import { computeSmartMatch } from "@/lib/opportunities/matching/smart-match";
 import { applySmartMatchBatch } from "@/lib/opportunities/matching/ai-match-assistant";
 import {
@@ -279,9 +285,27 @@ async function fetchWindow(
   if (existing) return existing;
   const pending = (async () => {
     try {
-      const window = await fetchOpportunityWindow(params);
+      const [baWindow, secondary] = await Promise.all([
+        fetchOpportunityWindow(params),
+        fetchSecondaryOpportunities(params),
+      ]);
+      let mergedWindow = baWindow.window;
+      let mergedTotal = baWindow.total;
+      if (secondary.items.length > 0) {
+        const { merged, addedCount } = mergeOpportunitiesWithDedupe(
+          baWindow.window,
+          secondary.items,
+        );
+        mergedWindow = merged;
+        mergedTotal = baWindow.total + Math.max(addedCount, secondary.extraTotal);
+        void writeCachedDetailsBatch(
+          secondary.items.map((item) => ({ id: item.id, opportunity: item })),
+        );
+      }
       const payload = cachePayloadSchema.parse({
-        ...window,
+        ...baWindow,
+        window: mergedWindow,
+        total: mergedTotal,
         generated_at: new Date().toISOString(),
       });
       // A degraded window is real but partial: cache it briefly so the failure
@@ -290,7 +314,7 @@ async function fetchWindow(
       await writeCachedPayload(
         key,
         payload,
-        window.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
+        baWindow.degraded ? DEGRADED_CACHE_TTL_MS : CACHE_TTL_MS,
       );
       return payload;
     } finally {
@@ -492,7 +516,7 @@ async function writeCachedDetailsBatch(
       const expiresAt = new Date(Date.now() + DETAILS_CACHE_TTL_MS).toISOString();
       const rows = entries.map(({ id, opportunity }) => ({
         cache_key: detailsCacheKey(id),
-        provider: "arbeitsagentur",
+        provider: opportunity.provider || "arbeitsagentur",
         normalized_query: detailsCacheKey(id),
         results: opportunity,
         expires_at: expiresAt,
@@ -518,6 +542,18 @@ async function writeCachedDetailsBatch(
   }
 }
 
+async function resolveAnyOpportunity(
+  key: string,
+  batchFast = false,
+): Promise<Opportunity> {
+  if (isSecondaryProviderKey(key)) {
+    return resolveSecondaryOpportunity(key);
+  }
+  return batchFast
+    ? resolveOpportunity(key, BATCH_DETAIL_FETCH_OPTIONS)
+    : resolveOpportunity(key);
+}
+
 async function resolveOpportunityDeduped(
   key: string,
   batchFast = false,
@@ -526,9 +562,7 @@ async function resolveOpportunityDeduped(
   if (inFlight) return inFlight;
   const pending = (async () => {
     try {
-      return batchFast
-        ? await resolveOpportunity(key, BATCH_DETAIL_FETCH_OPTIONS)
-        : await resolveOpportunity(key);
+      return await resolveAnyOpportunity(key, batchFast);
     } finally {
       inFlightDetails.delete(key);
     }
@@ -604,6 +638,13 @@ async function enrichContactBatch(
   let checkedCount = 0;
 
   for (const item of results) {
+    if (isSecondaryProviderKey(item.id)) {
+      // Secondary-provider rows already include full description & extracted
+      // contact email from the listing API — no per-item network round-trip.
+      checkedCount += 1;
+      detailById.set(item.id, cached.get(item.id) ?? item);
+      continue;
+    }
     const hit = cached.get(item.id);
     if (hit) {
       checkedCount += 1;
@@ -1172,7 +1213,7 @@ async function writeCachedDetails(key: string, opportunity: Opportunity) {
     const now = new Date();
     const { error } = await admin.from("opportunity_cache").upsert({
       cache_key: cacheKey,
-      provider: "arbeitsagentur",
+      provider: opportunity.provider || "arbeitsagentur",
       normalized_query: cacheKey,
       results: opportunity,
       expires_at: new Date(now.getTime() + DETAILS_CACHE_TTL_MS).toISOString(),
@@ -1206,7 +1247,7 @@ export async function resolveOpportunityCached(
   if (inFlight) return inFlight;
   const pending = (async () => {
     try {
-      const opportunity = await resolveOpportunity(key);
+      const opportunity = await resolveAnyOpportunity(key);
       await writeCachedDetails(key, opportunity);
       return opportunity;
     } finally {
@@ -1258,7 +1299,7 @@ export async function resolveOpportunitiesCachedBatch(
         // Retry once on transient provider/network failures (never on 404).
         if (err instanceof OpportunityNotFoundError) continue;
         try {
-          const opp = await resolveOpportunity(key);
+          const opp = await resolveAnyOpportunity(key);
           resolved.set(key, opp);
           freshlyFetched.push({ id: key, opportunity: opp });
         } catch {
