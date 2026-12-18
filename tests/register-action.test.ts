@@ -70,7 +70,7 @@ function mockSignUp(result: unknown) {
 function makeFormData(overrides: Record<string, string> = {}): FormData {
   const body = new FormData();
   body.set("fullName", "Jane Doe");
-  body.set("email", "jane@example.com");
+  body.set("email", "jane@gmail.com");
   body.set("password", "password123");
   // Open registration: the base form post carries NO invitation code (the
   // field is no longer in the UI — a code only arrives via direct posts).
@@ -97,7 +97,7 @@ describe("register (open registration, Supabase Auth email confirmation)", () =>
     expect(validateInvitationCode).not.toHaveBeenCalled();
     expect(signUp).toHaveBeenCalledTimes(1);
     expect(signUp).toHaveBeenCalledWith({
-      email: "jane@example.com",
+      email: "jane@gmail.com",
       password: "password123",
       options: {
         data: {
@@ -181,7 +181,7 @@ describe("register (open registration, Supabase Auth email confirmation)", () =>
     );
     expect(signUp).toHaveBeenCalledTimes(1);
     expect(signUp).toHaveBeenCalledWith({
-      email: "jane@example.com",
+      email: "jane@gmail.com",
       password: "password123",
       options: {
         data: {
@@ -312,4 +312,66 @@ describe("register (open registration, Supabase Auth email confirmation)", () =>
       "[register]",
     );
   });
+
+  it("allows Gmail and all Microsoft mail domains (Outlook, Hotmail, Live, MSN, WindowsLive, onmicrosoft.com)", async () => {
+    const allowedEmails = [
+      "user@gmail.com",
+      "USER@GOOGLEMAIL.COM",
+      "user@outlook.com",
+      "user@outlook.de",
+      "user@outlook.fr",
+      "user@hotmail.com",
+      "user@hotmail.de",
+      "user@hotmail.fr",
+      "user@live.com",
+      "user@live.de",
+      "user@msn.com",
+      "user@windowslive.com",
+      "user@passport.com",
+      "user@company.onmicrosoft.com",
+    ];
+
+    for (const allowedEmail of allowedEmails) {
+      mockSignUp({ data: { user: { id: "u1" }, session: null }, error: null });
+      const res = await register(
+        { error: "" },
+        makeFormData({ email: allowedEmail }),
+      );
+      expect(res, allowedEmail).toEqual({
+        success:
+          "Check your email and click the verification link to activate your account.",
+      });
+    }
+  });
+
+  it("rejects non-Gmail / non-Microsoft email domains before touching Supabase or rate limits", async () => {
+    const rejectedEmails = [
+      "jane@example.com",
+      "user@yahoo.com",
+      "user@proton.me",
+      "user@icloud.com",
+      "user@gmx.de",
+      "user@web.de",
+      "user@tempmail.org",
+      "user@gmail.xyz",
+      "user@fakehotmail.com",
+      "user@sub.gmail.com",
+    ];
+
+    for (const rejectedEmail of rejectedEmails) {
+      vi.clearAllMocks();
+      mockSignUp({ data: { user: { id: "u1" }, session: null }, error: null });
+      const res = await register(
+        { error: "" },
+        makeFormData({ email: rejectedEmail }),
+      );
+      expect(res, rejectedEmail).toEqual({
+        error:
+          "Only Gmail and Microsoft (Outlook, Hotmail, Live, MSN) email addresses are allowed.",
+      });
+      expect(signUp).not.toHaveBeenCalled();
+      expect(validateInvitationCode).not.toHaveBeenCalled();
+    }
+  });
 });
+

@@ -110,6 +110,11 @@ const TRANSLATED_MESSAGES: Record<string, Partial<Record<Language, string>>> = {
     fr: "Veuillez vérifier vos informations et réessayer.",
     ar: "يرجى التحقق من البيانات والمحاولة مرة أخرى.",
   },
+  "Only Gmail and Microsoft (Outlook, Hotmail, Live, MSN) email addresses are allowed.": {
+    de: "Für die Registrierung sind nur Gmail- und Microsoft-E-Mail-Adressen (Outlook, Hotmail, Live, MSN) zulässig.",
+    fr: "Seules les adresses e-mail Gmail et Microsoft (Outlook, Hotmail, Live, MSN) sont acceptées pour l'inscription.",
+    ar: "يُسمح بالتسجيل فقط باستخدام بريد Gmail أو بريد مايكروسوفت (Outlook، Hotmail، Live، MSN).",
+  },
 };
 
 function localizeMessage(raw: string, lang: Language): string {

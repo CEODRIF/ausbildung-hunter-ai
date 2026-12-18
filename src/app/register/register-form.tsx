@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   Eye,
@@ -18,6 +19,10 @@ import { Button } from "@/components/ui";
 import { register } from "@/app/register/actions";
 import { useI18n } from "@/lib/i18n";
 import type { Language } from "@/lib/i18n/dictionaries";
+import {
+  extractEmailDomain,
+  isAllowedRegistrationEmail,
+} from "@/lib/registration-email";
 
 const STRENGTH_LABELS: Record<
   Language,
@@ -27,6 +32,32 @@ const STRENGTH_LABELS: Record<
   en: { weak: "Weak", fair: "Good", strong: "Strong" },
   fr: { weak: "Faible", fair: "Correct", strong: "Fort" },
   ar: { weak: "ضعيفة", fair: "جيدة", strong: "قوية" },
+};
+
+const EMAIL_POLICY_COPY: Record<
+  Language,
+  { hint: string; unsupported: string }
+> = {
+  de: {
+    hint: "Erlaubt: Gmail, Outlook, Hotmail, Live & MSN",
+    unsupported:
+      "Bitte verwenden Sie eine Gmail- oder Microsoft-E-Mail-Adresse (Outlook, Hotmail, Live, MSN).",
+  },
+  en: {
+    hint: "Accepted: Gmail, Outlook, Hotmail, Live & MSN",
+    unsupported:
+      "Only Gmail and Microsoft (Outlook, Hotmail, Live, MSN) email addresses are accepted.",
+  },
+  fr: {
+    hint: "Acceptés : Gmail, Outlook, Hotmail, Live & MSN",
+    unsupported:
+      "Seules les adresses Gmail et Microsoft (Outlook, Hotmail, Live, MSN) sont acceptées.",
+  },
+  ar: {
+    hint: "المقبول فقط: Gmail و Outlook و Hotmail و Live و MSN",
+    unsupported:
+      "يُسمح بالتسجيل فقط عبر بريد Gmail أو بريد مايكروسوفت (Outlook، Hotmail، Live، MSN).",
+  },
 };
 
 function getPasswordStrength(value: string): 0 | 1 | 2 | 3 {
@@ -50,6 +81,11 @@ export function RegisterForm() {
   const [password, setPassword] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  const emailPolicy = EMAIL_POLICY_COPY[lang];
+  const parsedDomain = extractEmailDomain(email);
+  const emailDomainRejected =
+    parsedDomain !== null && !isAllowedRegistrationEmail(email);
 
   const strength = getPasswordStrength(password);
   const strengthLabels = STRENGTH_LABELS[lang];
@@ -155,12 +191,45 @@ export function RegisterForm() {
               dir="ltr"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="you@gmail.com"
               autoComplete="email"
+              aria-invalid={emailDomainRejected || undefined}
               required
-              className="h-11 w-full rounded-2xl border border-line-strong bg-surface pe-3.5 ps-10 text-sm text-ink shadow-[var(--shadow-card)] outline-none transition placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/10"
+              className={`h-11 w-full rounded-2xl border bg-surface pe-3.5 ps-10 text-sm text-ink shadow-[var(--shadow-card)] outline-none transition placeholder:text-faint focus:ring-4 ${
+                emailDomainRejected
+                  ? "border-danger focus:border-danger focus:ring-danger/15"
+                  : "border-line-strong focus:border-accent focus:ring-accent/10"
+              }`}
             />
           </div>
+          {emailDomainRejected ? (
+            <p
+              role="alert"
+              className="mt-2 flex items-start gap-1.5 text-xs font-medium text-danger"
+            >
+              <AlertCircle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{emailPolicy.unsupported}</span>
+            </p>
+          ) : (
+            <p
+              className={`mt-2 flex items-center gap-1.5 text-xs transition-colors ${
+                parsedDomain !== null
+                  ? "font-medium text-success"
+                  : "text-muted"
+              }`}
+            >
+              <Check
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  parsedDomain !== null ? "opacity-100" : "opacity-40"
+                }`}
+                aria-hidden="true"
+              />
+              <span>{emailPolicy.hint}</span>
+            </p>
+          )}
         </div>
 
         {/* Password with dedicated input wrapper so toggle is pixel-centered */}
@@ -298,7 +367,7 @@ export function RegisterForm() {
           type="submit"
           size="lg"
           className="mt-1 w-full"
-          disabled={pending}
+          disabled={pending || emailDomainRejected}
         >
           {pending ? (
             <>
