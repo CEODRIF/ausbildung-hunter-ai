@@ -43,7 +43,7 @@ export const LANG_COOKIE = "aha_lang";
 
 /** Cache-busting version appended to `/api/i18n/[lang]?v=...` so deploys that
  *  add new translation keys never serve stale 24-hour browser-cached JSON. */
-export const I18N_DICT_VERSION = "2026-12-18-v2";
+export const I18N_DICT_VERSION = "2026-12-18-v3";
 
 /**
  * Inline script that sets <html lang> and <html dir> before paint so Arabic

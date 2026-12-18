@@ -1,11 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { FilePlus2, Paperclip, Pencil, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { FilePlus2, Paperclip, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { Button, Input, Modal } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
 import type { AutoBewerbAttachmentRow } from "@/lib/auto-bewerb/schema";
+import {
+  evaluateAttachmentWeight,
+  optimizeSupportingDocument,
+} from "@/lib/auto-bewerb/document-compress";
 import { Note, SectionCard, useAutoBewerb } from "./shared";
 
 const CATEGORY_KEYS: Record<string, string> = {
@@ -27,9 +31,14 @@ function fmtSize(bytes: number): string {
  * Step 3 — the GLOBAL supporting-document library (user-level). Every
  * document uploaded here is automatically attached to EVERY application in
  * the workflow — the library is the single source of truth, there is no
- * per-company selection. Uploads go through
- * POST /api/auto-bewerb/upload-document (sha256 dedupe: identical bytes reuse
- * the stored row — surfaced as "already in your library", never a duplicate).
+ * per-company selection.
+ *
+ * Before uploading, heavy images and scanned/unoptimized PDFs are compressed
+ * client-side (`optimizeSupportingDocument`) without degrading readability or
+ * losing digital text, keeping email payloads lightweight and Inbox-safe.
+ * Uploads go through POST /api/auto-bewerb/upload-document (sha256 dedupe:
+ * identical bytes reuse the stored row — surfaced as "already in your
+ * library", never a duplicate).
  */
 export function Step3Documents() {
   const { ws, refresh, notify, patchWs } = useAutoBewerb();
@@ -37,12 +46,19 @@ export function Step3Documents() {
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const fileInput = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState("other");
-  const [uploading, setUploading] = useState(false);
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "optimizing" | "uploading">("idle");
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastSavings, setLastSavings] = useState<{ before: number; after: number; percent: number } | null>(null);
   const [renaming, setRenaming] = useState<AutoBewerbAttachmentRow | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleting, setDeleting] = useState<AutoBewerbAttachmentRow | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const uploading = uploadPhase !== "idle";
+  const weightStatus = useMemo(
+    () => evaluateAttachmentWeight(ws.attachments),
+    [ws.attachments],
+  );
 
   const uploadOne = async (file: File, categoryValue: string) => {
     const fd = new FormData();
@@ -54,16 +70,36 @@ export function Step3Documents() {
     return data;
   };
 
-  /** Multiple files are uploaded with bounded concurrency (up to 3 in parallel;
-   *  each is one storage object + row, sha256-deduped server-side); a single
+  /** Each selected file is first optimized client-side (sequentially to keep
+   *  browser memory bounded on large PDFs), then uploaded with bounded
+   *  concurrency (up to 3 in parallel; sha256-deduped server-side). A single
    *  failure does not abort the rest. */
   const upload = async (files: FileList | null | undefined) => {
     if (!files || files.length === 0) return;
-    setUploading(true);
+    setUploadPhase("optimizing");
     setUploadError(null);
+    setLastSavings(null);
+
+    const rawList = Array.from(files);
+    const prepared: File[] = [];
+    let batchOriginalBytes = 0;
+    let batchFinalBytes = 0;
+    let anyOptimized = false;
+
+    for (const rawFile of rawList) {
+      const opt = await optimizeSupportingDocument(rawFile);
+      prepared.push(opt.file);
+      batchOriginalBytes += opt.originalBytes;
+      batchFinalBytes += opt.finalBytes;
+      if (opt.mode !== "original" && opt.savedBytes > 0) {
+        anyOptimized = true;
+      }
+    }
+
+    setUploadPhase("uploading");
     let firstError: string | null = null;
     let anyOk = false;
-    const queue = Array.from(files);
+    const queue = [...prepared];
     const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
       while (queue.length > 0) {
         const file = queue.shift();
@@ -79,8 +115,18 @@ export function Step3Documents() {
     });
     await Promise.all(workers);
     if (anyOk) await refresh();
-    setUploading(false);
+    setUploadPhase("idle");
     if (fileInput.current) fileInput.current.value = "";
+    if (anyOk && anyOptimized && batchOriginalBytes > batchFinalBytes) {
+      const savedPercent = Math.round(
+        ((batchOriginalBytes - batchFinalBytes) / batchOriginalBytes) * 100,
+      );
+      setLastSavings({
+        before: batchOriginalBytes,
+        after: batchFinalBytes,
+        percent: savedPercent,
+      });
+    }
     if (firstError) {
       setUploadError(firstError);
       if (anyOk) notify("success", t("autoBewerb.saved"));
@@ -152,9 +198,31 @@ export function Step3Documents() {
           </div>
           <Button variant="primary" onClick={() => fileInput.current?.click()} disabled={uploading}>
             <FilePlus2 size={16} />
-            {uploading ? t("autoBewerb.uploading") : t("autoBewerb.docsUploadButton")}
+            {uploadPhase === "optimizing"
+              ? t("autoBewerb.docOptimizing")
+              : uploadPhase === "uploading"
+                ? t("autoBewerb.uploading")
+                : t("autoBewerb.docsUploadButton")}
           </Button>
         </div>
+
+        <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
+          <ShieldCheck size={14} className="shrink-0 text-success" />
+          <span>{t("autoBewerb.docAutoCompressHint")}</span>
+        </p>
+
+        {lastSavings && (
+          <div className="mt-3">
+            <Note kind="success">
+              {t("autoBewerb.docOptimizedSummary", {
+                before: fmtSize(lastSavings.before),
+                after: fmtSize(lastSavings.after),
+                percent: lastSavings.percent,
+              })}
+            </Note>
+          </div>
+        )}
+
         {uploadError && (
           <div className="mt-3">
             <Note kind="error">{uploadError}</Note>
@@ -166,35 +234,74 @@ export function Step3Documents() {
             <EmptyState title={t("autoBewerb.noDocs")} body={t("autoBewerb.noDocsBody")} illustration={<Paperclip size={30} strokeWidth={1.6} />} className="py-10" />
           </div>
         ) : (
-          <ul className="mt-4 divide-y divide-line">
-            {ws.attachments.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted">
-                  <Paperclip size={15} />
+          <>
+            {/* Compact Inbox-safe attachment weight meter */}
+            <div className="mt-4 rounded-2xl border border-line bg-surface-2/60 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-ink-soft">
+                  {t("autoBewerb.docWeightTitle")}:{" "}
+                  <strong className="text-ink">{fmtSize(weightStatus.estimatedTotalBytes)}</strong>
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink">{a.display_name}</p>
-                  <p className="text-xs text-muted">
-                    {t(CATEGORY_KEYS[a.doc_category] ?? "autoBewerb.catOther")} · {fmtSize(a.size_bytes)} ·{" "}
-                    {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(a.created_at))}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setRenaming(a);
-                    setRenameValue(a.display_name);
-                  }}
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    weightStatus.level === "optimal"
+                      ? "bg-success-soft text-success"
+                      : weightStatus.level === "moderate"
+                        ? "bg-warning-soft text-warning"
+                        : "bg-danger-soft text-danger"
+                  }`}
                 >
-                  <Pencil size={14} />
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setDeleting(a)}>
-                  <Trash2 size={14} />
-                </Button>
-              </li>
-            ))}
-          </ul>
+                  {weightStatus.level === "optimal"
+                    ? t("autoBewerb.docWeightOptimal")
+                    : weightStatus.level === "moderate"
+                      ? t("autoBewerb.docWeightModerate")
+                      : t("autoBewerb.docWeightHeavy")}
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    weightStatus.level === "optimal"
+                      ? "bg-success"
+                      : weightStatus.level === "moderate"
+                        ? "bg-warning"
+                        : "bg-danger"
+                  }`}
+                  style={{ width: `${Math.max(4, weightStatus.meterPercent)}%` }}
+                />
+              </div>
+            </div>
+
+            <ul className="mt-4 divide-y divide-line">
+              {ws.attachments.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted">
+                    <Paperclip size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-ink">{a.display_name}</p>
+                    <p className="text-xs text-muted">
+                      {t(CATEGORY_KEYS[a.doc_category] ?? "autoBewerb.catOther")} · {fmtSize(a.size_bytes)} ·{" "}
+                      {new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(a.created_at))}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setRenaming(a);
+                      setRenameValue(a.display_name);
+                    }}
+                  >
+                    <Pencil size={14} />
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setDeleting(a)}>
+                    <Trash2 size={14} />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </SectionCard>
 
