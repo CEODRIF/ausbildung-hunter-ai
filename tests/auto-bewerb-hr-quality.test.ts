@@ -156,7 +156,7 @@ describe("Step 4: Recruiter-grade CV PROFIL polish & ATS-first skill ordering (t
 
   it("mergeTailoredCvDocument floats ad-matching verified skills to the top for ATS 6-second scan while keeping templateId & personal data untouched", () => {
     const original = cvEmpty();
-    original.templateId = "classic";
+    original.templateId = "classic-serif";
     original.personal.fullName = "Mustapha Drif";
     original.skills = ["Kundenbetreuung", "MS Office", "Kältetechnik", "Schaltpläne lesen"];
 
@@ -180,7 +180,7 @@ describe("Step 4: Recruiter-grade CV PROFIL polish & ATS-first skill ordering (t
     });
 
     expect(merged).not.toBeNull();
-    expect(merged!.templateId).toBe("classic");
+    expect(merged!.templateId).toBe("classic-serif");
     expect(merged!.summary).not.toContain("(m/w/d)");
     // Ad-relevant verified skills float to positions 0 & 1!
     expect(merged!.skills.slice(0, 2)).toEqual(["Kältetechnik", "Schaltpläne lesen"]);

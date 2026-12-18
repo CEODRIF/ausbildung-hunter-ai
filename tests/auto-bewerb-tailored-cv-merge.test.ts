@@ -160,7 +160,7 @@ function hostileGenerated(): Record<string, unknown> {
   // HOBBYS: the profile carries no interests — every generated hobby is
   // unverifiable and must be dropped (original interests: none).
   g.interests = ["Fußball", "IT-Projekte"];
-  g.templateId = "classic";
+  g.templateId = "classic-serif";
   const c = defaultCvCustomization();
   g.customization = { ...c, colors: { ...c.colors, primary: "#ff0000" } };
   return g as unknown as Record<string, unknown>;

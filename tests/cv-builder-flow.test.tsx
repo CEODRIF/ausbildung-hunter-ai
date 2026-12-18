@@ -132,37 +132,36 @@ describe("step-2 template selection: real renderer, large A4 gallery, demo data"
     expect(builder).toContain("<CvTemplateSelector");
     expect(builder).toContain('size="large"');
     // The selector renders the ACTUAL template renderer — no screenshots.
-    expect(selector).toContain("renderCvTemplate(id, previewDoc, labels)");
+    expect(selector).toContain("renderCvTemplate(id, docForCard, labels)");
     expect(selector).toContain("role=\"radiogroup\"");
     expect(selector).toContain("role=\"radio\"");
     // Gallery geometry: A4 ratio (794:1123 ≈ 1:1.414) filling the card
-    // width, 1 column mobile / 2 columns desktop.
+    // width, 2 columns mobile / 3 columns desktop.
     expect(selector).toContain('aspectRatio: "794 / 1123"');
-    // Card-width scaling via a MEASURED fit factor (clientWidth / 794,
-    // kept fresh by a ResizeObserver). The old container-query (cqi) scale
-    // resolved against the VIEWPORT and clipped the sheet on desktop —
-    // container queries are forbidden in this component now.
     expect(selector).toContain("clientWidth");
     expect(selector).toContain("ResizeObserver");
     expect(selector).not.toContain("containerType");
     expect(selector).not.toContain("100cqi");
-    expect(selector).toContain("grid grid-cols-1 gap-5 lg:grid-cols-2");
+    expect(selector).toContain("grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3");
+    // Zero-scroll UX: 1-tap Choose button on every card + sticky bottom bar.
+    expect(builder).toContain("onChooseAndContinue={handleChooseTemplateAndContinue}");
+    expect(builder).toContain("sticky bottom-3");
+    // Automatic Bewerbung Scanner pre-load wired through page props.
+    expect(builder).toContain("initialScannerCv");
+    expect(builder).toContain("initialScannerPhoto");
   });
 
   it("demo data is gallery-only and never persisted or used for the real CV", () => {
-    // The builder feeds the demo document ONLY to the selector previews.
     expect(builder).toContain("import { buildDemoCv } from \"@/components/cv-templates/demo-cv\";");
     expect(builder).toContain("previewCv={demoCv}");
-    // The demo document is never serialized anywhere (no localStorage/PDF).
     expect(builder).not.toContain("JSON.stringify(demoCv)");
-    // Compact (user-data) previews stay the default; only large uses demo.
     expect(selector).toContain("const previewDoc = large && previewCv ? previewCv : cv;");
   });
 
-  it("renders all four templates with live A4 miniatures + selection state (SSR)", () => {
+  it("renders all six new templates with live A4 miniatures + selection state (SSR)", () => {
     const cv = cvEmpty();
     cv.personal.fullName = "Test Name"; // the REAL doc — must NOT appear
-    cv.templateId = "modern";
+    cv.templateId = "navy-photo";
     const labels = {
       summary: "Zusammenfassung",
       experience: "Berufserfahrung",
@@ -181,33 +180,31 @@ describe("step-2 template selection: real renderer, large A4 gallery, demo data"
           cv={cv}
           previewCv={buildDemoCv()}
           labels={labels}
-          selected="modern"
+          selected="navy-photo"
           onSelect={() => {}}
           size="large"
           showTitle={false}
         />
       </I18nProvider>,
     );
-    // Four live thumbnails, one selected.
-    expect(html.match(/role="radio"/g)?.length ?? 0).toBe(4);
+    // Six live thumbnails, one selected.
+    expect(html.match(/role="radio"/g)?.length ?? 0).toBe(6);
     expect(html.match(/aria-checked="true"/g)?.length ?? 0).toBe(1);
-    // German names + descriptions from the dictionaries (i18n, not hard-coded).
-    expect(html).toContain("Modern");
-    expect(html).toContain("Executive");
-    // Every card previews the DEMO document (Alex Morgan × 4 — header of
-    // each rendered template), never the user's empty CV.
-    expect(html.match(/Alex Morgan/g)?.length ?? 0).toBe(4);
+    // Localized names from dictionaries:
+    expect(html).toContain("Klassisch Serif");
+    expect(html).toContain("Navy mit Foto");
+    expect(html).toContain("Mint Modern");
+    // 6 heading occurrences + 3 portrait img alt attributes on photo-first cards = 9.
+    expect(html.match(/Alex Morgan/g)?.length ?? 0).toBe(9);
     expect(html).not.toContain("Test Name");
-    // Each card scales the real 794px sheet (4 wrappers + 4 sheets).
-    expect(html.match(/width:794px/g)?.length ?? 0).toBe(8);
-    // Pre-hydration the sheet is hidden at scale(0) inside the A4-ratio
-    // box; the client then applies the measured fit scale (no overflow).
+    // Each card scales the real 794px sheet (6 wrappers + 6 sheets).
+    expect(html.match(/width:794px/g)?.length ?? 0).toBe(12);
     expect(html).toContain("scale(0)");
     expect(html).not.toContain("cqi");
   });
 });
 
-describe("i18n: every new flow string exists in all four languages", () => {
+describe("i18n: every new flow & 6-template string exists in all four languages", () => {
   const keys = [
     "back",
     "templateLabel",
@@ -233,6 +230,17 @@ describe("i18n: every new flow string exists in all four languages", () => {
     "chooseTemplateText",
     "continueCta",
     "tabDesign",
+    "templateClassicSerif",
+    "templateExecutiveSlate",
+    "templateBandSerif",
+    "templateNavyPhoto",
+    "templateBandPhoto",
+    "templateMintModern",
+    "templatePhotoBadge",
+    "useTemplateCta",
+    "scannerSyncedBadge",
+    "scannerSyncAction",
+    "tabTemplates",
   ] as const;
 
   for (const lang of SUPPORTED_LANGUAGES) {

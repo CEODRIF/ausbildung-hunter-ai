@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CvDocument } from "@/components/cv-document";
 import {
+  CV_TEMPLATE_IDS,
+  PHOTO_FIRST_CV_TEMPLATES,
   cvEmpty,
+  resolveCvTemplateId,
   type CvDocument as CvDocModel,
 } from "@/lib/templates/cv";
 import type { CvLabels } from "@/components/cv-document";
 
 const LABELS: CvLabels = {
-  summary: "Profile",
+  summary: "Summary",
   experience: "Professional Experience",
   education: "Education",
   skills: "Skills",
@@ -20,7 +23,12 @@ const LABELS: CvLabels = {
   documentTitle: "Your CV",
 };
 
-function sampleCv(templateId: CvDocModel["templateId"]): CvDocModel {
+const SAMPLE_PHOTO = "data:image/png;base64,iVBORw0KGgo=";
+
+function sampleCv(
+  templateId: CvDocModel["templateId"],
+  photo: string | null = null,
+): CvDocModel {
   const cv = cvEmpty();
   cv.templateId = templateId;
   cv.personal.fullName = "Daniel Mercer";
@@ -29,6 +37,7 @@ function sampleCv(templateId: CvDocModel["templateId"]): CvDocModel {
   cv.personal.phone = "+1 312 555 0187";
   cv.personal.location = "Chicago, IL";
   cv.personal.linkedin = "linkedin.com/in/daniel-mercer";
+  cv.personal.photo = photo;
   cv.summary =
     "Sales professional with 8+ years of experience supporting revenue growth in B2B technology environments.";
   cv.experience = [
@@ -37,7 +46,7 @@ function sampleCv(templateId: CvDocModel["templateId"]): CvDocModel {
       jobTitle: "Sales Manager",
       company: "Nexora Solutions",
       location: "Chicago, Illinois",
-      start: "2022",
+      start: "01/2022",
       end: "",
       isCurrent: true,
       responsibilities: [
@@ -51,8 +60,8 @@ function sampleCv(templateId: CvDocModel["templateId"]): CvDocModel {
       jobTitle: "Senior Sales Specialist",
       company: "BrightPath Systems",
       location: "Chicago, Illinois",
-      start: "2019",
-      end: "2022",
+      start: "06/2019",
+      end: "12/2021",
       isCurrent: false,
       responsibilities: ["Delivered quarterly targets through consultative selling"],
       achievements: [],
@@ -102,94 +111,96 @@ function sampleCv(templateId: CvDocModel["templateId"]): CvDocModel {
   return cv;
 }
 
-const render = (id: CvDocModel["templateId"]) =>
-  renderToStaticMarkup(<CvDocument cv={sampleCv(id)} labels={LABELS} />);
+const render = (id: CvDocModel["templateId"], photo: string | null = null) =>
+  renderToStaticMarkup(<CvDocument cv={sampleCv(id, photo)} labels={LABELS} />);
 
-describe("template renderers (SSR smoke + design signatures)", () => {
-  it("classic: original serif layout, dot bullets, uppercase headings", () => {
-    const html = render("classic");
-    expect(html).toContain("cv-sheet");
+describe("6 new CV template renderers (SSR smoke + visual signatures)", () => {
+  it("exposes exactly 6 curated templates and migrates legacy IDs safely", () => {
+    expect(CV_TEMPLATE_IDS).toEqual([
+      "classic-serif",
+      "executive-slate",
+      "band-serif",
+      "navy-photo",
+      "band-photo",
+      "mint-modern",
+    ]);
+    expect(resolveCvTemplateId("classic")).toBe("classic-serif");
+    expect(resolveCvTemplateId("executive")).toBe("executive-slate");
+    expect(resolveCvTemplateId("modern")).toBe("navy-photo");
+    expect(resolveCvTemplateId("professional")).toBe("mint-modern");
+    expect(resolveCvTemplateId("unknown")).toBe("classic-serif");
+  });
+
+  it("classic-serif: centered editorial serif header, uppercase headings, 2-column lists", () => {
+    const html = render("classic-serif");
+    expect(html).toContain('data-cv-template="classic-serif"');
     expect(html).toContain("Times New Roman");
-    expect(html).toContain("Profile");
-    expect(html).toContain("Professional Experience");
+    expect(html).toMatch(/<header[^>]*text-align:center/);
     expect(html).toMatch(/text-transform:uppercase/);
-    // dot bullet (4px round span)
+    expect(html).toContain("repeat(2, minmax(0, 1fr))");
+    expect(html).toContain("Daniel Mercer");
+  });
+
+  it("executive-slate: slate-blue sans header, italic company, 3-column languages", () => {
+    const html = render("executive-slate");
+    expect(html).toContain('data-cv-template="executive-slate"');
+    expect(html).toContain("#2C5270");
+    expect(html).toContain("system-ui");
+    expect(html).toContain("repeat(3, minmax(0, 1fr))");
+    expect(html).toContain("Nexora Solutions");
+  });
+
+  it("band-serif: serif typography with centered soft gray heading bands", () => {
+    const html = render("band-serif");
+    expect(html).toContain('data-cv-template="band-serif"');
+    expect(html).toContain("Times New Roman");
+    expect(html).toContain("background-color:#efefef");
+    expect(html).toContain("text-align:center");
+  });
+
+  it("navy-photo: circular portrait top-left, navy headings, 3-column timeline", () => {
+    const htmlNoPhoto = render("navy-photo");
+    expect(htmlNoPhoto).toContain('data-cv-template="navy-photo"');
+    expect(htmlNoPhoto).toContain("#1B3B6F");
+    expect(htmlNoPhoto).toContain("112px minmax(0, 1fr) 115px");
+    expect(htmlNoPhoto).toContain('data-cv-photo-placeholder="true"');
+
+    const htmlWithPhoto = render("navy-photo", SAMPLE_PHOTO);
+    expect(htmlWithPhoto).toContain(`src="${SAMPLE_PHOTO}"`);
+    expect(htmlWithPhoto).toContain("border-radius:50%");
+    expect(htmlWithPhoto).not.toContain('data-cv-photo-placeholder="true"');
+  });
+
+  it("band-photo: circular portrait top-right, gray heading bands, 3-column skills", () => {
+    const html = render("band-photo", SAMPLE_PHOTO);
+    expect(html).toContain('data-cv-template="band-photo"');
+    expect(html).toContain("background-color:#f0f0f0");
+    expect(html).toContain("repeat(3, minmax(0, 1fr))");
+    expect(html).toContain(`src="${SAMPLE_PHOTO}"`);
     expect(html).toContain("border-radius:50%");
   });
 
-  it("executive: centered header, 4-column skills, pipe meta on education", () => {
-    const html = render("executive");
-    // centered header
-    expect(html).toMatch(/<header[^>]*style="[^"]*text-align:center/);
-    // italic slate title
-    expect(html).toContain("Vice President of Sales");
-    expect(html).toMatch(/font-style:italic/);
-    // 4-column skills grid (6 items → 4 cols)
-    expect(html).toContain("repeat(4, minmax(0, 1fr))");
-    // education single-line meta "2012 – 2016  |  Bloomington, Indiana"
-    // (full date range + the sheet's double-spaced pipe separator)
-    expect(html).toContain("2012 – 2016  |  Bloomington, Indiana");
-    // round bullet
-    expect(html).toContain("•");
+  it("mint-modern: square portrait top-right, mint badges & dividers, split bottom row", () => {
+    const html = render("mint-modern", SAMPLE_PHOTO);
+    expect(html).toContain('data-cv-template="mint-modern"');
+    expect(html).toContain("#3DD598");
+    expect(html).toContain(`src="${SAMPLE_PHOTO}"`);
+    expect(html).toContain("width:88px;height:88px");
+    expect(html).toContain("English");
+    expect(html).toContain("Certified Sales Leadership Professional");
   });
 
-  it("modern: steel-blue identity + contact icons + 2-column skills", () => {
-    const html = render("modern");
-    expect(html).toContain("#2f5c99");
-    // contact icons: mail/phone/pin/linkedin/globe inline SVGs
-    expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
-    expect(html).toContain("linkedin.com/in/daniel-mercer");
-    // 2-column skills (6 items)
-    expect(html).toContain("repeat(2, minmax(0, 1fr))");
-    // 3-column languages
-    expect(html).toContain("repeat(3, 1fr)");
-    // dates + location stacked top-right on experience
-    expect(html).toContain("2022 – Present");
-    expect(html).toContain("Chicago, Illinois");
-  });
-
-  it("professional: inline pipe lists, dash bullets, bold name + italic title", () => {
-    const html = render("professional");
-    expect(html).toContain("font-weight:800");
-    // inline skill list with pipe separators
-    expect(html).toContain("Sales Strategy");
-    expect(html).toContain("|");
-    // languages "English: Native" (bold lead span + plain level)
-    expect(html).toMatch(/English<\/span>: Native/);
-    // dash bullets
-    expect(html).toContain("–");
-    // uppercase headings
-    expect(html).toMatch(/text-transform:uppercase/);
-  });
-
-  it("template font identity: classic stays serif, the three new templates are sans by default", () => {
-    // Classic keeps the classic serif default (behavior unchanged).
-    expect(render("classic")).toContain("Times New Roman");
-    // The reference designs of the new templates are sans-serif — the classic
-    // serif default must not leak into them (per-template identity).
-    for (const id of ["executive", "modern", "professional"] as const) {
-      const html = render(id);
-      expect(html).not.toContain("Times New Roman");
-      expect(html).toContain("system-ui"); // sans-modern identity stack
+  it("renders user's uploaded photo gracefully across ALL 6 templates", () => {
+    for (const id of CV_TEMPLATE_IDS) {
+      const html = render(id, SAMPLE_PHOTO);
+      expect(html, `${id} should render uploaded photo`).toContain(`src="${SAMPLE_PHOTO}"`);
     }
+    expect(PHOTO_FIRST_CV_TEMPLATES.size).toBe(3);
   });
 
-  it("end-only dates render without a leading dash (new templates)", () => {
-    const html = render("modern");
+  it("end-only dates render without a leading dash", () => {
+    const html = render("executive-slate");
     expect(html).not.toContain("– 2018");
     expect(html).toContain("2018");
-  });
-
-  it("executive language names are bold (reference)", () => {
-    expect(render("executive")).toContain("font-weight:600");
-  });
-
-  it("every template renders the same A4 sheet root", () => {
-    for (const id of ["classic", "executive", "modern", "professional"] as const) {
-      const html = render(id);
-      expect(html).toContain('class="cv-sheet"');
-      expect(html).toContain("width:794px");
-      expect(html).toContain("min-height:1123px");
-    }
   });
 });

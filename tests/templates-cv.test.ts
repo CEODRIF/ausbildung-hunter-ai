@@ -178,36 +178,47 @@ describe("sanitizeCvDocument", () => {
 });
 
 describe("templateId (multi-template system)", () => {
-  it("a fresh document uses the original classic template", () => {
-    expect(cvEmpty().templateId).toBe("classic");
+  it("a fresh document uses the default classic-serif template", () => {
+    expect(cvEmpty().templateId).toBe("classic-serif");
   });
 
-  it("legacy documents WITHOUT templateId resolve to classic", () => {
+  it("legacy documents WITHOUT templateId resolve to classic-serif", () => {
     // Simulates a localStorage document saved before the template system.
     const legacy = JSON.parse(JSON.stringify(cvEmpty()));
     delete legacy.templateId;
-    expect(sanitizeCvDocument(legacy)?.templateId).toBe("classic");
+    expect(sanitizeCvDocument(legacy)?.templateId).toBe("classic-serif");
     expect(sanitizeCvDocument({ personal: { fullName: "Alt" } })?.templateId).toBe(
-      "classic",
+      "classic-serif",
     );
   });
 
-  it("keeps every valid template id", () => {
-    for (const id of ["classic", "executive", "modern", "professional"]) {
+  it("keeps every valid new template id and migrates legacy ids seamlessly", () => {
+    for (const id of [
+      "classic-serif",
+      "executive-slate",
+      "band-serif",
+      "navy-photo",
+      "band-photo",
+      "mint-modern",
+    ] as const) {
       expect(sanitizeCvDocument({ templateId: id })?.templateId).toBe(id);
     }
+    expect(sanitizeCvDocument({ templateId: "classic" })?.templateId).toBe("classic-serif");
+    expect(sanitizeCvDocument({ templateId: "executive" })?.templateId).toBe("executive-slate");
+    expect(sanitizeCvDocument({ templateId: "modern" })?.templateId).toBe("navy-photo");
+    expect(sanitizeCvDocument({ templateId: "professional" })?.templateId).toBe("mint-modern");
   });
 
-  it("falls back to classic for unknown/invalid template ids", () => {
-    expect(sanitizeCvDocument({ templateId: "sparkly" })?.templateId).toBe("classic");
-    expect(sanitizeCvDocument({ templateId: 42 })?.templateId).toBe("classic");
-    expect(sanitizeCvDocument({ templateId: null })?.templateId).toBe("classic");
+  it("falls back to classic-serif for unknown/invalid template ids", () => {
+    expect(sanitizeCvDocument({ templateId: "sparkly" })?.templateId).toBe("classic-serif");
+    expect(sanitizeCvDocument({ templateId: 42 })?.templateId).toBe("classic-serif");
+    expect(sanitizeCvDocument({ templateId: null })?.templateId).toBe("classic-serif");
   });
 
-  it("round-trips a non-classic template through JSON", () => {
-    const doc: CvDocument = { ...cvEmpty(), templateId: "modern" };
+  it("round-trips a non-default template through JSON", () => {
+    const doc: CvDocument = { ...cvEmpty(), templateId: "mint-modern" };
     expect(sanitizeCvDocument(JSON.parse(JSON.stringify(doc)))?.templateId).toBe(
-      "modern",
+      "mint-modern",
     );
   });
 });

@@ -91,9 +91,9 @@ export async function getLatestSavedManualProfile(
   const [autoBewerbRes, scannerRes] = await Promise.all([
     admin
       .from("auto_bewerb_profiles")
-      .select("extracted_profile, updated_at")
+      .select("extracted, updated_at")
       .eq("user_id", userId)
-      .maybeSingle<{ extracted_profile: unknown; updated_at?: string | null }>(),
+      .maybeSingle<{ extracted: unknown; updated_at?: string | null }>(),
     admin
       .from("candidate_profiles")
       .select("profile_json, updated_at")
@@ -104,9 +104,9 @@ export async function getLatestSavedManualProfile(
   ]);
 
   const candidates: Array<{ raw: unknown; ts: number }> = [];
-  if (autoBewerbRes.data?.extracted_profile) {
+  if (autoBewerbRes.data?.extracted) {
     candidates.push({
-      raw: autoBewerbRes.data.extracted_profile,
+      raw: autoBewerbRes.data.extracted,
       ts: Date.parse(autoBewerbRes.data.updated_at ?? "") || 0,
     });
   }

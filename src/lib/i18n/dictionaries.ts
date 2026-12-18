@@ -1930,6 +1930,29 @@ const de = {
     templateProfessional: "Professional",
     templateProfessionalDesc:
       "Kompaktes Schwarz-Weiß mit dichten Zeilenlisten.",
+    templateClassicSerif: "Klassisch Serif",
+    templateClassicSerifDesc:
+      "Zentrierter Editorial-Kopf, klare Linien und zweispaltige Listen.",
+    templateExecutiveSlate: "Executive Blau",
+    templateExecutiveSlateDesc:
+      "Stahlblaue Akzente, kursive Firmennamen und dreispaltige Sprachen.",
+    templateBandSerif: "Struktur-Band",
+    templateBandSerifDesc:
+      "Klassische Serif-Typografie mit grauen Abschnitts-Balken.",
+    templateNavyPhoto: "Navy mit Foto",
+    templateNavyPhotoDesc:
+      "Rundes Bewerbungsfoto links, Marineblau und 3-Spalten-Zeitleiste.",
+    templateBandPhoto: "Modern mit Foto",
+    templateBandPhotoDesc:
+      "Rundes Foto rechts, klare Abschnitts-Balken und 3-Spalten-Skills.",
+    templateMintModern: "Mint Modern",
+    templateMintModernDesc:
+      "Quadratisches Foto rechts, mintgrüne Icons und geteilter Fußbereich.",
+    templatePhotoBadge: "Mit Foto",
+    useTemplateCta: "Dieses Template nutzen",
+    scannerSyncedBadge: "Automatisch aus dem Bewerbungsscan geladen",
+    scannerSyncAction: "Aus Scan aktualisieren",
+    tabTemplates: "Vorlagen",
     downloadPdf: "PDF herunterladen",
     saving: "Wird gespeichert…",
     saved: "Gespeichert",
@@ -5259,6 +5282,29 @@ const en: Dict = {
     templateProfessional: "Professional",
     templateProfessionalDesc:
       "Compact black-and-white type with dense inline lists.",
+    templateClassicSerif: "Classic Serif",
+    templateClassicSerifDesc:
+      "Centered editorial serif header, crisp rules, and 2-column lists.",
+    templateExecutiveSlate: "Executive Slate",
+    templateExecutiveSlateDesc:
+      "Slate-blue accents, italic company titles, and 3-column languages.",
+    templateBandSerif: "Structured Band",
+    templateBandSerifDesc:
+      "Refined serif typography with soft gray centered section bands.",
+    templateNavyPhoto: "Navy Photo",
+    templateNavyPhotoDesc:
+      "Circular portrait top-left, navy headings, and 3-column timeline.",
+    templateBandPhoto: "Modern Band Photo",
+    templateBandPhotoDesc:
+      "Circular portrait top-right, clean gray bands, and 3-column skills.",
+    templateMintModern: "Mint Modern",
+    templateMintModernDesc:
+      "Square portrait top-right, mint icon badges, and split footer.",
+    templatePhotoBadge: "With photo",
+    useTemplateCta: "Use this template",
+    scannerSyncedBadge: "Auto-loaded from your Application Scanner profile",
+    scannerSyncAction: "Sync from Scanner",
+    tabTemplates: "Templates",
     downloadPdf: "Download PDF",
     saving: "Saving…",
     saved: "Saved",
@@ -8593,6 +8639,29 @@ const fr: Dict = {
     templateProfessional: "Professionnel",
     templateProfessionalDesc:
       "Typographie noir et blanc compacte, listes en ligne denses.",
+    templateClassicSerif: "Classique Serif",
+    templateClassicSerifDesc:
+      "En-tête éditorial centré, filets nets et listes sur 2 colonnes.",
+    templateExecutiveSlate: "Executive Ardoise",
+    templateExecutiveSlateDesc:
+      "Accents bleu ardoise, entreprises en italique et langues sur 3 colonnes.",
+    templateBandSerif: "Bandes Structurées",
+    templateBandSerifDesc:
+      "Typographie serif élégante avec bandeaux gris centrés.",
+    templateNavyPhoto: "Marine avec Photo",
+    templateNavyPhotoDesc:
+      "Portrait circulaire à gauche, bleu marine et frise sur 3 colonnes.",
+    templateBandPhoto: "Moderne avec Photo",
+    templateBandPhotoDesc:
+      "Portrait circulaire à droite, bandeaux gris et compétences sur 3 colonnes.",
+    templateMintModern: "Menthe Moderne",
+    templateMintModernDesc:
+      "Portrait carré à droite, badges menthe et pied en deux colonnes.",
+    templatePhotoBadge: "Avec photo",
+    useTemplateCta: "Choisir ce modèle",
+    scannerSyncedBadge: "Pré-rempli automatiquement depuis le Scan de candidature",
+    scannerSyncAction: "Synchroniser le Scan",
+    tabTemplates: "Modèles",
     downloadPdf: "Télécharger le PDF",
     saving: "Enregistrement…",
     saved: "Enregistré",
@@ -11868,6 +11937,23 @@ const ar: Dict = {
     templateModernDesc: "لمسات زرقاء فولاذية مع أيقونات التواصل وتصميم حديث.",
     templateProfessional: "احترافي",
     templateProfessionalDesc: "نص أسود وأبيض مدمج مع قوائم مدمجة.",
+    templateClassicSerif: "كلاسيكي تحريري",
+    templateClassicSerifDesc: "ترويسة وسطية أنيقة بخط Serif وخطوط فاصلة واضحة وقوائم بعمودين.",
+    templateExecutiveSlate: "تنفيذي أزرق",
+    templateExecutiveSlateDesc: "عناوين زرقاء فولاذية أنيقة مع عرض اللغات في 3 أعمدة.",
+    templateBandSerif: "عناوين شريطية",
+    templateBandSerifDesc: "تصميم Serif منظم مع أشرطة رمادية ناعمة لكل قسم.",
+    templateNavyPhoto: "كحلي مع صورة دائرية",
+    templateNavyPhotoDesc: "صورة شخصية دائرية على اليسار مع خط زمني من 3 أعمدة.",
+    templateBandPhoto: "عصري مع صورة دائرية",
+    templateBandPhotoDesc: "صورة شخصية دائرية على اليمين وأشرطة عناوين و3 أعمدة للمهارات.",
+    templateMintModern: "حديث بلمسة خضراء",
+    templateMintModernDesc: "صورة مربعة على اليمين مع أيقونات وفواصل خضراء عصرية.",
+    templatePhotoBadge: "مع صورة",
+    useTemplateCta: "اختيار هذا القالب",
+    scannerSyncedBadge: "تم تحميل بياناتك تلقائياً من فاحص الطلبات",
+    scannerSyncAction: "تحديث من فاحص الطلبات",
+    tabTemplates: "القوالب",
     downloadPdf: "تنزيل PDF",
     saving: "جارٍ الحفظ…",
     saved: "تم الحفظ",

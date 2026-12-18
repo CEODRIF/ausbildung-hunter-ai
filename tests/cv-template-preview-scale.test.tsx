@@ -61,7 +61,7 @@ function renderLarge(): string {
         cv: sampleCv(),
         previewCv: buildDemoCv(),
         labels: LABELS,
-        selected: "classic" as const,
+        selected: "classic-serif" as const,
         onSelect: () => undefined,
       }),
     ),
@@ -76,7 +76,7 @@ function renderCompact(): string {
       createElement(CvTemplateSelector, {
         cv: sampleCv(),
         labels: LABELS,
-        selected: "classic" as const,
+        selected: "classic-serif" as const,
         onSelect: () => undefined,
       }),
     ),
@@ -91,15 +91,10 @@ describe("root cause: the viewport-resolved cqi scale is gone", () => {
   });
 
   it("scale is computed from the MEASURED container width", () => {
-    // The fit scale = box.clientWidth / 794, kept fresh by a
-    // ResizeObserver (window-resize fallback for old engines):
     expect(selector).toContain("clientWidth");
     expect(selector).toContain("/ CV_SHEET_WIDTH");
     expect(selector).toContain("ResizeObserver");
-    // The measured scale is what reaches the transform:
     expect(selector).toContain("`scale(${scale})`");
-    // Until the first measurement (SSR/pre-hydration) the sheet renders at
-    // scale(0) INSIDE the aspect-ratio box: no overflow flash, no CLS.
     expect(selector).toContain('"scale(0)"');
   });
 
@@ -110,16 +105,14 @@ describe("root cause: the viewport-resolved cqi scale is gone", () => {
     expect(selector).toContain("overflow-hidden");
   });
 
-  it("the compact (mobile/dense) path is unchanged — fixed 132px box, deterministic scale", () => {
+  it("the compact (mobile/dense) path keeps fixed 132px box and deterministic scale", () => {
     expect(selector).toContain("const THUMB_W = 132;");
     expect(selector).toContain(
       "const THUMB_SCALE = THUMB_W / CV_SHEET_WIDTH;",
     );
-    // Fixed-height A4-ratio box:
     expect(selector).toContain(
-      '"pointer-events-none overflow-hidden border-b border-line bg-surface-2/60"',
+      '"pointer-events-none w-full overflow-hidden border-b border-line bg-surface-2/60"',
     );
-    // Centered scaled sheet inside it (the original mobile behavior):
     expect(selector).toContain('className="mx-auto"');
     expect(selector).toContain("transform: `scale(${thumbScale})`");
     expect(selector).toContain('transformOrigin: "top center"');
@@ -127,18 +120,17 @@ describe("root cause: the viewport-resolved cqi scale is gone", () => {
 });
 
 describe("rendered output (SSR snapshot of the markup)", () => {
-  it("large gallery: 4 A4 cards, sheet at 794px, safe pre-measurement scale, no cqi", () => {
+  it("large gallery: 6 A4 cards, sheet at 794px, safe pre-measurement scale, no cqi", () => {
     const html = renderLarge();
-    // All four templates, radio semantics intact:
-    expect(html.match(/role="radio"/g)).toHaveLength(4);
+    // All six templates, radio semantics intact:
+    expect(html.match(/role="radio"/g)).toHaveLength(6);
     // Each card: the A4-ratio preview box:
-    expect(html.match(/aspect-ratio:794 \/ 1123/g)).toHaveLength(4);
+    expect(html.match(/aspect-ratio:794 \/ 1123/g)).toHaveLength(6);
     // Each card: the 794px fit wrapper AND the template's own 794px root
-    // sheet (2 per card, 8 total):
-    expect(html.match(/width:794px/g)).toHaveLength(8);
-    // Each wrapper: hidden (scale 0) until the client measures the card —
-    // nothing can overflow the SSR markup:
-    expect(html.match(/transform:scale\(0\)/g)).toHaveLength(4);
+    // sheet (2 per card, 12 total):
+    expect(html.match(/width:794px/g)).toHaveLength(12);
+    // Each wrapper: hidden (scale 0) until the client measures the card:
+    expect(html.match(/transform:scale\(0\)/g)).toHaveLength(6);
     expect(html).not.toContain("cqi");
     // Selection indicator preserved: exactly one card is checked:
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
@@ -146,16 +138,12 @@ describe("rendered output (SSR snapshot of the markup)", () => {
 
   it("compact gallery: fixed 132×187 boxes, deterministic scale, centered", () => {
     const html = renderCompact();
-    expect(html.match(/role="radio"/g)).toHaveLength(4);
-    // Fixed-height A4-ratio thumbnail boxes (the unchanged mobile geometry):
-    expect(html.match(/height:187px/g)).toHaveLength(4);
-    // Deterministic thumbnail scale (132/794) applied to the 794px sheet —
-    // wrapper + template root per card:
-    expect(html.match(/width:794px/g)).toHaveLength(8);
-    expect(html.match(/transform:scale\(0\.16624/g)).toHaveLength(4);
-    // Centered inside the fixed box (mobile behavior unchanged):
-    expect(html.match(/class="mx-auto"/g)).toHaveLength(4);
-    expect(html.match(/transform-origin:top center/g)).toHaveLength(4);
+    expect(html.match(/role="radio"/g)).toHaveLength(6);
+    expect(html.match(/height:187px/g)).toHaveLength(6);
+    expect(html.match(/width:794px/g)).toHaveLength(12);
+    expect(html.match(/transform:scale\(0\.16624/g)).toHaveLength(6);
+    expect(html.match(/class="mx-auto"/g)).toHaveLength(6);
+    expect(html.match(/transform-origin:top center/g)).toHaveLength(6);
     expect(html).not.toContain("cqi");
   });
 });

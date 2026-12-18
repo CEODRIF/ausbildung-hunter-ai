@@ -96,27 +96,50 @@ export interface CvProject {
 }
 
 /**
- * The selectable CV template (presentation only — the content data model is
- * identical for every template).
- *  - classic:      the original "Editorial Serif" design (default)
- *  - executive:    centered header, refined rules, premium corporate look
- *  - modern:       steel-blue accents, contact icons, modern corporate look
- *  - professional: strong black-and-white type, compact inline lists
+ * The 6 selectable CV templates (presentation only — the content data model is
+ * identical for every template):
+ *  - classic-serif:    centered editorial serif header, uppercase rules, 2-col lists
+ *  - executive-slate:  left slate-blue sans header, italic company accents, 3-col languages
+ *  - band-serif:       left serif header, 2×2 contact grid, centered gray heading bands
+ *  - navy-photo:       circular portrait top-left, deep navy rules, 3-col timeline
+ *  - band-photo:       circular portrait top-right, inline italic title, gray bands, 3-col skills
+ *  - mint-modern:      square portrait top-right, mint contact icon badges & dividers, split footer
  */
 export const CV_TEMPLATE_IDS = [
-  "classic",
-  "executive",
-  "modern",
-  "professional",
+  "classic-serif",
+  "executive-slate",
+  "band-serif",
+  "navy-photo",
+  "band-photo",
+  "mint-modern",
 ] as const;
 
 export type CvTemplateId = (typeof CV_TEMPLATE_IDS)[number];
 
+/** Templates whose primary header layout features a dedicated portrait frame. */
+export const PHOTO_FIRST_CV_TEMPLATES: ReadonlySet<CvTemplateId> = new Set<CvTemplateId>([
+  "navy-photo",
+  "band-photo",
+  "mint-modern",
+]);
+
+const LEGACY_TEMPLATE_MAP: Record<string, CvTemplateId> = {
+  classic: "classic-serif",
+  executive: "executive-slate",
+  modern: "navy-photo",
+  professional: "mint-modern",
+};
+
 export function resolveCvTemplateId(value: unknown): CvTemplateId {
-  return typeof value === "string" &&
-    (CV_TEMPLATE_IDS as readonly string[]).includes(value)
-    ? (value as CvTemplateId)
-    : "classic";
+  if (typeof value === "string") {
+    if ((CV_TEMPLATE_IDS as readonly string[]).includes(value)) {
+      return value as CvTemplateId;
+    }
+    if (value in LEGACY_TEMPLATE_MAP) {
+      return LEGACY_TEMPLATE_MAP[value];
+    }
+  }
+  return "classic-serif";
 }
 
 export interface CvDocument {
@@ -233,7 +256,7 @@ export function emptyProject(): CvProject {
 export function cvEmpty(): CvDocument {
   return {
     version: 1,
-    templateId: "classic",
+    templateId: "classic-serif",
     personal: emptyPersonal(),
     summary: "",
     education: [],
@@ -500,7 +523,10 @@ export function importCandidateProfileToCv(profile: CandidateProfile): CvDocumen
   cv.personal.nationality = c.nationality ?? "";
   cv.personal.dateOfBirth = c.date_of_birth ?? "";
   if (c.driving_license?.trim()) cv.personal.drivingLicense = c.driving_license.trim();
-  cv.personal.professionalTitle = profile.target_roles?.[0]?.role ?? "";
+  cv.personal.professionalTitle =
+    profile.target_roles?.[0]?.role ??
+    profile.preferences?.preferred_job_titles?.[0] ??
+    "";
   if (c.gender === "male" || c.gender === "female") cv.personal.gender = c.gender;
   if (profile.summary?.trim()) cv.summary = profile.summary.trim();
 

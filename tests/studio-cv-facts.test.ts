@@ -27,7 +27,7 @@ import type { CandidateProfile } from "@/lib/bewerbung-schema";
 
 const BASE_CV: CvDocument = {
   version: 1,
-  templateId: "classic",
+  templateId: "classic-serif",
   personal: {
     fullName: "Mustapha Drif",
     professionalTitle: "",

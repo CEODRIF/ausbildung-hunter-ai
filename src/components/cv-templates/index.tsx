@@ -1,46 +1,61 @@
 /**
- * CV template registry.
+ * CV template registry — 6 curated professional designs.
  *
- * One data model (CvDocument), four presentations. `renderCvTemplate` picks
- * the renderer by `cv.templateId` (absent/unknown → "classic", so every
- * legacy stored document keeps its original look). The preview and the print
- * portal both call this, so the exported PDF is always the selected template.
+ * One data model (CvDocument), six presentations. `renderCvTemplate` picks
+ * the renderer by `cv.templateId` (legacy IDs map automatically onto their
+ * closest new design so stored documents never break). Both the live preview
+ * and the print-to-PDF portal call this, so the exported PDF always matches.
  */
 import type { ReactNode } from "react";
 import type { CvDocument, CvTemplateId } from "@/lib/templates/cv";
-import { CV_TEMPLATE_IDS, resolveCvTemplateId } from "@/lib/templates/cv";
+import {
+  CV_TEMPLATE_IDS,
+  PHOTO_FIRST_CV_TEMPLATES,
+  resolveCvTemplateId,
+} from "@/lib/templates/cv";
 import type { CvLabels, TemplateProps } from "./shared";
-import { ClassicCvTemplate } from "./classic-template";
-import { ExecutiveCvTemplate } from "./executive-template";
-import { ModernCvTemplate } from "./modern-template";
-import { ProfessionalCvTemplate } from "./professional-template";
+import {
+  BandPhotoTemplate,
+  BandSerifTemplate,
+  ClassicSerifTemplate,
+  ExecutiveSlateTemplate,
+  MintModernTemplate,
+  NavyPhotoTemplate,
+} from "./new-templates";
 
 export const CV_TEMPLATE_LIST = CV_TEMPLATE_IDS;
+export { PHOTO_FIRST_CV_TEMPLATES };
 export type { CvLabels, TemplateProps };
 export { resolveCvTemplateId, type CvTemplateId };
 export { CV_SHEET_WIDTH, CV_SHEET_MIN_HEIGHT } from "./shared";
 
-/** i18n key of the template's display name (templates.template*). */
+/** i18n key of each template's display name. */
 export const TEMPLATE_NAME_KEYS: Record<CvTemplateId, string> = {
-  classic: "templates.templateClassic",
-  executive: "templates.templateExecutive",
-  modern: "templates.templateModern",
-  professional: "templates.templateProfessional",
+  "classic-serif": "templates.templateClassicSerif",
+  "executive-slate": "templates.templateExecutiveSlate",
+  "band-serif": "templates.templateBandSerif",
+  "navy-photo": "templates.templateNavyPhoto",
+  "band-photo": "templates.templateBandPhoto",
+  "mint-modern": "templates.templateMintModern",
 };
 
-/** i18n key of the template's short description (templates.template*Desc). */
+/** i18n key of each template's short description. */
 export const TEMPLATE_DESC_KEYS: Record<CvTemplateId, string> = {
-  classic: "templates.templateClassicDesc",
-  executive: "templates.templateExecutiveDesc",
-  modern: "templates.templateModernDesc",
-  professional: "templates.templateProfessionalDesc",
+  "classic-serif": "templates.templateClassicSerifDesc",
+  "executive-slate": "templates.templateExecutiveSlateDesc",
+  "band-serif": "templates.templateBandSerifDesc",
+  "navy-photo": "templates.templateNavyPhotoDesc",
+  "band-photo": "templates.templateBandPhotoDesc",
+  "mint-modern": "templates.templateMintModernDesc",
 };
 
 const RENDERERS: Record<CvTemplateId, (p: TemplateProps) => ReactNode> = {
-  classic: ClassicCvTemplate,
-  executive: ExecutiveCvTemplate,
-  modern: ModernCvTemplate,
-  professional: ProfessionalCvTemplate,
+  "classic-serif": ClassicSerifTemplate,
+  "executive-slate": ExecutiveSlateTemplate,
+  "band-serif": BandSerifTemplate,
+  "navy-photo": NavyPhotoTemplate,
+  "band-photo": BandPhotoTemplate,
+  "mint-modern": MintModernTemplate,
 };
 
 export function renderCvTemplate(
@@ -54,8 +69,10 @@ export function renderCvTemplate(
 }
 
 export {
-  ClassicCvTemplate,
-  ExecutiveCvTemplate,
-  ModernCvTemplate,
-  ProfessionalCvTemplate,
+  BandPhotoTemplate,
+  BandSerifTemplate,
+  ClassicSerifTemplate,
+  ExecutiveSlateTemplate,
+  MintModernTemplate,
+  NavyPhotoTemplate,
 };

@@ -43,7 +43,11 @@ import {
   type CvLabels,
 } from "@/components/cv-document";
 import { CvTemplateSelector } from "@/components/cv-template-selector";
-import { TEMPLATE_NAME_KEYS } from "@/components/cv-templates";
+import {
+  CV_TEMPLATE_LIST,
+  PHOTO_FIRST_CV_TEMPLATES,
+  TEMPLATE_NAME_KEYS,
+} from "@/components/cv-templates";
 import { buildDemoCv } from "@/components/cv-templates/demo-cv";
 import { CvCustomizationPanel } from "@/components/cv-customization";
 import {
@@ -74,6 +78,10 @@ interface CvBuilderProps {
   userId: string;
   profileFullName: string;
   profileEmail: string;
+  /** Pre-loaded latest Bewerbung Scanner / Auto-Bewerb profile (server-resolved). */
+  initialScannerCv?: CvDocument | null;
+  /** Pre-loaded user Bewerbungsfoto data URL (server-resolved). */
+  initialScannerPhoto?: string | null;
 }
 
 const cvStorageKey = (userId: string) => `aha:cv:${userId}`;
@@ -571,6 +579,8 @@ export function CvBuilder({
   userId,
   profileFullName,
   profileEmail,
+  initialScannerCv = null,
+  initialScannerPhoto = null,
 }: CvBuilderProps) {
   const { t, lang } = useI18n();
   const router = useRouter();
@@ -578,6 +588,7 @@ export function CvBuilder({
   const [cv, setCv] = useState<CvDocument>(cvEmpty);
   const [ready, setReady] = useState(false);
   const [started, setStarted] = useState(false);
+  const [scannerSynced, setScannerSynced] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   // Content tab = the section editor, Design tab = CvCustomizationPanel,
@@ -674,7 +685,7 @@ export function CvBuilder({
     }
   }, [step]);
 
-  // ---- Load persisted document (post-hydration; server render stays empty) --
+  // ---- Load persisted document OR auto-preload from Bewerbung Scanner ------
   useEffect(() => {
     let loaded: CvDocument | null = null;
     let hadStored = false;
@@ -689,29 +700,60 @@ export function CvBuilder({
     }
     let initial: CvDocument;
     let initialStarted: boolean;
+    let autoLoadedFromScanner = false;
+
     if (loaded && cvHasContent(loaded)) {
       initial = loaded;
+      // If the user uploaded a Bewerbungsfoto in Auto-Bewerb and their saved
+      // CV doesn't have one yet, surface it automatically.
+      if (!initial.personal.photo && initialScannerPhoto) {
+        initial = {
+          ...initial,
+          personal: { ...initial.personal, photo: initialScannerPhoto },
+        };
+      }
       initialStarted = true;
+    } else if (initialScannerCv && cvHasContent(initialScannerCv)) {
+      // User already filled their profile in /bewerbung-scanner → pre-load ALL
+      // sections + photo automatically so they never re-type manually!
+      initial = sanitizeCvDocument(initialScannerCv) ?? initialScannerCv;
+      if (!initial.personal.photo && initialScannerPhoto) {
+        initial = {
+          ...initial,
+          personal: { ...initial.personal, photo: initialScannerPhoto },
+        };
+      }
+      initialStarted = true;
+      autoLoadedFromScanner = true;
     } else if (hadStored) {
-      // Stored but empty (user cleared everything) — respect their document.
       initial = loaded ?? cvEmpty();
       initialStarted = window.localStorage.getItem(cvStartedKey(userId)) === "true";
     } else {
       initial = cvEmpty();
-      // Pre-fill from the account profile: the user's own name and email —
-      // never invented, never copied from anywhere else.
       const name = profileFullName.trim();
       const email = profileEmail.trim();
       if (name) initial.personal.fullName = name;
       if (email) initial.personal.email = email;
+      if (initialScannerPhoto) initial.personal.photo = initialScannerPhoto;
       initialStarted = false;
     }
-    // Intentional post-hydration restore of the persisted CV (localStorage);
-    // the server render uses the empty document on purpose (no mismatch).
+
     setCv(initial);
     setStarted(initialStarted);
+    if (autoLoadedFromScanner) {
+      setScannerSynced(true);
+      setTemplateReached(true);
+      setStep("template");
+      setOpenSections((prev) => ({
+        ...prev,
+        languages: prev.languages || initial.languages.length > 0,
+        certificates: prev.certificates || initial.certificates.length > 0,
+        projects: prev.projects || initial.projects.length > 0,
+        interests: prev.interests || initial.interests.length > 0,
+      }));
+    }
     setReady(true);
-  }, [userId, profileFullName, profileEmail]);
+  }, [userId, profileFullName, profileEmail, initialScannerCv, initialScannerPhoto]);
 
   // ---- Autosave (debounced) + save indicator --------------------------------
   // The first effect run after mount is only the hydration restore (cv just
@@ -825,8 +867,16 @@ export function CvBuilder({
   const applyImport = useCallback((doc: CvDocument) => {
     setCv(doc);
     setStarted(true);
+    setScannerSynced(true);
     setImportPending(null);
     setImportNotice("");
+    setOpenSections((prev) => ({
+      ...prev,
+      languages: prev.languages || doc.languages.length > 0,
+      certificates: prev.certificates || doc.certificates.length > 0,
+      projects: prev.projects || doc.projects.length > 0,
+      interests: prev.interests || doc.interests.length > 0,
+    }));
     // Imported content → next flow step: pick a template for the document.
     setTemplateReached(true);
     setView("content");
@@ -851,10 +901,25 @@ export function CvBuilder({
       const row = data as { profile_json: unknown } | null;
       const parsed = candidateProfileSchema.safeParse(row?.profile_json);
       if (!parsed.success) {
+        if (initialScannerCv && cvHasContent(initialScannerCv)) {
+          const fallback: CvDocument = {
+            ...initialScannerCv,
+            templateId: cv.templateId,
+            personal: {
+              ...initialScannerCv.personal,
+              photo: cv.personal.photo ?? initialScannerCv.personal.photo ?? initialScannerPhoto,
+            },
+          };
+          if (cvHasContent(cv)) setImportPending(fallback);
+          else applyImport(fallback);
+          return;
+        }
         setImportNotice("notfound");
         return;
       }
       const imported = importCandidateProfileToCv(parsed.data);
+      imported.templateId = cv.templateId;
+      imported.personal.photo = cv.personal.photo ?? initialScannerPhoto;
       if (cvHasContent(cv)) setImportPending(imported);
       else applyImport(imported);
     } catch {
@@ -862,7 +927,7 @@ export function CvBuilder({
     } finally {
       setImporting(false);
     }
-  }, [cv, applyImport]);
+  }, [cv, applyImport, initialScannerCv, initialScannerPhoto]);
 
   // ---- Add content ------------------------------------------------------------
   const handleAddContent = useCallback(
@@ -893,21 +958,53 @@ export function CvBuilder({
     [cv, openSection, updateList],
   );
 
-  // ---- Photo ------------------------------------------------------------------
+  // ---- Photo (supports JPG / PNG / WebP up to 5MB, auto-scaled to 720px) -----
   const handlePhotoFile = useCallback(
     (file: File) => {
-      if (file.type !== "image/jpeg" && file.type !== "image/png") {
+      if (
+        file.type !== "image/jpeg" &&
+        file.type !== "image/png" &&
+        file.type !== "image/webp"
+      ) {
         setPhotoError("invalid");
         return;
       }
-      if (file.size > 1_000_000) {
+      if (file.size > 5_000_000) {
         setPhotoError("large");
         return;
       }
       setPhotoError("");
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === "string") setPersonal({ photo: reader.result });
+        if (typeof reader.result !== "string") return;
+        const rawDataUrl = reader.result;
+        if (typeof Image === "undefined" || typeof document === "undefined") {
+          setPersonal({ photo: rawDataUrl });
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxEdge = 720;
+          const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          try {
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.drawImage(img, 0, 0, w, h);
+              setPersonal({ photo: canvas.toDataURL("image/jpeg", 0.88) });
+              return;
+            }
+          } catch {
+            /* canvas fallback */
+          }
+          setPersonal({ photo: rawDataUrl });
+        };
+        img.onerror = () => setPersonal({ photo: rawDataUrl });
+        img.src = rawDataUrl;
       };
       reader.readAsDataURL(file);
     },
@@ -924,6 +1021,13 @@ export function CvBuilder({
   // document (with its templateId) — this is the only point where a brand-new
   // CV is written to storage.
   const handleContinueFromTemplate = useCallback(() => {
+    setStarted(true);
+    setStep("edit");
+  }, []);
+
+  /** One-tap select & open editor from any template card (zero scrolling). */
+  const handleChooseTemplateAndContinue = useCallback((id: CvTemplateId) => {
+    setCv((c) => ({ ...c, templateId: id }));
     setStarted(true);
     setStep("edit");
   }, []);
@@ -1309,41 +1413,36 @@ export function CvBuilder({
       )}
 
       {/* ========================= STEP 2 — TEMPLATE ===========================
-          Large A4-ratio gallery cards (2-col desktop, 1-col mobile). Each
-          card renders the ACTUAL template renderer with the dedicated demo
-          document (reference-like density) so the complete visual identity —
-          header, sections, columns, rules, colors, typography — is visible
-          before selection. The demo data is gallery-only: the user's CV is
-          never touched. Selecting only swaps cv.templateId; "Continue"
-          commits the document (started=true) and opens the editor. */}
+          Compact 6-template gallery (2-col mobile, 3-col desktop) with direct
+          1-tap selection on every card PLUS top and sticky bottom Continue
+          controls so the user never has to scroll all the way down. */}
       {step === "template" && (
-        <div className="mx-auto max-w-5xl py-2 sm:py-4">
-          <div className="text-center">
-            <h3
-              ref={headingRef}
-              tabIndex={-1}
-              className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
-              style={{ outline: "none" }}
+        <div className="mx-auto max-w-6xl space-y-5 py-1 sm:py-3">
+          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface/95 p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="min-w-0">
+              {scannerSynced && (
+                <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  <Icon name="check" size={11} strokeWidth={2.8} />
+                  <span>{t("templates.scannerSyncedBadge")}</span>
+                </div>
+              )}
+              <h3
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-lg font-bold tracking-tight text-ink sm:text-2xl"
+                style={{ outline: "none" }}
+              >
+                {t("templates.chooseTemplateTitle")}
+              </h3>
+              <p className="mt-0.5 text-xs leading-5 text-muted sm:text-sm">
+                {t("templates.chooseTemplateText")}
+              </p>
+            </div>
+            <Button
+              size="lg"
+              onClick={handleContinueFromTemplate}
+              className="w-full shrink-0 sm:w-auto"
             >
-              {t("templates.chooseTemplateTitle")}
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
-              {t("templates.chooseTemplateText")}
-            </p>
-          </div>
-          <div className="mt-7">
-            <CvTemplateSelector
-              size="large"
-              showTitle={false}
-              cv={cv}
-              previewCv={demoCv}
-              labels={cvLabels}
-              selected={cv.templateId}
-              onSelect={selectTemplate}
-            />
-          </div>
-          <div className="mt-8 flex justify-center">
-            <Button size="lg" onClick={handleContinueFromTemplate}>
               {t("templates.continueCta")}
               <Icon
                 name="arrowRight"
@@ -1353,16 +1452,120 @@ export function CvBuilder({
               />
             </Button>
           </div>
+
+          <CvTemplateSelector
+            size="large"
+            showTitle={false}
+            cv={cv}
+            previewCv={demoCv}
+            labels={cvLabels}
+            selected={cv.templateId}
+            onSelect={selectTemplate}
+            onChooseAndContinue={handleChooseTemplateAndContinue}
+          />
+
+          <div className="sticky bottom-3 z-30 flex items-center justify-between gap-3 rounded-2xl border border-accent/30 bg-surface/95 px-4 py-3 shadow-[var(--shadow-float)] backdrop-blur-md">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <Icon name="check" size={15} strokeWidth={2.5} />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-muted">
+                  {t("templates.templateLabel")}
+                </div>
+                <div className="truncate text-sm font-bold text-ink">
+                  {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+                </div>
+              </div>
+            </div>
+            <Button
+              size="md"
+              onClick={handleContinueFromTemplate}
+              className="shrink-0"
+            >
+              {t("templates.continueCta")}
+              <Icon
+                name="arrowRight"
+                size={14}
+                strokeWidth={2.2}
+                className="rtl:rotate-180"
+              />
+            </Button>
+          </div>
         </div>
       )}
 
       {/* ============================ STEP 3 — EDIT ===========================
-          Only now does the full editor appear. Desktop: unified mode bar
-          [Content | Design | Preview] + compact section navigator + editor
-          column + framed pinned A4 Preview Stage. Mobile: clean single-column
-          [Content|Design] + [Edit|Preview] toggles with zero overflow. */}
+          Desktop: unified mode bar [Content | Design | Preview] + instant 1-tap
+          6-template switcher strip + editor + pinned A4 Preview Stage.
+          Mobile: clean single-column [Content|Design] + [Edit|Preview] + 1-tap
+          template switcher pills with zero overflow. */}
       {step === "edit" && (
         <div className="space-y-4">
+          {/* Instant 1-tap 6-template switcher strip + Scanner Sync */}
+          <div className="rounded-2xl border border-line bg-surface/95 p-2.5 shadow-[var(--shadow-card)] sm:px-3.5 sm:py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-line/60">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
+                  <Icon name="grid" size={13} className="text-accent" />
+                  {t("templates.tabTemplates")}
+                </span>
+                {scannerSynced && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                    <Icon name="check" size={10} strokeWidth={2.8} />
+                    {t("templates.scannerSyncedBadge")}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void runImport()}
+                disabled={importing}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] font-bold text-muted transition-colors hover:border-accent/50 hover:text-accent disabled:opacity-60"
+              >
+                <Icon name={importing ? "clock" : "refresh"} size={11} />
+                <span>
+                  {importing
+                    ? t("templates.importing")
+                    : t("templates.scannerSyncAction")}
+                </span>
+              </button>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={t("templates.templateSelectorTitle")}
+              className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+            >
+              {CV_TEMPLATE_LIST.map((id) => {
+                const isSel = cv.templateId === id;
+                const hasPortrait = PHOTO_FIRST_CV_TEMPLATES.has(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSel}
+                    onClick={() => selectTemplate(id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                      isSel
+                        ? "border-accent bg-accent text-white shadow-xs"
+                        : "border-line bg-surface-2/50 text-ink-soft hover:border-accent/50 hover:bg-surface hover:text-ink"
+                    }`}
+                  >
+                    {hasPortrait && (
+                      <Icon
+                        name="user"
+                        size={11}
+                        className={isSel ? "text-white/90" : "text-accent"}
+                      />
+                    )}
+                    <span>{t(TEMPLATE_NAME_KEYS[id])}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Mobile: control groups get their own full row on phones. */}
           <div className="flex flex-wrap items-center gap-2.5 lg:hidden">
             <div className="flex w-full rounded-full border border-line bg-surface p-1 shadow-sm sm:w-auto">
@@ -1545,6 +1748,85 @@ export function CvBuilder({
                 onSectionRef={bindSection("personal")}
               >
                 <div className="grid gap-3.5 sm:grid-cols-2">
+                  {/* Prominent Photo Slot — always easy to find for photo templates */}
+                  <div className="sm:col-span-2 rounded-xl border border-dashed border-accent/40 bg-accent-soft/20 p-3.5">
+                    <div className="flex flex-wrap items-center gap-3.5">
+                      {personal.photo ? (
+                        /* eslint-disable-next-line @next/next/no-img-element -- user photo data URL, fixed dimensions */
+                        <img
+                          src={personal.photo}
+                          alt={t("templates.photo")}
+                          className={`h-16 w-16 shrink-0 border-2 border-surface object-cover shadow-sm ${
+                            cv.templateId === "navy-photo" || cv.templateId === "band-photo"
+                              ? "rounded-full"
+                              : "rounded-xl"
+                          }`}
+                        />
+                      ) : (
+                        <span
+                          className={`flex h-16 w-16 shrink-0 items-center justify-center border border-dashed border-line-strong bg-surface text-muted ${
+                            cv.templateId === "navy-photo" || cv.templateId === "band-photo"
+                              ? "rounded-full"
+                              : "rounded-xl"
+                          }`}
+                        >
+                          <Icon name="user" size={24} />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-xs font-bold text-ink">
+                          {t("templates.photo")}
+                        </span>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => photoFileRef.current?.click()}
+                          >
+                            <Icon name="upload" size={13} />
+                            {t("templates.uploadPhoto")}
+                          </Button>
+                          {personal.photo && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-danger hover:bg-danger-soft hover:text-danger"
+                              onClick={() => {
+                                setPersonal({ photo: null });
+                                setPhotoError("");
+                              }}
+                            >
+                              {t("templates.removePhoto")}
+                            </Button>
+                          )}
+                        </div>
+                        {photoError ? (
+                          <p className="mt-1.5 text-xs font-medium text-danger">
+                            {photoError === "large"
+                              ? t("templates.photoTooLarge")
+                              : t("templates.photoInvalid")}
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 text-[11px] text-muted">
+                            {t("templates.photoHint")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      ref={photoFileRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      aria-label={t("templates.uploadPhoto")}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handlePhotoFile(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+
                   <div className="sm:col-span-2">
                     <Input
                       label={t("templates.fullName")}
@@ -1601,75 +1883,6 @@ export function CvBuilder({
                       label={t("templates.availability")}
                       value={personal.availability}
                       onChange={(e) => setPersonal({ availability: e.target.value })}
-                    />
-                  </div>
-                  <div className="sm:col-span-2 rounded-xl border border-dashed border-line-strong/80 bg-surface-2/40 p-3.5">
-                    <span className="mb-2.5 block text-xs font-bold text-ink-soft">
-                      {t("templates.photo")}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-3.5">
-                      {personal.photo ? (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element -- user photo data URL, fixed dimensions */}
-                          <img
-                            src={personal.photo}
-                            alt={t("templates.photo")}
-                            className="h-20 w-16 rounded-xl border border-line object-cover shadow-xs"
-                          />
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => photoFileRef.current?.click()}
-                            >
-                              {t("templates.uploadPhoto")}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-danger hover:bg-danger-soft hover:text-danger"
-                              onClick={() => {
-                                setPersonal({ photo: null });
-                                setPhotoError("");
-                              }}
-                            >
-                              {t("templates.removePhoto")}
-                            </Button>
-                          </div>
-                        </>
-                      ) : (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => photoFileRef.current?.click()}
-                        >
-                          <Icon name="upload" size={14} />
-                          {t("templates.uploadPhoto")}
-                        </Button>
-                      )}
-                    </div>
-                    {photoError ? (
-                      <p className="mt-2 text-xs font-medium text-danger">
-                        {photoError === "large"
-                          ? t("templates.photoTooLarge")
-                          : t("templates.photoInvalid")}
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-[11px] text-muted">
-                        {t("templates.photoHint")}
-                      </p>
-                    )}
-                    <input
-                      ref={photoFileRef}
-                      type="file"
-                      accept="image/jpeg,image/png"
-                      className="sr-only"
-                      aria-label={t("templates.uploadPhoto")}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handlePhotoFile(file);
-                        e.target.value = "";
-                      }}
                     />
                   </div>
                 </div>
