@@ -35,11 +35,19 @@ import {
 import {
   AUTO_BEWERB_COMPANY_LIMIT,
   autoBewerbEmailSettingsSchema,
+  resolveAutoBewerbRecipient,
   type AdAnalysis,
   type AdExtract,
   type AutoBewerbCompanyRow,
   type AutoBewerbEmailSettings,
 } from "@/lib/auto-bewerb/schema";
+import {
+  isBatchPacingMode,
+  type BatchPacingMode,
+  type RecipientDeliverabilityResult,
+} from "@/lib/auto-bewerb/deliverability";
+import { verifyRecipientsDeliverability } from "@/lib/auto-bewerb/mx-check";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeEmailHtml } from "@/lib/application-drafts";
 import {
   BaFetchFailure,
@@ -546,6 +554,7 @@ export async function createBatchAction(
   companyIds: string[],
   schedule: AutoBewerbScheduleInput | null,
   confirmed: boolean,
+  pacingMode?: BatchPacingMode,
 ): Promise<ActionResult<AutoBewerbBatchResult> | AutoBewerbBatchActionError> {
   const { user } = await getCurrentUserAndProfile();
   if (!user) return unauthorized();
@@ -555,7 +564,14 @@ export async function createBatchAction(
   if (!schedule && !confirmed) {
     return { ok: false, code: "not_confirmed", message: "not_confirmed" };
   }
-  const res = await createAutoBewerbBatch(user.id, { companyIds, schedule });
+  const effectiveMode: BatchPacingMode = isBatchPacingMode(pacingMode)
+    ? pacingMode
+    : "safe_drip";
+  const res = await createAutoBewerbBatch(user.id, {
+    companyIds,
+    schedule,
+    pacingMode: effectiveMode,
+  });
   if (res.ok) return { ok: true, value: res };
   return {
     ok: false,
@@ -563,6 +579,39 @@ export async function createBatchAction(
     message: res.message ?? "Batch-Vorbereitung fehlgeschlagen.",
     errors: res.errors,
   };
+}
+
+/** Step 7 — pre-send recipient hygiene + DNS MX verification (ownership-scoped).
+ *  Prevents hard bounces (broken domains, typos, noreply@ traps) that damage
+ *  the user's Gmail/Outlook sender reputation. */
+export async function checkStep7RecipientsMxAction(
+  companyIds: string[],
+): Promise<ActionResult<RecipientDeliverabilityResult[]>> {
+  const { user } = await getCurrentUserAndProfile();
+  if (!user) return unauthorized();
+  const ids = Array.from(new Set((companyIds ?? []).filter(Boolean))).slice(
+    0,
+    AUTO_BEWERB_COMPANY_LIMIT,
+  );
+  if (ids.length === 0) return { ok: true, value: [] };
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("auto_bewerb_companies")
+    .select("id, recipient_email, ad_extracted")
+    .eq("user_id", user.id)
+    .in("id", ids);
+  if (error) return { ok: false, code: "storage_error", message: "Prüfung fehlgeschlagen." };
+  const rows = (data ?? []) as Array<{
+    id: string;
+    recipient_email: string | null;
+    ad_extracted: AdExtract | null;
+  }>;
+  const targets = rows.map((row) => ({
+    companyId: row.id,
+    email: resolveAutoBewerbRecipient("", row.recipient_email, row.ad_extracted),
+  }));
+  const results = await verifyRecipientsDeliverability(targets);
+  return { ok: true, value: results };
 }
 
 /** Step 7 — cancel a batch that has NOT started (releases only the queue

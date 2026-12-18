@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Ban,
   Building2,
   CalendarClock,
@@ -45,7 +46,13 @@ import type {
 import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
 import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
 import {
+  evaluateDeliverabilityShield,
+  type BatchPacingMode,
+  type RecipientDeliverabilityResult,
+} from "@/lib/auto-bewerb/deliverability";
+import {
   cancelSendAction,
+  checkStep7RecipientsMxAction,
   createBatchAction,
   scheduleCompaniesAction,
   sendCompaniesAction,
@@ -154,6 +161,9 @@ export function Step7Review() {
   // leaking historical collapsed Send History rows.
   const [sessionSent, setSessionSent] = useState<AutoBewerbSendHistoryItem[]>([]);
   const [livePulse, setLivePulse] = useState(false);
+  const [pacingMode, setPacingMode] = useState<BatchPacingMode>("safe_drip");
+  const [mxResults, setMxResults] = useState<Record<string, RecipientDeliverabilityResult>>({});
+  const [mxChecking, setMxChecking] = useState(false);
 
   // Track company ids seen in the active list during this session so when the
   // 2-second poll removes a just-delivered company into `sendHistory`, we
@@ -568,11 +578,19 @@ export function Step7Review() {
     }
   };
 
+  const submitBatch = (
+    ids: string[],
+    schedule: AutoBewerbScheduleInput | null,
+  ) =>
+    pacingMode === "safe_drip"
+      ? createBatchAction(ids, schedule, true)
+      : createBatchAction(ids, schedule, true, pacingMode);
+
   const doSend = async () => {
     setSending(true);
     setConfirmOpen(false);
     if (batchMode) {
-      const res = await createBatchAction(selectedViews.map((v) => v.company.id), null, true);
+      const res = await submitBatch(selectedViews.map((v) => v.company.id), null);
       setSending(false);
       if (res.ok) handleBatchCreated(res.value);
       else handleBatchError(res.code, "errors" in res ? res.errors : undefined);
@@ -609,7 +627,7 @@ export function Step7Review() {
         hour: num("scheduleHour"),
         minute: num("scheduleMinute"),
       };
-      void createBatchAction(selectedViews.map((v) => v.company.id), schedule, true).then((res) => {
+      void submitBatch(selectedViews.map((v) => v.company.id), schedule).then((res) => {
         setScheduling(false);
         if (res.ok) handleBatchCreated(res.value);
         else handleBatchError(res.code, "errors" in res ? res.errors : undefined);
@@ -628,6 +646,55 @@ export function Step7Review() {
         notify("error", t("autoBewerb.saveError"));
       }
     });
+  };
+
+  const shieldViews = selectedViews.length > 0 ? selectedViews : selectableViews;
+  const sharedAttachmentBytes = ws.attachments.reduce(
+    (sum, att) => sum + (Number(att.size_bytes) || 0),
+    0,
+  );
+  const deliverabilityReport = evaluateDeliverabilityShield({
+    pacingMode,
+    subject: ws.emailSettings?.subject ?? "",
+    bodyHtml: ws.emailSettings?.body ?? ws.emailTemplate ?? "",
+    selectedCount: selectedViews.length,
+    sentToday: ws.sendStats.sentToday,
+    sharedAttachmentBytes,
+    attachCv: ws.emailSettings?.attachCv ?? true,
+    attachLetter: ws.emailSettings?.attachLetter ?? true,
+    recipientEmails: shieldViews.map((v) => ({
+      companyId: v.company.id,
+      email: emailCfg(v).dest,
+    })),
+    mxResults,
+  });
+
+  const runMxCheck = async () => {
+    const ids = shieldViews.map((v) => v.company.id);
+    if (ids.length === 0 || mxChecking) return;
+    setMxChecking(true);
+    try {
+      const res = await checkStep7RecipientsMxAction(ids);
+      if (res.ok) {
+        setMxResults((prev) => {
+          const next = { ...prev };
+          for (const item of res.value) next[item.companyId] = item;
+          return next;
+        });
+      } else {
+        notify("error", t("autoBewerb.saveError"));
+      }
+    } catch {
+      notify("error", t("autoBewerb.saveError"));
+    } finally {
+      setMxChecking(false);
+    }
+  };
+
+  const deselectRiskyRecipients = () => {
+    if (deliverabilityReport.riskyRecipientIds.length === 0) return;
+    const riskySet = new Set(deliverabilityReport.riskyRecipientIds);
+    setSelected((prev) => new Set(Array.from(prev).filter((id) => !riskySet.has(id))));
   };
 
   const cancelScheduled = async (attemptId: string) => {
@@ -961,6 +1028,28 @@ export function Step7Review() {
                                 </span>
                               ))}
 
+                            {mxResults[r.id] && (
+                              mxResults[r.id].status === "ok" ? (
+                                <span className="rounded-full border border-success/30 bg-success-soft/45 px-2 py-0.5 text-[10px] font-bold text-success">
+                                  {t("autoBewerb.deliverabilityMxTagOk")}
+                                </span>
+                              ) : mxResults[r.id].status === "noreply_trap" ? (
+                                <span className="rounded-full border border-danger/35 bg-danger-soft/55 px-2 py-0.5 text-[10px] font-bold text-danger">
+                                  {t("autoBewerb.deliverabilityMxTagNoreply")}
+                                </span>
+                              ) : mxResults[r.id].status === "typo_domain" ? (
+                                <span className="rounded-full border border-warning/40 bg-warning-soft/55 px-2 py-0.5 text-[10px] font-bold text-warning">
+                                  {t("autoBewerb.deliverabilityMxTagTypo", {
+                                    suggestion: mxResults[r.id].suggestedDomain ?? "",
+                                  })}
+                                </span>
+                              ) : mxResults[r.id].status === "no_mx" || mxResults[r.id].status === "invalid_syntax" ? (
+                                <span className="rounded-full border border-danger/35 bg-danger-soft/55 px-2 py-0.5 text-[10px] font-bold text-danger">
+                                  {t("autoBewerb.deliverabilityMxTagRisky")}
+                                </span>
+                              ) : null
+                            )}
+
                             {res && (
                               <span className={`font-semibold ${res.ok ? "text-success" : "text-danger"}`}>
                                 {res.ok
@@ -1201,6 +1290,197 @@ export function Step7Review() {
               )}
             </div>
           )}
+
+          {/* Inbox Deliverability Shield (Anti-Spam Score, Human Pacing, MX Check) */}
+          <div
+            data-testid="step7-deliverability-shield"
+            className="mt-5 rounded-2xl border border-accent/25 bg-gradient-to-br from-accent-soft/20 via-surface to-surface p-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+                  <ShieldCheck size={15} />
+                </span>
+                <div>
+                  <p className="text-xs font-bold text-ink">{t("autoBewerb.deliverabilityTitle")}</p>
+                  <p className="text-[10px] leading-4 text-muted">{t("autoBewerb.deliverabilitySubtitle")}</p>
+                </div>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                  deliverabilityReport.grade === "excellent"
+                    ? "border-success/35 bg-success-soft/60 text-success"
+                    : deliverabilityReport.grade === "good"
+                      ? "border-accent/35 bg-accent-soft/60 text-accent"
+                      : "border-warning/40 bg-warning-soft/60 text-warning"
+                }`}
+              >
+                <span>{deliverabilityReport.score}/100</span>
+                <span>·</span>
+                <span>
+                  {deliverabilityReport.grade === "excellent"
+                    ? t("autoBewerb.deliverabilityGradeExcellent")
+                    : deliverabilityReport.grade === "good"
+                      ? t("autoBewerb.deliverabilityGradeGood")
+                      : t("autoBewerb.deliverabilityGradeNeedsAttention")}
+                </span>
+              </span>
+            </div>
+
+            {/* Human-like sending cadence selector */}
+            <div className="mt-3">
+              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-faint">
+                {t("autoBewerb.deliverabilityPacingLabel")}
+              </p>
+              <div
+                role="radiogroup"
+                aria-label={t("autoBewerb.deliverabilityPacingLabel")}
+                className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
+              >
+                {(
+                  [
+                    ["safe_drip", t("autoBewerb.deliverabilityPacingSafeDrip")],
+                    ["morning_spread", t("autoBewerb.deliverabilityPacingMorningSpread")],
+                    ["standard", t("autoBewerb.deliverabilityPacingStandard")],
+                  ] as Array<[BatchPacingMode, string]>
+                ).map(([modeKey, label]) => {
+                  const active = pacingMode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setPacingMode(modeKey)}
+                      className={`rounded-xl border px-2.5 py-1.5 text-center text-[11px] font-semibold transition-all ${
+                        active
+                          ? "border-accent bg-accent text-white shadow-sm"
+                          : "border-line bg-surface text-muted hover:border-accent/40 hover:text-ink"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Live checklist */}
+            <ul className="mt-3 space-y-1.5 text-[11px]">
+              {deliverabilityReport.checks.map((chk) => {
+                const label = (() => {
+                  switch (chk.id) {
+                    case "pacing":
+                      return chk.tone === "good"
+                        ? t("autoBewerb.deliverabilityCheckPacingGood")
+                        : t("autoBewerb.deliverabilityCheckPacingWarn");
+                    case "variation":
+                      return t("autoBewerb.deliverabilityCheckVariation");
+                    case "attachments":
+                      return chk.tone === "good"
+                        ? t("autoBewerb.deliverabilityCheckAttachmentsGood", {
+                            mb: String(chk.meta?.mb ?? 0),
+                          })
+                        : t("autoBewerb.deliverabilityCheckAttachmentsWarn", {
+                            mb: String(chk.meta?.mb ?? 0),
+                          });
+                    case "subject":
+                      return chk.tone === "good"
+                        ? t("autoBewerb.deliverabilityCheckSubjectGood")
+                        : t("autoBewerb.deliverabilityCheckSubjectWarn");
+                    case "links":
+                      return chk.tone === "good"
+                        ? t("autoBewerb.deliverabilityCheckLinksGood")
+                        : t("autoBewerb.deliverabilityCheckLinksWarn", {
+                            count: String(chk.meta?.count ?? 0),
+                          });
+                    case "daily_volume":
+                      return chk.tone === "good"
+                        ? t("autoBewerb.deliverabilityCheckVolumeGood", {
+                            total: String(chk.meta?.total ?? 0),
+                          })
+                        : t("autoBewerb.deliverabilityCheckVolumeWarn", {
+                            total: String(chk.meta?.total ?? 0),
+                          });
+                    case "domains":
+                      return Number(chk.meta?.shared ?? 0) > 0
+                        ? t("autoBewerb.deliverabilityCheckDomainsGood", {
+                            shared: String(chk.meta?.shared ?? 0),
+                          })
+                        : t("autoBewerb.deliverabilityCheckDomainsNone");
+                    case "mx": {
+                      const risky = Number(chk.meta?.risky ?? 0);
+                      const checked = Number(chk.meta?.checked ?? 0);
+                      const total = Number(chk.meta?.total ?? 0);
+                      if (risky > 0) {
+                        return t("autoBewerb.deliverabilityMxRisky", { risky: String(risky) });
+                      }
+                      if (checked > 0) {
+                        return t("autoBewerb.deliverabilityMxOk", {
+                          checked: String(checked),
+                          total: String(total),
+                        });
+                      }
+                      return t("autoBewerb.deliverabilityMxPending");
+                    }
+                  }
+                })();
+                return (
+                  <li key={chk.id} className="flex items-start gap-1.5 leading-4">
+                    {chk.tone === "good" ? (
+                      <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-success" />
+                    ) : chk.tone === "bad" ? (
+                      <XCircle size={13} className="mt-0.5 shrink-0 text-danger" />
+                    ) : (
+                      <AlertTriangle size={13} className="mt-0.5 shrink-0 text-warning" />
+                    )}
+                    <span
+                      className={
+                        chk.tone === "bad"
+                          ? "font-semibold text-danger"
+                          : chk.tone === "warn"
+                            ? "text-ink-soft"
+                            : "text-muted"
+                      }
+                    >
+                      {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* 1-click Pre-Send MX Check + Deselect Risky actions */}
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void runMxCheck()}
+                disabled={mxChecking || shieldViews.length === 0}
+              >
+                {mxChecking ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <ShieldCheck size={13} />
+                )}
+                {mxChecking
+                  ? t("autoBewerb.deliverabilityMxChecking")
+                  : t("autoBewerb.deliverabilityMxButton")}
+              </Button>
+              {deliverabilityReport.riskyRecipientIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={deselectRiskyRecipients}
+                  className="inline-flex items-center gap-1 rounded-xl border border-danger/35 bg-danger-soft/55 px-2.5 py-1.5 text-[11px] font-bold text-danger transition-colors hover:bg-danger-soft"
+                >
+                  <Ban size={12} />
+                  {t("autoBewerb.deliverabilityMxDeselectRisky", {
+                    count: String(deliverabilityReport.riskyRecipientIds.length),
+                  })}
+                </button>
+              )}
+            </div>
+          </div>
 
           {/* Upgraded Live Sending Statistics (updates every 2s automatically) */}
           <div className="mt-5 rounded-2xl border border-line bg-surface-2/25 p-3.5">

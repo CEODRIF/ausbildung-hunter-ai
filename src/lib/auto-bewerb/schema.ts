@@ -383,6 +383,8 @@ export interface AutoBewerbSendPayload {
   html: string;
   text: string;
   attachments: Array<{ filename: string; mimeType: string; storagePath: string }>;
+  /** Optional sender display name ("Max Mustermann") used in MIME From header. */
+  fromName?: string;
 }
 
 // ---------------------------------------------------------------------------

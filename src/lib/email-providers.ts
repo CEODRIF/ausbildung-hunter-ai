@@ -21,6 +21,8 @@ export type EmailAttachment = {
 };
 export type SendEmailInput = {
   from: string;
+  /** Optional human display name shown in the From header ("Max Mustermann" <max@gmail.com>). */
+  fromName?: string;
   to: string;
   subject: string;
   html: string;
@@ -57,13 +59,85 @@ function escapeHeader(value: string) {
   return value.replace(/[\r\n]/g, " ");
 }
 
-function buildMime(input: SendEmailInput) {
+/** RFC 2047 Q/B-encoding for non-ASCII header values (German umlauts ä/ö/ü/ß,
+ *  em-dashes, etc.). Plain printable ASCII stays readable as-is; any non-ASCII
+ *  string is split into UTF-8 base64 encoded-words (<= 75 chars each) so
+ *  German mail gateways (Exchange, Hornetsecurity, GMX, Ionos) never flag
+ *  INVALID_HEADER_8BIT / SUBJECT_NEEDS_ENCODING. */
+export function encodeMimeHeaderWord(raw: string): string {
+  const clean = escapeHeader(raw).trim();
+  if (!clean) return "";
+  if (/^[\x20-\x7E]+$/.test(clean)) return clean;
+  // Split into safe UTF-8 chunks of at most 36 bytes (~48 base64 chars + 12 overhead <= 60).
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+  for (const ch of clean) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (currentBytes + chBytes > 36 && current) {
+      chunks.push(`=?UTF-8?B?${Buffer.from(current, "utf8").toString("base64")}?=`);
+      current = ch;
+      currentBytes = chBytes;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current) {
+    chunks.push(`=?UTF-8?B?${Buffer.from(current, "utf8").toString("base64")}?=`);
+  }
+  return chunks.join("\r\n ");
+}
+
+function formatFromHeader(email: string, displayName?: string): string {
+  const cleanEmail = escapeHeader(email).trim();
+  const cleanName = escapeHeader(displayName ?? "").replace(/["<>\\]/g, "").trim();
+  if (!cleanName) return cleanEmail;
+  if (/^[\x20-\x7E]+$/.test(cleanName)) {
+    return `"${cleanName}" <${cleanEmail}>`;
+  }
+  return `${encodeMimeHeaderWord(cleanName)} <${cleanEmail}>`;
+}
+
+function wrapBase64(buf: Buffer): string {
+  const b64 = buf.toString("base64");
+  return b64.match(/.{1,76}/g)?.join("\r\n") ?? "";
+}
+
+function encodeRfc2231Filename(filename: string): string {
+  return encodeURIComponent(escapeHeader(filename)).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+function asciiFallbackFilename(filename: string): string {
+  const clean = escapeHeader(filename)
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/Ä/g, "Ae")
+    .replace(/Ö/g, "Oe")
+    .replace(/Ü/g, "Ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^\x20-\x7E]/g, "_")
+    .replace(/["\\]/g, "_");
+  return clean || "attachment.pdf";
+}
+
+export function buildMime(input: SendEmailInput) {
   const boundary = `mixed_${randomBytes(12).toString("hex")}`;
   const alternative = `alt_${randomBytes(12).toString("hex")}`;
+  const senderDomain = input.from.includes("@")
+    ? input.from.split("@")[1]?.replace(/[^a-zA-Z0-9.-]/g, "") || "mail.local"
+    : "mail.local";
+  const messageId = `<${randomBytes(12).toString("hex")}.${Date.now()}@${senderDomain}>`;
   const lines = [
-    `From: ${escapeHeader(input.from)}`,
+    `From: ${formatFromHeader(input.from, input.fromName)}`,
     `To: ${escapeHeader(input.to)}`,
-    `Subject: ${escapeHeader(input.subject)}`,
+    `Subject: ${encodeMimeHeaderWord(input.subject)}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${messageId}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/mixed; boundary="${boundary}"`,
     "",
@@ -72,28 +146,28 @@ function buildMime(input: SendEmailInput) {
     "",
     `--${alternative}`,
     "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: 8bit",
+    "Content-Transfer-Encoding: base64",
     "",
-    input.text,
+    wrapBase64(Buffer.from(input.text, "utf8")),
     `--${alternative}`,
     "Content-Type: text/html; charset=UTF-8",
-    "Content-Transfer-Encoding: 8bit",
+    "Content-Transfer-Encoding: base64",
     "",
-    input.html,
+    wrapBase64(Buffer.from(input.html, "utf8")),
     `--${alternative}--`,
   ];
-  for (const attachment of input.attachments)
+  for (const attachment of input.attachments) {
+    const fallbackName = asciiFallbackFilename(attachment.filename);
+    const utf8Name = encodeRfc2231Filename(attachment.filename);
     lines.push(
       `--${boundary}`,
-      `Content-Type: ${attachment.mimeType}; name="${escapeHeader(attachment.filename)}"`,
-      `Content-Disposition: attachment; filename="${escapeHeader(attachment.filename)}"`,
+      `Content-Type: ${attachment.mimeType}; name="${fallbackName}"; name*=UTF-8''${utf8Name}`,
+      `Content-Disposition: attachment; filename="${fallbackName}"; filename*=UTF-8''${utf8Name}`,
       "Content-Transfer-Encoding: base64",
       "",
-      attachment.content
-        .toString("base64")
-        .match(/.{1,76}/g)
-        ?.join("\r\n") ?? "",
+      wrapBase64(attachment.content),
     );
+  }
   lines.push(`--${boundary}--`);
   return lines.join("\r\n");
 }

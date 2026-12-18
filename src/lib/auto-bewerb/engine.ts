@@ -56,6 +56,12 @@ import {
 } from "./schema";
 import { reserveSenderSlot, SENDER_SLOT_WAIT_BUDGET_MS } from "../email-rate-limit";
 import { AUTO_BEWERB_SENDING_WINDOW, isCampaignTimeInWindow, isSendingWindowOpen, nextWindowStartMs, windowLabel } from "./sending-window";
+import {
+  applyAntiFingerprintVariation,
+  computeBatchPacingOffsetsMs,
+  interleaveByRecipientDomain,
+  type BatchPacingMode,
+} from "./deliverability";
 import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "./cv-pdf";
 import {
   buildCoverLetterSubject,
@@ -2415,6 +2421,11 @@ export interface AutoBewerbSendInput {
    *  attempt is only claimable while its batch has been STARTED — the
    *  inter-batch gate (3:30 per account) owns the timing. */
   batchId?: string | null;
+  /** Optional anti-spam human-pacing timestamp (ISO) for staggered batch drip. */
+  nextAttemptAt?: string | null;
+  /** When true (multi-company batches), applies subtle formal German phrasing
+   *  variation so mail gateways never see byte-identical mass mailings. */
+  enableAntiFingerprint?: boolean;
   /**
    * Everything else (recipient, subject, account, attachments, body) comes
    * from the ONE global e-mail configuration (Step 6) or, on databases
@@ -2561,17 +2572,19 @@ export async function prepareAutoBewerbSend(
   };
   // Subject is plain text → substitute as-is.
   subject = substituteEmailTokens(subject, tokenValues).slice(0, 200);
-  // Body is HTML → substitute HTML-ESCAPED values, then sanitize (defense in
-  // depth: the stored body was already sanitized at save time).
-  const payloadHtml = sanitizeEmailHtml(
-    substituteEmailTokens(bodyText, {
-      candidate_name: escapeHtml(candidateName),
-      contact_person: escapeHtml(contactPerson),
-      company_name: escapeHtml(companyName),
-      greeting: escapeHtml(greeting),
-      position: escapeHtml(position),
-    }),
-  );
+  // Body is HTML → substitute HTML-ESCAPED values, apply subtle formal German
+  // anti-fingerprint variation for multi-company batches, then sanitize.
+  const substitutedHtml = substituteEmailTokens(bodyText, {
+    candidate_name: escapeHtml(candidateName),
+    contact_person: escapeHtml(contactPerson),
+    company_name: escapeHtml(companyName),
+    greeting: escapeHtml(greeting),
+    position: escapeHtml(position),
+  });
+  const variedHtml = input.enableAntiFingerprint
+    ? applyAntiFingerprintVariation(substitutedHtml, `${app.id}:${recipient}`)
+    : substitutedHtml;
+  const payloadHtml = sanitizeEmailHtml(variedHtml);
   const payloadText = htmlToText(payloadHtml);
 
   // Attachments: the GLOBAL document library. Every owned document in the
@@ -2746,6 +2759,7 @@ export async function prepareAutoBewerbSend(
     html: payloadHtml,
     text: payloadText,
     attachments: payloadAttachments,
+    ...(candidateName ? { fromName: candidateName } : {}),
   };
 
   // ATOMIC SEND-SLOT CLAIM (duplicate-send prevention, server-side): only ONE
@@ -2792,6 +2806,7 @@ export async function prepareAutoBewerbSend(
       payload,
       status: "queued",
       scheduled_at: scheduledAt,
+      ...(input.nextAttemptAt ? { next_attempt_at: input.nextAttemptAt } : {}),
     })
     .select("*")
     .single();
@@ -3005,6 +3020,7 @@ export async function dispatchAutoBewerbAttempt(
     const provider = await createEmailProvider(attempt.user_id, app.email_account_id, attempt.payload.attachments);
     const result = await provider.sendEmail({
       to: attempt.recipient_email,
+      ...(attempt.payload.fromName ? { fromName: attempt.payload.fromName } : {}),
       subject: attempt.subject,
       html: attempt.payload.html,
       text: attempt.payload.text,
@@ -3194,7 +3210,11 @@ export interface AutoBewerbBatchResult {
   */
 export async function createAutoBewerbBatch(
   userId: string,
-  input: { companyIds: string[]; schedule: AutoBewerbScheduleInput | null },
+  input: {
+    companyIds: string[];
+    schedule: AutoBewerbScheduleInput | null;
+    pacingMode?: BatchPacingMode;
+  },
 ): Promise<AutoBewerbBatchResult> {
   if (!(await hasAutoBewerbSchema())) return { ok: false, code: "schema_pending", message: "Die Datenbank der Bewerbungszentrale wird vorbereitet." };
   if (!(await getAutoBewerbBatchesProbe()).available) return { ok: false, code: "schema_pending", message: "Die Batch-Warteschlange wird vorbereitet (Migration ausstehend)." };
@@ -3314,6 +3334,11 @@ export async function createAutoBewerbBatch(
   // exact gap). Anything send-ready proceeds as its own subset.
   if (ready.length === 0) return { ok: false, code: "batch_not_ready", message: "Kein Unternehmen der Auswahl war versandbereit.", errors };
 
+  // Anti-spam Domain Interleaving: separate recipients sharing the same email
+  // domain (e.g. multiple branches @rewe.de / @edeka.de) so the queue never
+  // bursts back-to-back into the same corporate mail gateway.
+  const orderedReady = interleaveByRecipientDomain(ready, (r) => r.dest);
+
   // 5) The shared document library (attachment references for the snapshot):
   const { data: libraryAtts } = await admin
     .from("auto_bewerb_attachments")
@@ -3326,7 +3351,7 @@ export async function createAutoBewerbBatch(
   const { data: noRows } = await admin.from("auto_bewerb_batches").select("batch_no").eq("user_id", userId).order("batch_no", { ascending: false }).limit(1);
   const batchNo = (((noRows ?? []) as Array<{ batch_no: number }>)[0]?.batch_no ?? 0) + 1;
   let snapshot: AutoBewerbBatchSnapshot = {
-    items: ready.map(({ app, dest, cvName, letterName }) => ({
+    items: orderedReady.map(({ app, dest, cvName, letterName }) => ({
       companyId: app.id,
       company: app.company,
       position: String(app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || "").trim(),
@@ -3357,24 +3382,52 @@ export async function createAutoBewerbBatch(
   if (batchError || !batchRow) return { ok: false, code: "storage_error", message: "Der Batch konnte nicht gespeichert werden." };
   let batch = batchRow as unknown as AutoBewerbBatchRow;
 
+  // Anti-spam Human Random Pacing (Safe Drip / Morning Spread):
+  // Index 0 always sends immediately (offset = 0); subsequent attempts are
+  // staggered with human-like randomized delays via `next_attempt_at`.
+  // When an immediate batch is deferred to the next morning window, anchor the
+  // staggered offsets to that window's start so emails never clump at 07:30.
+  const effectivePacingMode: BatchPacingMode = input.pacingMode ?? "standard";
+  const pacingOffsetsMs = computeBatchPacingOffsetsMs(
+    orderedReady.length,
+    effectivePacingMode,
+    batch.id,
+  );
+  const willDeferToWindow =
+    !scheduledAt &&
+    effectivePacingMode !== "standard" &&
+    !isSendingWindowOpen() &&
+    !(await isAdmin());
+  const pacingBaseMs = scheduledAt
+    ? Date.parse(scheduledAt)
+    : willDeferToWindow
+      ? (nextWindowStartMs(Date.now()) ?? Date.now())
+      : Date.now();
+  const enableAntiFingerprint = orderedReady.length >= 2;
+
   // 7) Per-company preparation (renders the PDFs, claims the companies,
   //    creates the attempts with the batch reference). Bounded parallelism
   //    (4 workers) speeds up multi-company PDF rendering 3-4x while keeping
   //    result order deterministic and every sending rule untouched.
   const PREPARE_CONCURRENCY = 4;
-  const prepared: Array<AutoBewerbBatchItemResult> = new Array(ready.length);
+  const prepared: Array<AutoBewerbBatchItemResult> = new Array(orderedReady.length);
   let nextIdx = 0;
-  const workerCount = Math.min(PREPARE_CONCURRENCY, ready.length);
+  const workerCount = Math.min(PREPARE_CONCURRENCY, orderedReady.length);
   await Promise.all(
     Array.from({ length: workerCount }, async () => {
       for (;;) {
         const idx = nextIdx++;
-        if (idx >= ready.length) break;
-        const r = ready[idx];
+        if (idx >= orderedReady.length) break;
+        const r = orderedReady[idx];
+        const offsetMs = pacingOffsetsMs[idx] ?? 0;
+        const nextAttemptAt =
+          offsetMs > 0 ? new Date(pacingBaseMs + offsetMs).toISOString() : null;
         const res = await prepareAutoBewerbSend(userId, {
           companyId: r.app.id,
           schedule: input.schedule,
           batchId: batch.id,
+          nextAttemptAt,
+          enableAntiFingerprint,
         });
         prepared[idx] = {
           companyId: r.app.id,
