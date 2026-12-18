@@ -10,7 +10,6 @@
  * user confirms the preview — and then the server re-runs the identical
  * validation, so the client can never smuggle an unvalidated row in.
  */
-import * as XLSX from "xlsx";
 import {
   autoMapColumns,
   buildImportResult,
@@ -43,7 +42,10 @@ function isExcel(file: File): boolean {
 /** Read a CSV or Excel file into a cell matrix (first row = header). */
 export async function parseImportFile(file: File): Promise<ParsedFile> {
   if (isExcel(file)) {
-    const buffer = await file.arrayBuffer();
+    const [XLSX, buffer] = await Promise.all([
+      import("xlsx"),
+      file.arrayBuffer(),
+    ]);
     const workbook = XLSX.read(buffer);
     const firstSheetName = workbook.SheetNames[0];
     const sheet = firstSheetName ? workbook.Sheets[firstSheetName] : undefined;

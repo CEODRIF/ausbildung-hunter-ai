@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import { bulkDeleteScans } from "@/app/bewerbung-scanner/actions";
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
 

@@ -5,7 +5,7 @@ import { AlertTriangle, Check, CheckCircle2, Download, Eye, Loader2, Mail, Penci
 import { Button, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import type { AutoBewerbCompanyView, AutoBewerbLetter } from "@/lib/auto-bewerb/schema";
 import {
   getGenerationAllowanceAction,

@@ -19,7 +19,7 @@ import { useI18n } from "@/lib/i18n";
 import { useDismiss } from "@/lib/use-dismiss";
 import { Icon, type IconName } from "@/components/icon";
 import { UserAvatar } from "@/components/user-avatar";
-import { LANGUAGE_META, type Language } from "@/lib/i18n/dictionaries";
+import { LANGUAGE_META, type Language } from "@/lib/i18n/meta";
 
 const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/opportunities/saved", labelKey: "nav.savedOpportunities", icon: "bookmark" },

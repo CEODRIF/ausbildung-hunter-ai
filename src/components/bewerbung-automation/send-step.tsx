@@ -17,7 +17,7 @@ import {
   bewStartSend,
 } from "@/app/bewerbung-automation/actions";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import { computeSendPlan, isBewEmailComplete } from "@/lib/bewerbung-automation";
 import {
   formatScheduledLocal,

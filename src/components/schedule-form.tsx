@@ -2,8 +2,8 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { createSendGate } from "@/lib/send-gate";
-import { dictionaries, useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { useI18n } from "@/lib/i18n";
+import { localeForLang } from "@/lib/i18n/meta";
 import {
   SUPPORTED_TIMEZONES,
   formatScheduledLocal,
@@ -106,9 +106,18 @@ export function ScheduleForm({
    *  membership. Omitted/false → the window constraint applies. */
   adminBypass?: boolean;
 }) {
-  const { t, lang } = useI18n();
+  const { t, lang, dict } = useI18n();
   const locale = localeForLang(lang);
-  const months = dictionaries[lang].apps.schedule.months;
+  const months = useMemo(
+    () =>
+      dict?.apps.schedule.months ??
+      Array.from({ length: 12 }, (_, idx) =>
+        new Intl.DateTimeFormat(locale, { month: "long" }).format(
+          new Date(2026, idx, 1),
+        ),
+      ),
+    [dict, locale],
+  );
   // Effective window constraint: an administrator is unconstrained (the
   // server-side rule is `window open OR owner is admin`; this flag is UI
   // convenience only and never trusted for authorization).

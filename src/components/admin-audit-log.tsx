@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import { useI18n } from "@/lib/i18n";
 
 interface AuditEntry {

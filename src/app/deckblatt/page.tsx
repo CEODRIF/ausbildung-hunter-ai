@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
-import { DeckblattGenerator } from "@/components/deckblatt-generator";
+import dynamic from "next/dynamic";
 import { DeckblattComingSoon } from "@/components/deckblatt-coming-soon";
 import { DECKBLATT_COMING_SOON } from "@/lib/deckblatt/availability";
+
+const DeckblattGenerator = dynamic(() =>
+  import("@/components/deckblatt-generator").then((m) => m.DeckblattGenerator),
+);
 
 /**
  * /deckblatt — AI Deckblatt Generator.

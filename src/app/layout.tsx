@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from "next";
 import { Rubik } from "next/font/google";
 import "./globals.css";
 import { I18nProvider } from "@/lib/i18n";
-import { langPreloadScript } from "@/lib/i18n/core";
+import { dictionaries } from "@/lib/i18n/dictionaries";
+import { dirForLang, langPreloadScript } from "@/lib/i18n/meta";
+import { getRequestLang } from "@/lib/i18n/server";
 import { themePreloadScript } from "@/lib/theme";
 
 /** Single self-hosted family for every supported language: Rubik covers
@@ -50,11 +52,21 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // Server-resolve the active UI language once and pass ONLY that single
+  // dictionary to the client provider — keeping the other 3 languages out of
+  // the browser JS bundle (~75% smaller i18n payload on every page).
+  const initialLang = await getRequestLang();
+  const initialDict = dictionaries[initialLang];
+
   return (
-    <html lang="de" className={rubik.variable}>
+    <html
+      lang={initialLang}
+      dir={dirForLang(initialLang)}
+      className={rubik.variable}
+    >
       <head>
         {/* Apply the persisted theme (or OS preference) and language/RTL
             direction BEFORE first paint — prevents flash of wrong theme
@@ -63,7 +75,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: langPreloadScript() }} />
       </head>
       <body>
-        <I18nProvider>{children}</I18nProvider>
+        <I18nProvider initialLang={initialLang} initialDict={initialDict}>
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

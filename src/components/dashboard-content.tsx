@@ -25,7 +25,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   localeForLang,
   type TranslateVars,
-} from "@/lib/i18n/core";
+} from "@/lib/i18n/meta";
 
 type T = (path: string, vars?: TranslateVars) => string;
 

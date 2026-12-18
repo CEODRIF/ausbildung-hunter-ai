@@ -6,7 +6,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import type { CvDocument } from "@/lib/templates/cv";
 import { isPhotoRef } from "@/lib/auto-bewerb/profile-photo";
 import { verifyCvAgainstAd, type CvVerificationReport } from "@/lib/auto-bewerb/cv-verification";

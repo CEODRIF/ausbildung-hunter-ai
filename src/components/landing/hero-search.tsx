@@ -34,7 +34,7 @@ import {
   type FormEvent,
 } from "react";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 
 const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 300;

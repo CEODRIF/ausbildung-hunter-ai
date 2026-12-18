@@ -19,11 +19,10 @@ import {
   type ToastKind,
 } from "./shared";
 import { Step1Cv } from "./step1-cv";
-import { Step2Companies } from "./step2-companies";
 
-// Steps 3-7 are only reached by walking the wizard — their chunks (CV
-// generation, cover letter, the e-mail rich editor, the PDF review) load on
-// demand so the center's FIRST paint (steps 1-2) stays fast. Same components,
+// Steps 2-7 are only reached by walking the wizard — their chunks (companies,
+// documents, CV generation, cover letter, e-mail rich editor, PDF review) load
+// on demand so the center's FIRST paint (step 1) stays fast. Same components,
 // same behavior; only the load timing changes.
 const stepFallback = (
   <div className="space-y-3">
@@ -31,6 +30,10 @@ const stepFallback = (
     <Skeleton className="h-24 w-full rounded-2xl" />
     <Skeleton className="h-10 w-2/3 rounded-2xl" />
   </div>
+);
+const Step2Companies = dynamic(
+  () => import("./step2-companies").then((m) => m.Step2Companies),
+  { loading: () => stepFallback },
 );
 const Step3Documents = dynamic(
   () => import("./step3-documents").then((m) => m.Step3Documents),

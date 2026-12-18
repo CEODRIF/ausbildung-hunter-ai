@@ -11,7 +11,6 @@
  *  - Optional subtle AI-generated backdrop texture blended harmoniously
  *  - Direct lossless DIN A4 PDF export via `pdf-lib` (595.28 × 841.89 pt)
  */
-import { PDFDocument } from "pdf-lib";
 import {
   DECKBLATT_A4_HEIGHT,
   DECKBLATT_A4_WIDTH,
@@ -2073,6 +2072,7 @@ export async function exportDeckblattStudioPdf(
     pngBytes[i] = binaryString.charCodeAt(i);
   }
 
+  const { PDFDocument } = await import("pdf-lib");
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`Deckblatt — ${payload.fullName || "Bewerbung"}`);
   pdfDoc.setAuthor(payload.fullName || "AusbildungsWeg");

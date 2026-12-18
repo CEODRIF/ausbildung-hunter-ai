@@ -47,7 +47,7 @@ import {
   type SentOpportunityMatchers,
 } from "@/lib/opportunities/sent-status";
 import { useI18n } from "@/lib/i18n";
-import { localeForLang } from "@/lib/i18n/core";
+import { localeForLang } from "@/lib/i18n/meta";
 import {
   QuotaIndicator,
   makeQuotaLabels,
