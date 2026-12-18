@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   Ban,
   Building2,
   CalendarClock,
@@ -16,7 +15,6 @@ import {
   List,
   Loader2,
   Paperclip,
-  Radio,
   RotateCcw,
   Search,
   Send,
@@ -45,8 +43,6 @@ import type {
 import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
 import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
 import {
-  SAFE_PACING_MAX_SECONDS,
-  SAFE_PACING_MIN_SECONDS,
   estimateBatchDurationMinutes,
   evaluateDeliverabilityShield,
   type RecipientDeliverabilityResult,
@@ -161,7 +157,6 @@ export function Step7Review() {
   // visible with an unmistakable green "Sent" badge in the list without
   // leaking historical collapsed Send History rows.
   const [sessionSent, setSessionSent] = useState<AutoBewerbSendHistoryItem[]>([]);
-  const [livePulse, setLivePulse] = useState(false);
   const [mxResults, setMxResults] = useState<Record<string, RecipientDeliverabilityResult>>({});
   const [mxChecking, setMxChecking] = useState(false);
 
@@ -263,7 +258,6 @@ export function Step7Review() {
             sendingWindow: data.sendingWindow ?? prev.sendingWindow,
           };
         });
-        setLivePulse((p) => !p);
       } catch {
         // Silent background poll: keep current UI state on transient hiccup.
       } finally {
@@ -755,70 +749,18 @@ export function Step7Review() {
 
   return (
     <div className="space-y-4">
-      {/* Unified Command & Rules Header (replaces 4 stacked loose banners) */}
-      <div className="rounded-3xl border border-accent/30 bg-surface p-4 shadow-[var(--shadow-card)] sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="flex items-center gap-2 text-sm font-bold text-ink">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft/70 text-accent">
-                <ShieldCheck size={15} />
-              </span>
-              {t("autoBewerb.rulesTitle")}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
-              <Clock size={12} aria-hidden="true" />
-              {t("autoBewerb.rulesInterval", {
-                n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
-              <CalendarClock size={12} aria-hidden="true" />
-              {t("autoBewerb.rulesWindow", { label: windowLabel() })}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
-              <Ban size={12} aria-hidden="true" />
-              {t("autoBewerb.rulesNoDuplicates")}
-            </span>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-soft/40 px-2.5 py-1 text-[11px] font-bold text-success">
-            <Radio size={12} className={livePulse ? "animate-pulse" : ""} aria-hidden="true" />
-            {t("autoBewerb.liveSyncBadge")}
+      {/* Slim contextual notice ONLY when sending window is closed for regular users */}
+      {ws.sendingWindow && !ws.sendingWindow.open && !ws.isAdmin && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-2.5 text-xs text-muted shadow-[var(--shadow-card)]">
+          <Clock size={14} className="shrink-0 text-accent" aria-hidden="true" />
+          <span>
+            {t("autoBewerb.windowBannerClosed", {
+              label: ws.sendingWindow.label,
+              time: ws.sendingWindow.nextStartMs ? formatWindowTime(ws.sendingWindow.nextStartMs, locale) : "–",
+            })}
           </span>
         </div>
-
-        {/* Compact status strip: sending window / admin bypass + draft guarantee */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            {ws.sendingWindow && (
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${
-                  ws.sendingWindow.open
-                    ? "bg-success-soft/60 text-success"
-                    : "bg-surface-2 text-muted"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 rounded-full ${ws.sendingWindow.open ? "bg-success" : "bg-faint"}`}
-                />
-                {ws.sendingWindow.open
-                  ? t("autoBewerb.windowBannerOpen", { label: ws.sendingWindow.label })
-                  : t("autoBewerb.windowBannerClosed", {
-                      label: ws.sendingWindow.label,
-                      time: ws.sendingWindow.nextStartMs ? formatWindowTime(ws.sendingWindow.nextStartMs, locale) : "–",
-                    })}
-              </span>
-            )}
-            {ws.isAdmin === true && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 font-semibold text-success">
-                {t("autoBewerb.adminWindowNote")}
-              </span>
-            )}
-          </div>
-          <span className="text-[11px] text-faint">{t("autoBewerb.draftNote")}</span>
-        </div>
-      </div>
+      )}
 
       {hasActiveBackgroundSending && (
         <div
@@ -1324,143 +1266,38 @@ export function Step7Review() {
             </div>
           )}
 
-          {/* Inbox Deliverability Shield (Anti-Spam Score, Human Pacing, MX Check) */}
+          {/* Compact 1-row Inbox Protection & optional email verification */}
           <div
             data-testid="step7-deliverability-shield"
-            className="mt-5 rounded-2xl border border-accent/25 bg-gradient-to-br from-accent-soft/20 via-surface to-surface p-3.5"
+            className="mt-4 rounded-2xl border border-line bg-surface-2/35 px-3.5 py-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-                  <ShieldCheck size={15} />
+              <div className="flex min-w-0 items-center gap-2">
+                <ShieldCheck size={15} className="shrink-0 text-success" aria-hidden="true" />
+                <span className="truncate text-xs font-bold text-ink">
+                  {t("autoBewerb.deliverabilityTitle")}
                 </span>
-                <div>
-                  <p className="text-xs font-bold text-ink">{t("autoBewerb.deliverabilityTitle")}</p>
-                  <p className="text-[10px] leading-4 text-muted">{t("autoBewerb.deliverabilitySubtitle")}</p>
-                </div>
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                    deliverabilityReport.grade === "excellent"
+                      ? "border-success/35 bg-success-soft/60 text-success"
+                      : deliverabilityReport.grade === "good"
+                        ? "border-accent/35 bg-accent-soft/60 text-accent"
+                        : "border-warning/40 bg-warning-soft/60 text-warning"
+                  }`}
+                >
+                  {deliverabilityReport.score}/100
+                </span>
               </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                  deliverabilityReport.grade === "excellent"
-                    ? "border-success/35 bg-success-soft/60 text-success"
-                    : deliverabilityReport.grade === "good"
-                      ? "border-accent/35 bg-accent-soft/60 text-accent"
-                      : "border-warning/40 bg-warning-soft/60 text-warning"
-                }`}
-              >
-                <span>{deliverabilityReport.score}/100</span>
-                <span>·</span>
-                <span>
-                  {deliverabilityReport.grade === "excellent"
-                    ? t("autoBewerb.deliverabilityGradeExcellent")
-                    : deliverabilityReport.grade === "good"
-                      ? t("autoBewerb.deliverabilityGradeGood")
-                      : t("autoBewerb.deliverabilityGradeNeedsAttention")}
-                </span>
-              </span>
-            </div>
-
-            {/* Unified always-on Inbox-Safe cadence (no confusing multi-mode toggles) */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-soft/35 px-3 py-2 text-[11px]">
-              <span className="flex items-center gap-1.5 font-bold text-success">
-                <CheckCircle2 size={13} className="shrink-0" />
-                {t("autoBewerb.deliverabilityPacingSafeDrip")}
-              </span>
               {estimatedBatchMin > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-ink-soft">
-                  <Clock size={11} className="text-accent" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted">
+                  <Clock size={11} className="text-accent" aria-hidden="true" />
                   ~{estimatedBatchMin} min
                 </span>
               )}
             </div>
 
-            {/* Live checklist */}
-            <ul className="mt-3 space-y-1.5 text-[11px]">
-              {deliverabilityReport.checks.map((chk) => {
-                const label = (() => {
-                  switch (chk.id) {
-                    case "pacing":
-                      return chk.tone === "good"
-                        ? t("autoBewerb.deliverabilityCheckPacingGood")
-                        : t("autoBewerb.deliverabilityCheckPacingWarn");
-                    case "variation":
-                      return t("autoBewerb.deliverabilityCheckVariation");
-                    case "attachments":
-                      return chk.tone === "good"
-                        ? t("autoBewerb.deliverabilityCheckAttachmentsGood", {
-                            mb: String(chk.meta?.mb ?? 0),
-                          })
-                        : t("autoBewerb.deliverabilityCheckAttachmentsWarn", {
-                            mb: String(chk.meta?.mb ?? 0),
-                          });
-                    case "subject":
-                      return chk.tone === "good"
-                        ? t("autoBewerb.deliverabilityCheckSubjectGood")
-                        : t("autoBewerb.deliverabilityCheckSubjectWarn");
-                    case "links":
-                      return chk.tone === "good"
-                        ? t("autoBewerb.deliverabilityCheckLinksGood")
-                        : t("autoBewerb.deliverabilityCheckLinksWarn", {
-                            count: String(chk.meta?.count ?? 0),
-                          });
-                    case "daily_volume":
-                      return chk.tone === "good"
-                        ? t("autoBewerb.deliverabilityCheckVolumeGood", {
-                            total: String(chk.meta?.total ?? 0),
-                          })
-                        : t("autoBewerb.deliverabilityCheckVolumeWarn", {
-                            total: String(chk.meta?.total ?? 0),
-                          });
-                    case "domains":
-                      return Number(chk.meta?.shared ?? 0) > 0
-                        ? t("autoBewerb.deliverabilityCheckDomainsGood", {
-                            shared: String(chk.meta?.shared ?? 0),
-                          })
-                        : t("autoBewerb.deliverabilityCheckDomainsNone");
-                    case "mx": {
-                      const risky = Number(chk.meta?.risky ?? 0);
-                      const checked = Number(chk.meta?.checked ?? 0);
-                      const total = Number(chk.meta?.total ?? 0);
-                      if (risky > 0) {
-                        return t("autoBewerb.deliverabilityMxRisky", { risky: String(risky) });
-                      }
-                      if (checked > 0) {
-                        return t("autoBewerb.deliverabilityMxOk", {
-                          checked: String(checked),
-                          total: String(total),
-                        });
-                      }
-                      return t("autoBewerb.deliverabilityMxPending");
-                    }
-                  }
-                })();
-                return (
-                  <li key={chk.id} className="flex items-start gap-1.5 leading-4">
-                    {chk.tone === "good" ? (
-                      <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-success" />
-                    ) : chk.tone === "bad" ? (
-                      <XCircle size={13} className="mt-0.5 shrink-0 text-danger" />
-                    ) : (
-                      <AlertTriangle size={13} className="mt-0.5 shrink-0 text-warning" />
-                    )}
-                    <span
-                      className={
-                        chk.tone === "bad"
-                          ? "font-semibold text-danger"
-                          : chk.tone === "warn"
-                            ? "text-ink-soft"
-                            : "text-muted"
-                      }
-                    >
-                      {label}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {/* 1-click Pre-Send MX Check + Deselect Risky actions */}
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -1491,23 +1328,25 @@ export function Step7Review() {
             </div>
           </div>
 
-          {/* Upgraded Live Sending Statistics (updates every 2s automatically) */}
-          <div className="mt-5 rounded-2xl border border-line bg-surface-2/25 p-3.5">
+          {/* Clean Essential Stats (4 clear numbers instead of 6 overlapping boxes) */}
+          <div className="mt-4 rounded-2xl border border-line bg-surface-2/25 p-3.5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wide text-ink">
                 {t("autoBewerb.statsTitle")}
               </p>
-              <span className="inline-flex items-center gap-1 rounded-full bg-success-soft/60 px-2 py-0.5 text-[10px] font-bold text-success">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" aria-hidden="true" />
-                {t("autoBewerb.liveSyncBadge")}
-              </span>
+              {hasActiveBackgroundSending && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-success-soft/60 px-2 py-0.5 text-[10px] font-bold text-success">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" aria-hidden="true" />
+                  {t("autoBewerb.liveSyncBadge")}
+                </span>
+              )}
             </div>
 
             {ws.companies.length === 0 && (ws.sendHistory?.length ?? 0) > 0 && (
               <p className="mt-1 text-[11px] leading-4 text-muted">{t("autoBewerb.sentAutoRemovedNote")}</p>
             )}
 
-            {/* Live progress bar when emails are actively processing or sent today */}
+            {/* Live progress bar when emails are actively processing */}
             {activePipelineTotal > 0 && (
               <div className="mt-2.5">
                 <div className="flex items-center justify-between text-[11px] text-muted">
@@ -1523,39 +1362,37 @@ export function Step7Review() {
               </div>
             )}
 
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <StatTile
+                label={t("autoBewerb.statsSentToday")}
+                value={ws.sendStats.sentToday ?? 0}
+                tone={(ws.sendStats.sentToday ?? 0) > 0 ? "success" : "neutral"}
+              />
+              <StatTile
+                label={t("autoBewerb.statsProcessing")}
+                value={(ws.sendStats.processing ?? 0) + (ws.sendStats.scheduled ?? 0)}
+                tone={
+                  (ws.sendStats.processing ?? 0) + (ws.sendStats.scheduled ?? 0) > 0
+                    ? "running"
+                    : "neutral"
+                }
+              />
+              <StatTile
+                label={t("autoBewerb.statsFailed")}
+                value={ws.sendStats.failed ?? 0}
+                tone={(ws.sendStats.failed ?? 0) > 0 ? "danger" : "neutral"}
+              />
               <StatTile
                 label={t("autoBewerb.statsReserved")}
                 value={`${cap.reserved} / ${cap.capacity}`}
                 hint={t("autoBewerb.capacityAvailable", { count: Math.max(0, cap.available) })}
               />
-              <StatTile
-                label={t("autoBewerb.statsSentToday")}
-                value={ws.sendStats.sentToday}
-                tone={ws.sendStats.sentToday > 0 ? "success" : "neutral"}
-              />
-              <StatTile
-                label={t("autoBewerb.statsProcessing")}
-                value={ws.sendStats.processing}
-                tone={ws.sendStats.processing > 0 ? "running" : "neutral"}
-              />
-              <StatTile
-                label={t("autoBewerb.statsScheduled")}
-                value={ws.sendStats.scheduled}
-                tone={ws.sendStats.scheduled > 0 ? "warning" : "neutral"}
-              />
-              <StatTile
-                label={t("autoBewerb.statsFailed")}
-                value={ws.sendStats.failed}
-                tone={ws.sendStats.failed > 0 ? "danger" : "neutral"}
-              />
-              <StatTile label={t("autoBewerb.statsTotalToday")} value={ws.sendStats.totalToday} />
             </div>
           </div>
 
           {/* Results of the last accepted batch */}
           {(results || batchErrors) && (
-            <div className="mt-5">
+            <div className="mt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wide text-faint">
                   {t("autoBewerb.resultsTitle")}
@@ -1616,77 +1453,6 @@ export function Step7Review() {
               )}
             </div>
           )}
-
-          {/* Compact read-only Sending Settings + Smart Sending policy */}
-          <div className="mt-5">
-            <p className="text-xs font-bold uppercase tracking-wide text-faint">
-              {t("autoBewerb.settingsTitle")}
-            </p>
-            <dl className="mt-2 divide-y divide-line rounded-2xl border border-line bg-surface-2/30 px-3.5 text-xs">
-              <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsInterval")}</dt>
-                <dd className="text-end font-bold text-ink">
-                  {t("autoBewerb.settingsIntervalValue", {
-                    n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
-                    range: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
-                  })}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsWindow")}</dt>
-                <dd className="text-end font-bold text-ink">{windowLabel()}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-3 py-2">
-                <dt className="shrink-0 text-muted">{t("autoBewerb.settingsDedup")}</dt>
-                <dd className="text-end font-bold text-ink">{t("autoBewerb.settingsDedupValue")}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="mt-4 rounded-2xl border border-line bg-surface-2/25 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wide text-faint">
-                {t("autoBewerb.smartSendingTitle")}
-              </p>
-              <span className="rounded-full border border-success/40 bg-success-soft/50 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-success">
-                {t("autoBewerb.smartSendingAlwaysOn")}
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-              <span className="text-xs font-bold text-success">{t("autoBewerb.smartSendingEnabled")}</span>
-            </div>
-            <p className="mt-1 text-[11px] leading-4 text-muted">{t("autoBewerb.smartSendingDesc")}</p>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  [
-                    t("autoBewerb.smartSendingMinInterval"),
-                    t("autoBewerb.smartSendingSeconds", {
-                      n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
-                    }),
-                  ],
-                  [
-                    t("autoBewerb.smartSendingRecommended"),
-                    t("autoBewerb.smartSendingSeconds", {
-                      n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
-                    }),
-                  ],
-                  [
-                    t("autoBewerb.smartSendingAllowedMin"),
-                    t("autoBewerb.smartSendingSeconds", { n: String(SAFE_PACING_MIN_SECONDS) }),
-                  ],
-                ] as Array<[string, string]>
-              ).map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-line bg-surface-2/50 px-2.5 py-2">
-                  <p className="truncate text-[9px] font-bold uppercase tracking-[0.1em] text-faint">{label}</p>
-                  <p className="mt-0.5 text-xs font-bold text-ink">{value}</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] leading-4 text-faint">{t("autoBewerb.smartSendingFootnote")}</p>
-            <p className="mt-0.5 text-[11px] leading-4 text-faint">{t("autoBewerb.smartSendingInterBatch")}</p>
-          </div>
         </section>
       </div>
 

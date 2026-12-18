@@ -223,11 +223,10 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
       ],
       stats: { sentToday: 2, scheduled: 1, processing: 0, totalToday: 5, failed: 0 },
     }));
-    // --- Zone 1: the rules banner with the REAL enforced values only ---
-    expect(screen.getByText("Versand-Regeln (sicher & realistisch)")).toBeInTheDocument();
-    expect(screen.getByText("Mindestens 15–28 Sekunden Abstand")).toBeInTheDocument();
-    expect(screen.getByText("Sende-Fenster 07:30–10:30 Europe/Berlin")).toBeInTheDocument();
-    expect(screen.getByText("Keine doppelten Sendungen")).toBeInTheDocument();
+    // --- Zone 1: cluttered top Rules / Smart Sending / duplicate Settings boxes are removed ---
+    expect(screen.queryByText("Versand-Regeln (sicher & realistisch)")).toBeNull();
+    expect(screen.queryByText("Versand-Einstellungen")).toBeNull();
+    expect(screen.queryByText("Smart Sending")).toBeNull();
     // The system has no per-hour / per-day counters — no fake limits:
     expect(screen.queryByText(/pro Stunde/)).toBeNull();
     expect(screen.queryByText(/Tageslimit/)).toBeNull();
@@ -248,21 +247,11 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     expect(screen.getByRole("button", { name: "Zeitlich planen" })).toBeInTheDocument();
     // Single unified Inbox-Safe mode: zero multi-mode pacing toggles exposed.
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    // Real, read-only sending settings (enforced 15–28 s + the window):
-    expect(screen.getByText("Versand-Einstellungen")).toBeInTheDocument();
-    expect(screen.getByText("15–28 Sekunden (erlaubt 15–28)")).toBeInTheDocument();
-    expect(screen.getByText("07:30–10:30 Europe/Berlin")).toBeInTheDocument();
-    expect(screen.getByText("werden serverseitig verhindert")).toBeInTheDocument();
-    // Smart Sending policy (compact, still present, enforced 15–28 s constants):
-    expect(screen.getByText("Smart Sending")).toBeInTheDocument();
-    expect(screen.getByText("IMMER AN")).toBeInTheDocument();
-    expect(screen.getAllByText("15–28 Sekunden").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("15 Sekunden")).toBeInTheDocument();
-    expect(screen.getByText(/3 Minuten 30 Sekunden/)).toBeInTheDocument();
-    // Statistics from persisted data (batch-independent):
+    // Compact 1-row deliverability shield stays present without the 8-bullet technical wall:
+    expect(screen.getByTestId("step7-deliverability-shield")).toBeInTheDocument();
+    // Essential statistics from persisted data (4 clean tiles):
     expect(screen.getByText("Versand-Statistik")).toBeInTheDocument();
     expect(screen.getByText("Heute gesendet")).toBeInTheDocument();
-    expect(screen.getByText("Heute gesamt")).toBeInTheDocument();
     expect(screen.getAllByText("2").length).toBeGreaterThanOrEqual(1);
     // --- Zone 3: Versand-Historie (collapsible single-row header with arrow) —
     // numbered title, subtitle, REAL summary badges visible on the collapsed row,
@@ -488,11 +477,12 @@ describe("Step 7 legacy mode (batchesSupported = false, migration pending)", () 
     // Spec §9: capacity + sending statistics are visible in ALL modes
     // (they derive from persisted counters, not from the batch queue):
     expect(screen.getByText("Versand-Statistik")).toBeInTheDocument();
-    // 99 renders in every counter tile (sent today / scheduled / processing / total):
-    expect(screen.getAllByText("99").length).toBeGreaterThanOrEqual(4);
+    // Sent today (99) and combined processing+scheduled (198) render cleanly:
+    expect(screen.getByText("99")).toBeInTheDocument();
+    expect(screen.getByText("198")).toBeInTheDocument();
     expect(screen.queryByText("Batch #1")).toBeNull();
-    // Smart Sending policy still shown (platform-wide):
-    expect(screen.getByText("Smart Sending")).toBeInTheDocument();
+    expect(screen.queryByText("Smart Sending")).toBeNull();
+    expect(screen.getByTestId("step7-deliverability-shield")).toBeInTheDocument();
     // The legacy send path is intact (per-company isolation, explicit confirm):
     fireEvent.click(screen.getByLabelText("Firma A GmbH"));
     expect(screen.getByText("1 von 1 bereit")).toBeInTheDocument();
