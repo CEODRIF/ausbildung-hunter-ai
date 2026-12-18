@@ -136,14 +136,6 @@ const NAV_SECTIONS: NavSection[] = [
       { labelKey: "nav.templates", href: "/dashboard/templates", icon: "file" },
       { labelKey: "nav.coverLetter", href: "/dashboard/cover-letter", icon: "send" },
       { labelKey: "nav.deckblattStudio", href: "/dashboard/deckblatt", icon: "spark" },
-      // HIDDEN FROM NAVIGATION (product decision, 2026-11): Deckblatt AI
-      // stays fully functional at /deckblatt (route, components, APIs
-      // untouched) — it is simply not offered in the menu anymore.
-      {
-        labelKey: "nav.bewerbungAutomation",
-        href: "/bewerbung-automation",
-        icon: "paperclip",
-      },
     ],
   },
   {
@@ -241,10 +233,6 @@ interface PageHeading {
 
 const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: PageHeading }> = [
   {
-    match: (p) => p === "/wohnen",
-    heading: { titleKey: "guides.page.landTitle", subtitleKey: "guides.page.landSubtitle" },
-  },
-  {
     match: (p) => p === "/dashboard/templates",
     heading: { titleKey: "pages.templates.title", subtitleKey: "pages.templates.subtitle" },
   },
@@ -257,17 +245,6 @@ const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: Page
     heading: {
       titleKey: "pages.deckblattStudio.title",
       subtitleKey: "pages.deckblattStudio.subtitle",
-    },
-  },
-  {
-    match: (p) => p === "/deckblatt" || p.startsWith("/deckblatt/"),
-    heading: { titleKey: "pages.deckblatt.title", subtitleKey: "pages.deckblatt.subtitle" },
-  },
-  {
-    match: (p) => p === "/bewerbung-automation" || p.startsWith("/bewerbung-automation/"),
-    heading: {
-      titleKey: "pages.bewerbungAutomation.title",
-      subtitleKey: "pages.bewerbungAutomation.subtitle",
     },
   },
   {

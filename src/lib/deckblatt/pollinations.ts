@@ -45,7 +45,15 @@ import "server-only";
  *                                NOT retried (deterministic failure).
  */
 import { deflateSync } from "node:zlib";
-import type { DeckblattStyle } from "./styles";
+
+export interface DeckblattStyle {
+  layout: {
+    base: {
+      top: string;
+      bottom: string;
+    };
+  };
+}
 
 const POLLINATIONS_EDITS_URL = "https://gen.pollinations.ai/v1/images/edits";
 const POLLINATIONS_MODEL = "openai/gpt-image-2";

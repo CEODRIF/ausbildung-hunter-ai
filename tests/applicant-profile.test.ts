@@ -55,7 +55,6 @@ interface DB {
 const TODAY = new Date().toISOString().slice(0, 10);
 const USER = "user-1";
 const OTHER = "user-2";
-const CAMPAIGN = "camp-1";
 
 function freshDb(): DB {
   return {
@@ -712,123 +711,10 @@ describe("ensureLetterPdf — full-profile gate, historical immutability", () =>
 });
 
 /* ------------------------------------------------------------------ *
- * D. Engine — server-side enforcement of the mandatory profile
- * ------------------------------------------------------------------ */
-
-const { generateBewLetters, processBewSendBatch } = await import("@/lib/bewerbung-engine");
-const { updateApplicantProfile } = await import("@/app/settings/profile/actions");
-
-function seedCampaign(over: Partial<Row> = {}) {
-  db.bew_campaigns.push({
-    id: CAMPAIGN,
-    user_id: USER,
-    email_account_id: "acct-1",
-    purpose: "ausbildung",
-    status: "draft",
-    requested_count: 1,
-    usage_date: TODAY,
-    created_at: new Date().toISOString(),
-    started_at: null,
-    completed_at: null,
-    email_subject: "Bewerbung bei {{company_name}}",
-    email_body_html: "<p>Meine Bewerbung.</p>",
-    ...over,
-  });
-}
-
-function seedApp(seq: number, over: Partial<Row> = {}) {
-  db.bew_applications.push({
-    id: `app-${seq}`,
-    campaign_id: CAMPAIGN,
-    user_id: USER,
-    seq,
-    company_name: `Firma ${seq}`,
-    contact_name: null,
-    company_email: `jobs${seq}@firma${seq}.de`,
-    company_address: null,
-    subject: "",
-    body_html: "",
-    body_text: "",
-    status: "pending",
-    error_code: null,
-    error_message: null,
-    attempt_count: 0,
-    next_attempt_at: null,
-    provider_message_id: null,
-    sent_at: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    ...over,
-  });
-}
-
-function profileObject(): any {
-  const row = db.profiles.find((p) => p.id === USER)!;
-  return {
-    id: USER,
-    full_name: row.full_name,
-    email: row.email,
-    street: row.street,
-    postal_code: row.postal_code,
-    city: row.city,
-    country: row.country,
-    phone: row.phone,
-    account_status: "active",
-  };
-}
-
-describe("engine gates — the mandatory profile is enforced server-side", () => {
-  it("generateBewLetters BLOCKS with PROFILE_INCOMPLETE: no claim, no AI, no PDF", async () => {
-    seedCampaign();
-    seedApp(1);
-    db.profiles.find((p) => p.id === USER)!.city = "";
-    const aiBefore = db.aiRemaining;
-    await expect(generateBewLetters(USER, CAMPAIGN, profileObject())).rejects.toThrow(
-      "PROFILE_INCOMPLETE",
-    );
-    expect(db.bew_applications[0].status).toBe("pending"); // never claimed
-    expect(db.aiRemaining).toBe(aiBefore); // no AI call
-    expect(db.storage.uploadCount).toBe(0); // no PDF
-  });
-
-  it("generateBewLetters proceeds with a complete profile — the PDF carries the full header", async () => {
-    seedCampaign();
-    seedApp(1);
-    db.aiScripts = ["Mein KI-Text für die Firma."];
-    const result = await generateBewLetters(USER, CAMPAIGN, profileObject());
-    expect(result.generated).toBe(1);
-    expect(result.failed).toBe(0);
-    expect(db.bew_applications[0].status).toBe("generated");
-    const bytes = db.storage.objects.get(letterPdfStoragePath(USER, "app-1"));
-    expect(bytes).toBeDefined();
-    const flat = (await extractPdfText(bytes!)).replace(/\s+/g, " ");
-    expect(flat).toContain("MAX MUSTERMANN");
-    expect(flat).toContain("Musterstraße 12");
-    expect(flat).toContain("12345 Berlin");
-    expect(flat).toContain("Deutschland");
-    expect(flat).toContain("max@example.de");
-    expect(flat).toContain("+49 151 2345678");
-  }, 60000);
-
-  it("a send drain stops with profile-incomplete (no claim, no quota move, no send)", async () => {
-    seedCampaign({ status: "sending", started_at: new Date().toISOString() });
-    seedApp(1, { status: "queued" });
-    db.bew_applications[0].body_html = "<p>Sehr geehrte Damen und Herren,</p><p>Text.</p><p>Mit freundlichen Grüßen</p><p>Max Mustermann</p>";
-    db.profiles.find((p) => p.id === USER)!.phone = " ";
-    db.daily_usage[0].emails_reserved = 1;
-    db.sendScripts = [() => ({ ok: true as const, id: "must-not-send" })];
-    const result = await processBewSendBatch(USER, CAMPAIGN, 5);
-    expect(result.stop).toBe("profile-incomplete");
-    expect(result.processed).toBe(0);
-    expect(db.sendLog).toHaveLength(0);
-    expect(db.bew_applications[0].status).toBe("queued"); // never claimed
-    expect(db.daily_usage[0].emails_reserved).toBe(1); // untouched
-  });
-});
-
-/* ------------------------------------------------------------------ *
  * E. Settings action — save/retrieve, all-or-nothing, ownership
  * ------------------------------------------------------------------ */
+
+const { updateApplicantProfile } = await import("@/app/settings/profile/actions");
 
 describe("updateApplicantProfile — the settings server action", () => {
   const V = {

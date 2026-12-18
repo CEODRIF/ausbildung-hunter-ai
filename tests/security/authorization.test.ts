@@ -55,9 +55,6 @@ const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/billing/webhook/route.ts": "provider webhook (signature-verified)",
   "src/app/api/email/callback/[provider]/route.ts":
     "OAuth redirect target (state-verified, session-scoped)",
-  "src/app/api/internal/email-worker/route.ts": "shared-secret worker endpoint",
-  "src/app/api/internal/email-worker/claim/route.ts":
-    "shared-secret worker endpoint",
   "src/app/api/internal/storage-reconcile/route.ts":
     "shared-secret maintenance endpoint",
 };
@@ -124,8 +121,6 @@ describe("identity is never taken from the request", () => {
   });
 
   it("client-supplied conversation ids are re-scoped to the session user", () => {
-    const generate = read(join(apiDir, "ai/generate-file/route.ts"));
-    expect(generate).toContain('.eq("user_id", user.id)');
     const service = read(join(root, "src/lib/ai-service.ts"));
     // assertConversation is the single gate every conversation-scoped call uses.
     expect(service).toMatch(

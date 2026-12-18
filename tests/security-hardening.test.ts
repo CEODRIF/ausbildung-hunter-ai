@@ -143,9 +143,6 @@ describe("Constant-time shared-secret verification", () => {
 
   it("all internal worker routes use verifyConstantTimeSecret (no raw !== secret check)", () => {
     const workers = [
-      "src/app/api/internal/email-worker/route.ts",
-      "src/app/api/internal/bew-worker/route.ts",
-      "src/app/api/internal/email-worker/claim/route.ts",
       "src/app/api/internal/storage-reconcile/route.ts",
     ];
     for (const worker of workers) {

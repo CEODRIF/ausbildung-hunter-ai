@@ -5,19 +5,15 @@ import { usePathname } from "next/navigation";
 
 interface AdminNavLabels {
   users: string;
-  books: string;
 }
 
 /**
- * The /admin section nav — user/billing management + the Deutsch
- * Bibliothek book management. Active state comes from the pathname
- * (client-side, cosmetic only — every page re-gates server-side).
+ * The /admin section nav — user/billing management under /admin/users.
  */
 export function AdminNav({ labels }: { labels: AdminNavLabels }) {
   const pathname = usePathname();
   const items = [
     { href: "/admin/users", label: labels.users },
-    { href: "/admin/books", label: labels.books },
   ];
 
   return (

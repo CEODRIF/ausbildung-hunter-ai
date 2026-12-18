@@ -93,8 +93,6 @@ const CLIENT_TRANSLATED_EXACT_ROUTES = new Set([
   "/opportunities",
   "/auto-bewerb",
   "/bewerbung-scanner",
-  "/bewerbung-automation",
-  "/deckblatt",
 ]);
 
 function isClientTranslatedPath(pathname: string): boolean {

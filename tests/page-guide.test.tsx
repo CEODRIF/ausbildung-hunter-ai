@@ -194,7 +194,6 @@ describe("PageGuide — content contract", () => {
       ["src/app/opportunities/saved/page.tsx", "saved"],
       ["src/app/auto-bewerb/page.tsx", "autoBewerb"],
       ["src/app/bewerbung-scanner/page.tsx", "scanner"],
-      ["src/app/wohnen/page.tsx", "wohnen"],
       ["src/app/settings/layout.tsx", "settings"],
     ];
     for (const [file, key] of wired) {

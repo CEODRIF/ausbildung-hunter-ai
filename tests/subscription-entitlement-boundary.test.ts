@@ -16,7 +16,6 @@ const holder = vi.hoisted(() => ({
   user: null as unknown,
   requireAdminResult: null as unknown,
   providerImpl: null as null | ((...args: unknown[]) => Promise<unknown>),
-  generateFileImpl: null as null | ((...args: unknown[]) => Promise<unknown>),
   reconRows: null as null | Array<Record<string, unknown>>,
   reconProfiles: null as null | Array<Record<string, unknown>>,
   reconPending: null as null | Array<Record<string, unknown>>,
@@ -35,15 +34,6 @@ vi.mock("@/lib/ai-service", () => ({
     generateText: (...args: unknown[]) => {
       if (!holder.providerImpl) throw new Error("PROVIDER_MUST_NOT_BE_CALLED");
       return holder.providerImpl(...args);
-    },
-  }),
-}));
-vi.mock("@/lib/ai-provider", () => ({
-  createAIProvider: () => ({
-    generateFile: (...args: unknown[]) => {
-      if (!holder.generateFileImpl)
-        throw new Error("PROVIDER_MUST_NOT_BE_CALLED");
-      return holder.generateFileImpl(...args);
     },
   }),
 }));
@@ -81,7 +71,6 @@ const { COMMERCIAL_PLANS } = await import("@/lib/billing/commercial-plans");
 const { activateTrial } = await import("@/lib/billing/trial");
 
 const coverLetterRoute = await import("@/app/api/ai/cover-letter/route");
-const generateFileRoute = await import("@/app/api/ai/generate-file/route");
 const scanRoute = await import("@/app/api/bewerbung-scanner/scan/route");
 const { runScan } = await import("@/lib/bewerbung-scan");
 const reconRoute =
@@ -315,7 +304,6 @@ beforeEach(() => {
   holder.admin = null;
   holder.requireAdminResult = null;
   holder.providerImpl = null;
-  holder.generateFileImpl = null;
   holder.reconRows = null;
   holder.reconProfiles = null;
   holder.reconPending = null;
@@ -753,80 +741,6 @@ describe("S11 · direct API denial", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "feature_disabled" });
     expect(holder.providerImpl ?? null).toBeNull(); // provider mock would throw if called
-  });
-
-  // Note: generate-file is metered as ai_assistant. Since 2026-10-24 (D9)
-  // the no-entitlement states (no plan, expired/canceled trial) carry a
-  // daily AI limit of 0 — the reservation short-circuits to
-  // 'feature_disabled' BEFORE any meter RPC, and the route maps that to 403
-  // WITHOUT ever calling the paid AI provider. A client that bypasses the UI
-  // is still denied server-side; nothing is counted against a quota that
-  // does not exist.
-  it("POST /api/ai/generate-file as a NO-PLAN user → 403 feature_disabled, reserve RPC never reached, AI provider never called", async () => {
-    const admin = makeAdmin({
-      conversations: { id: "c0000000-0000-4000-8000-000000000000" },
-      // Trap: if the zero-limit state ever reached the meter RPC, this
-      // spec would turn the outcome into 'quota_exhausted' and the test
-      // would fail on the 403/429 + code assertions below.
-      rpc: {
-        reserve_ai_request: {
-          error: { message: "ai_daily_limit_reached (0/0)" },
-        },
-      },
-    });
-    holder.admin = admin;
-    // generateFileImpl stays NULL: if the route ever reached the paid
-    // provider, the mock throws PROVIDER_MUST_NOT_BE_CALLED and the
-    // status assertion below can never pass.
-    const res = await generateFileRoute.POST(
-      post({
-        conversationId: "c0000000-0000-4000-8000-000000000000",
-        filename: "a.docx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        prompt: "p",
-      }),
-    );
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "feature_disabled" });
-    expect(
-      admin.rpcs.find((r) => r.fn === "reserve_ai_request"),
-    ).toBeUndefined();
-    expect(holder.generateFileImpl ?? null).toBeNull(); // never called
-  });
-
-  it("POST /api/ai/generate-file as an expired-trial user → 403 feature_disabled, AI provider never called (expired plan = 0 AI/day, no free fallback)", async () => {
-    const admin = makeAdmin({
-      conversations: { id: "c0000000-0000-4000-8000-000000000000" },
-      subscriptions: (f) =>
-        f.user_id === USER_A
-          ? subRow({
-              plan: "trial",
-              status: "active",
-              current_period_end: PAST_END, // already past → computed expired
-            })
-          : null,
-      rpc: {
-        reserve_ai_request: {
-          error: { message: "ai_daily_limit_reached (0/0)" },
-        },
-      },
-    });
-    holder.admin = admin;
-    const res = await generateFileRoute.POST(
-      post({
-        conversationId: "c0000000-0000-4000-8000-000000000000",
-        filename: "a.docx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        prompt: "p",
-      }),
-    );
-    expect(res.status).toBe(403);
-    expect(await res.json()).toMatchObject({ code: "feature_disabled" });
-    expect(
-      admin.rpcs.find((r) => r.fn === "reserve_ai_request"),
-    ).toBeUndefined();
   });
 
   it("POST /api/ai/cover-letter as an ACTIVE monthly subscriber → 200 with the provider call", async () => {

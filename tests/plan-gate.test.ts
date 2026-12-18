@@ -261,11 +261,8 @@ describe("plan gate — redirect-loop / safe-exit source contract", () => {
 
   const GATED_TOOL_AREAS = [
     "dashboard",
-    "deckblatt",
     "opportunities",
-    "bewerbung-automation",
     "bewerbung-scanner",
-    "wohnen",
   ];
 
   it("every protected tool layout: server gate + redirect + conditional banner", () => {

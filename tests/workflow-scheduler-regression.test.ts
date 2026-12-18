@@ -26,11 +26,11 @@ describe("GitHub Actions scheduler regression (shared infrastructure)", () => {
     expect(yml()).toMatch(/schedule:\s*\n\s*- cron: "\*\/5 \* \* \* \*"/);
   });
 
-  it("all three scheduler endpoints are still ticked (none removed)", () => {
+  it("ticks auto-bewerb-scheduler and omits removed legacy schedulers", () => {
     const w = yml();
-    expect(w).toContain("/api/cron/email-scheduler");
-    expect(w).toContain("/api/cron/bew-scheduler");
     expect(w).toContain("/api/cron/auto-bewerb-scheduler");
+    expect(w).not.toContain("/api/cron/email-scheduler");
+    expect(w).not.toContain("/api/cron/bew-scheduler");
   });
 
   it("triggers, concurrency, secrets and the enable-gate are intact", () => {

@@ -227,12 +227,6 @@ describe("migration SQL — reserved identifiers (42601 regression)", () => {
     expect(deckblatt).not.toMatch(/returns table \(\s*\n\s*limit\s+integer/i);
   });
 
-  it("deckblatt: the TypeScript mapping reads the renamed field (row.daily_limit)", () => {
-    const usageLib = read("src/lib/deckblatt/usage.ts");
-    expect(usageLib).toContain("row.daily_limit");
-    expect(usageLib).not.toContain("row.limit");
-  });
-
   it("negative control: the scanner DETECTS the original broken declaration", () => {
     // The exact construct that failed in production (42601 at "limit").
     const broken = [

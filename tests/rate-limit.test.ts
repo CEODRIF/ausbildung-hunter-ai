@@ -6,12 +6,6 @@ import type { RateLimitResult } from "@/lib/rate-limit";
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getCurrentUserAndProfile: vi.fn() }));
-vi.mock("@/lib/ai-service", () => ({
-  getAIContext: vi.fn(),
-  prepareChat: vi.fn(),
-  provider: vi.fn(),
-  saveAssistantMessage: vi.fn(),
-}));
 vi.mock("@/lib/opportunities/search", () => ({
   OpportunityProviderError: class extends Error {},
   searchOpportunities: vi.fn(),
@@ -49,7 +43,6 @@ vi.mock("@/lib/billing/admin-users", () => ({ listAdminUsers: vi.fn() }));
 const { createClient } = await import("@/lib/supabase/server");
 const { createAdminClient } = await import("@/lib/supabase/admin");
 const { getCurrentUserAndProfile } = await import("@/lib/auth");
-const { prepareChat, provider } = await import("@/lib/ai-service");
 const { searchOpportunities } = await import("@/lib/opportunities/search");
 const { saveOpportunityFromKey } = await import("@/lib/opportunities/saved");
 const { exportUserData, deleteUserAccount } =
@@ -245,23 +238,6 @@ describe("migration guards", () => {
 });
 
 describe("route integration: 429 before business logic", () => {
-  it("ai/chat: denied user gets 429, AI service untouched", async () => {
-    const { POST } = await import("@/app/api/ai/chat/route");
-    mockSessionUser(USER_ID);
-    mockLimiter(deniedResult("ai_chat"));
-    const res = await POST(
-      new Request("http://localhost/api/ai/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ conversationId: "c", content: "hi" }),
-      }),
-    );
-    expect(res.status).toBe(429);
-    expect(res.headers.get("retry-after")).toBe("42");
-    expect(prepareChat).not.toHaveBeenCalled();
-    expect(provider).not.toHaveBeenCalled();
-  });
-
   it("opportunities/search: denied user gets 429, BA upstream untouched", async () => {
     const { GET } = await import("@/app/api/opportunities/search/route");
     mockProfile(USER_ID);
@@ -377,11 +353,11 @@ describe("route integration: 429 before business logic", () => {
   });
 
   it("unauthenticated requests are 401/redirect, not 429 (authn before limiting)", async () => {
-    const { POST } = await import("@/app/api/ai/chat/route");
-    mockSessionUser(null);
-    mockLimiter(deniedResult("ai_chat"));
-    const res = await POST(
-      new Request("http://localhost/api/ai/chat", { method: "POST" }),
+    const { GET } = await import("@/app/api/opportunities/search/route");
+    mockProfile(null);
+    mockLimiter(deniedResult("opportunity_search"));
+    const res = await GET(
+      new Request("http://localhost/api/opportunities/search?q=test"),
     );
     expect(res.status).toBe(401);
   });

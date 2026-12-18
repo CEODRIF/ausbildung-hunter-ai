@@ -50,10 +50,11 @@ describe("lightweight bundle & asset invariants", () => {
     expect(existsSync(resolve(root, "public/sky/night-sky.webp"))).toBe(true);
   });
 
-  it("lazy-loads heavy xlsx, pdf-lib, Step2Companies, and parked DeckblattGenerator on demand", () => {
-    const importParse = read("src/components/bewerbung-automation/import-parse.ts");
-    expect(importParse).not.toMatch(/^import\s+.*from\s+["']xlsx["']/m);
-    expect(importParse).toContain('import("xlsx")');
+  it("removes legacy xlsx/bewerbung-automation/old deckblatt and keeps pdf-lib + Step2Companies lazy-loaded", () => {
+    const pkg = read("package.json");
+    expect(pkg).not.toContain('"xlsx"');
+    expect(existsSync(resolve(root, "src/app/bewerbung-automation"))).toBe(false);
+    expect(existsSync(resolve(root, "src/app/deckblatt"))).toBe(false);
 
     const exporter = read("src/lib/deckblatt-studio/exporter.ts");
     expect(exporter).not.toMatch(/^import\s+.*from\s+["']pdf-lib["']/m);
@@ -61,8 +62,5 @@ describe("lightweight bundle & asset invariants", () => {
 
     const autoClient = read("src/components/auto-bewerb/auto-bewerb-client.tsx");
     expect(autoClient).toContain('import("./step2-companies")');
-
-    const deckblattPage = read("src/app/deckblatt/page.tsx");
-    expect(deckblattPage).toContain('import("@/components/deckblatt-generator")');
   });
 });
