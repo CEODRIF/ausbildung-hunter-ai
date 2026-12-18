@@ -4001,11 +4001,70 @@ export interface AutoBewerbSweepResult {
   /** The sending window (07:30–10:30 Europe/Berlin) at sweep time — closed
    *  sweeps never START new batches (they still drain in-flight ones). */
   windowOpen: boolean;
+  /** True when at least one active 'sending' batch still has queued attempts. */
+  hasPendingInFlight?: boolean;
+  /** Milliseconds until the earliest queued attempt of an active 'sending' batch
+   *  becomes due (0 = due now, null = none queued). */
+  nextDueInMs?: number | null;
+}
+
+const bgSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Inspect whether any active 'sending' batch still has queued attempts and
+ *  how soon the earliest one becomes due (two tiny indexed reads). */
+async function peekNextInFlightQueuedMs(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<{ hasPendingInFlight: boolean; nextDueInMs: number | null }> {
+  const { data: activeBatches } = await admin
+    .from("auto_bewerb_batches")
+    .select("id")
+    .eq("status", "sending")
+    .limit(20);
+  const batchIds = ((activeBatches ?? []) as Array<{ id: string }>).map((b) => b.id);
+  if (batchIds.length === 0) {
+    return { hasPendingInFlight: false, nextDueInMs: null };
+  }
+  const { data: queuedRows } = await admin
+    .from("auto_bewerb_send_attempts")
+    .select("id, scheduled_at, next_attempt_at")
+    .in("batch_id", batchIds)
+    .eq("status", "queued")
+    .order("next_attempt_at", { ascending: true, nullsFirst: true })
+    .limit(10);
+  const list = (queuedRows ?? []) as Array<{
+    id: string;
+    scheduled_at: string | null;
+    next_attempt_at: string | null;
+  }>;
+  if (list.length === 0) {
+    return { hasPendingInFlight: false, nextDueInMs: null };
+  }
+  const now = Date.now();
+  let earliestMs = Number.POSITIVE_INFINITY;
+  for (const row of list) {
+    const schedMs = row.scheduled_at ? Date.parse(row.scheduled_at) : 0;
+    const nextMs = row.next_attempt_at ? Date.parse(row.next_attempt_at) : 0;
+    const dueAt = Math.max(
+      Number.isFinite(schedMs) ? schedMs : 0,
+      Number.isFinite(nextMs) ? nextMs : 0,
+    );
+    if (dueAt < earliestMs) earliestMs = dueAt;
+  }
+  const nextDueInMs = Number.isFinite(earliestMs) ? Math.max(0, earliestMs - now) : 0;
+  return { hasPendingInFlight: true, nextDueInMs };
 }
 
 /** Cron worker: recover stale rows, START due batches (3:30 gate), claim
- *  due attempts, dispatch each, settle finished batches. */
-export async function claimAndDispatchDueAutoBewerbAttempts(limit = 5, budgetMs = 45_000): Promise<AutoBewerbSweepResult> {
+ *  due attempts, dispatch each, settle finished batches.
+ *
+ *  When `opts.waitForNextDue` is true (background server drain), sleeps quietly
+ *  (zero DB polling) between staggered 15–28 s attempts that fall inside this
+ *  invocation's soft budget so users can close their browser immediately. */
+export async function claimAndDispatchDueAutoBewerbAttempts(
+  limit = 5,
+  budgetMs = 45_000,
+  opts?: { waitForNextDue?: boolean },
+): Promise<AutoBewerbSweepResult> {
   const deadline = Date.now() + budgetMs;
   const admin = createAdminClient();
   const { data: recovered } = await admin.rpc("recover_stale_auto_bewerb_attempts");
@@ -4033,25 +4092,54 @@ export async function claimAndDispatchDueAutoBewerbAttempts(limit = 5, budgetMs 
     startedBatches = await startAdminBatchesOutsideWindow(limit);
   }
   const startedIds = ((startedBatches ?? []) as Array<{ id?: string }>).map((b) => b.id).filter(Boolean) as string[];
-  // Attempts: the claim RPC only returns attempts of STARTED batches (or
-  // legacy rows without a batch) — a batch's gate owns when they may fire.
-  const { data: rows, error } = await admin.rpc("claim_due_auto_bewerb_attempts", { p_limit: limit });
-  if (error || !Array.isArray(rows))
-    return { recovered: recoveredCount, claimed: 0, results: [], windowOpen };
+
   const results: AutoBewerbDispatchResult[] = [];
   const touchedBatches = new Set<string>(startedIds);
-  for (const row of rows as Array<Pick<AutoBewerbSendAttemptRow, "id" | "batch_id">>) {
-    // Soft wall-clock budget: stop dispatching early; rows already flipped
-    // to 'sending' by the claim RPC are recovered by the next tick's
-    // recover_stale_auto_bewerb_attempts (durable Postgres state, no loss).
-    if (Date.now() > deadline) break;
-    // The RPC already flipped the row to 'sending' (exclusive claim), so
-    // dispatch runs WITHOUT re-claiming — the attempt budget is still
-    // enforced inside dispatch (attempt_count += 1 exactly once).
-    results.push(await dispatchAutoBewerbAttempt(row.id, { claimed: true }));
-    if (row.batch_id) touchedBatches.add(row.batch_id);
-    if (results.length >= 10) break;
+  let totalClaimed = 0;
+  const maxDispatches = Math.max(10, limit);
+  const waitForNextDue = opts?.waitForNextDue === true;
+
+  for (;;) {
+    const remainingBudget = maxDispatches - results.length;
+    if (remainingBudget <= 0 || Date.now() > deadline) break;
+
+    // Attempts: the claim RPC only returns attempts of STARTED batches (or
+    // legacy rows without a batch) — a batch's gate owns when they may fire.
+    const { data: rows, error } = await admin.rpc("claim_due_auto_bewerb_attempts", {
+      p_limit: Math.min(limit, remainingBudget),
+    });
+    if (error || !Array.isArray(rows)) break;
+
+    totalClaimed += rows.length;
+    for (const row of rows as Array<Pick<AutoBewerbSendAttemptRow, "id" | "batch_id">>) {
+      // Soft wall-clock budget: stop dispatching early; rows already flipped
+      // to 'sending' by the claim RPC are recovered by the next tick's
+      // recover_stale_auto_bewerb_attempts (durable Postgres state, no loss).
+      if (Date.now() > deadline) break;
+      // The RPC already flipped the row to 'sending' (exclusive claim), so
+      // dispatch runs WITHOUT re-claiming — the attempt budget is still
+      // enforced inside dispatch (attempt_count += 1 exactly once).
+      results.push(await dispatchAutoBewerbAttempt(row.id, { claimed: true }));
+      if (row.batch_id) touchedBatches.add(row.batch_id);
+      if (results.length >= maxDispatches) break;
+    }
+
+    if (!waitForNextDue) break;
+    if (results.length >= maxDispatches) break;
+
+    // Zero-load adaptive sleep: if another attempt in an active 'sending'
+    // batch becomes due within our remaining soft budget (with 5 s headroom
+    // for the Gmail/Outlook send + settle), sleep silently and dispatch it.
+    const peek = await peekNextInFlightQueuedMs(admin);
+    if (!peek.hasPendingInFlight || peek.nextDueInMs === null) break;
+    const headroomMs = deadline - Date.now() - 5_000;
+    if (peek.nextDueInMs <= headroomMs) {
+      await bgSleep(Math.max(400, peek.nextDueInMs + 250));
+      continue;
+    }
+    break;
   }
+
   // Settle: every 'sending' batch (newly started, finished this tick, or
   // stranded by an earlier crash) that has no queued/sending attempts left
   // gets its honest terminal status.
@@ -4068,7 +4156,22 @@ export async function claimAndDispatchDueAutoBewerbAttempts(limit = 5, budgetMs 
     if (Date.now() > deadline) break;
     await settleAutoBewerbBatch(admin, b.id);
   }
-  return { recovered: recoveredCount, claimed: rows.length, results, windowOpen };
+
+  let hasPendingInFlight: boolean | undefined;
+  let nextDueInMs: number | null | undefined;
+  if (waitForNextDue) {
+    const finalPeek = await peekNextInFlightQueuedMs(admin);
+    hasPendingInFlight = finalPeek.hasPendingInFlight;
+    nextDueInMs = finalPeek.nextDueInMs;
+  }
+
+  return {
+    recovered: recoveredCount,
+    claimed: totalClaimed,
+    results,
+    windowOpen,
+    ...(waitForNextDue ? { hasPendingInFlight, nextDueInMs } : {}),
+  };
 }
 
 /** Best-effort page-load catch-up: start the visiting user's due batches

@@ -1,32 +1,35 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import {
+  MAX_BACKGROUND_CHAIN_HOPS,
+  MAX_CHAIN_WAIT_WINDOW_MS,
+  scheduleAutoBewerbBackgroundDrain,
+  triggerAutoBewerbBackgroundDrain,
+} from "@/lib/auto-bewerb/background-drain";
 import { claimAndDispatchDueAutoBewerbAttempts } from "@/lib/auto-bewerb/engine";
 import { windowLabel } from "@/lib/auto-bewerb/sending-window";
 
 /**
- * AUTO BEWERB scheduler tick — durable, browser-independent dispatch of
- * SCHEDULED application sends (and retry backoff of failed temporary
- * sends).
+ * AUTO BEWERB scheduler tick — durable, browser-independent background dispatch
+ * for immediate staggered batches, scheduled morning batches, and temporary retries.
  *
- * Same safety shape as the studio cron:
+ * Zero-load architecture:
  *   - Fail-closed CRON_SECRET bearer auth (timing-safe, length-independent).
- *   - Bounded work: ≤ 5 attempts per tick, wall budget 45 s.
- *   - Concurrency-safe: claim_due_auto_bewerb_attempts uses FOR UPDATE
- *     SKIP LOCKED and dispatchAutoBewerbAttempt re-claims atomically, so an
- *     overlapping tick can never double-send.
-  *   - Every dispatched attempt was explicitly CONFIRMED by the user (the
-  *     send-confirmation modal shows the exact recipients + attachments);
-  *     nothing is enqueued by page visits or generation.
- *   - Safe logs: counts and ids only — never recipients or content.
- *
- * Wired in .github/workflows/email-scheduler.yml (same cadence as the
- * other schedulers; GitHub cron throttling is mitigated by the
- * page-load catch-up in the workspace refresh action).
+ *   - Bounded work: <= 15 attempts per slice, soft wall budget 45 s (maxDuration 60 s).
+ *   - Concurrency-safe: claim_due_auto_bewerb_attempts uses FOR UPDATE SKIP LOCKED
+ *     and dispatchAutoBewerbAttempt + reserve_sender_slot are atomic in Postgres,
+ *     so overlapping ticks can never double-send.
+ *   - Self-chaining background drain (`?async=1&hop=N`): responds 202 immediately
+ *     (< 50 ms) after scheduling the bounded 45 s slice inside Next.js `after()`.
+ *     Sleeps silently between staggered 15–28 s attempts (0 CPU / 0 DB queries
+ *     while waiting) and chains ONE next slice ONLY when an active 'sending'
+ *     batch still has queued work due within 120 s (hard cap: 60 hops).
+ *   - When idle (no queued in-flight work), exits immediately with zero handoffs.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 15;
 const SOFT_BUDGET_MS = 45_000;
 
 function cronAuthorized(request: Request): boolean {
@@ -41,37 +44,93 @@ function cronAuthorized(request: Request): boolean {
   return timingSafeEqual(digestConfigured, digestSupplied);
 }
 
+function parseHop(url: URL): number {
+  const raw = Number(url.searchParams.get("hop") ?? "0");
+  if (!Number.isFinite(raw) || raw < 0) return 0;
+  return Math.min(MAX_BACKGROUND_CHAIN_HOPS, Math.floor(raw));
+}
+
+async function runSweepAndChain(hop: number) {
+  const startedAt = Date.now();
+  const sweep = await claimAndDispatchDueAutoBewerbAttempts(
+    MAX_ATTEMPTS,
+    SOFT_BUDGET_MS,
+    { waitForNextDue: true },
+  );
+  const sent = sweep.results.filter((r) => r.status === "sent").length;
+  const failed = sweep.results.filter((r) => r.status === "failed").length;
+  const retried = sweep.results.filter((r) => r.status === "queued").length;
+
+  const shouldChain =
+    Boolean(sweep.hasPendingInFlight) &&
+    sweep.nextDueInMs !== null &&
+    sweep.nextDueInMs !== undefined &&
+    sweep.nextDueInMs <= MAX_CHAIN_WAIT_WINDOW_MS &&
+    hop < MAX_BACKGROUND_CHAIN_HOPS;
+
+  console.info(
+    `[AUTO_BEWERB_SCHEDULER] tick done hop=${hop} window_open=${sweep.windowOpen} recovered=${sweep.recovered} claimed=${sweep.claimed} sent=${sent} failed=${failed} retried=${retried} pending=${Boolean(sweep.hasPendingInFlight)} chain=${shouldChain} elapsed_ms=${
+      Date.now() - startedAt
+    }`,
+  );
+
+  return { sweep, sent, failed, retried, shouldChain, startedAt };
+}
+
 export async function GET(request: Request) {
   if (!cronAuthorized(request))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const startedAt = Date.now();
-  try {
-    const { recovered, claimed, results, windowOpen } = await claimAndDispatchDueAutoBewerbAttempts(MAX_ATTEMPTS, SOFT_BUDGET_MS);
-    const sent = results.filter((r) => r.status === "sent").length;
-    const failed = results.filter((r) => r.status === "failed").length;
-    const retried = results.filter((r) => r.status === "queued").length;
-    console.info(
-      `[AUTO_BEWERB_SCHEDULER] tick done window_open=${windowOpen} recovered=${recovered} claimed=${claimed} sent=${sent} failed=${failed} retried=${retried} elapsed_ms=${
-        Date.now() - startedAt
-      }`,
+  const url = new URL(request.url);
+  const isAsyncHandoff = url.searchParams.get("async") === "1";
+  const hop = parseHop(url);
+  const requestOrigin = url.origin;
+
+  if (isAsyncHandoff) {
+    if (hop > MAX_BACKGROUND_CHAIN_HOPS) {
+      return NextResponse.json({ ok: true, accepted: false, reason: "hop_limit" }, { status: 202 });
+    }
+    try {
+      after(async () => {
+        try {
+          const { shouldChain } = await runSweepAndChain(hop);
+          if (shouldChain) {
+            await triggerAutoBewerbBackgroundDrain({ hop, requestOrigin });
+          }
+        } catch (err) {
+          console.warn(
+            "[AUTO_BEWERB_SCHEDULER] async background slice failed:",
+            err instanceof Error ? err.message : "unknown error",
+          );
+        }
+      });
+    } catch {
+      // Fallback outside Next.js request context (e.g. direct route unit test):
+      await runSweepAndChain(hop);
+    }
+    return NextResponse.json(
+      { ok: true, accepted: true, hop, mode: "background" },
+      { status: 202 },
     );
+  }
+
+  try {
+    const { sweep, sent, failed, retried, shouldChain, startedAt } =
+      await runSweepAndChain(hop);
+    if (shouldChain) {
+      scheduleAutoBewerbBackgroundDrain({ hop, requestOrigin });
+    }
     return NextResponse.json({
       ok: true,
-      // The sending window (07:30–10:30 Europe/Berlin) is enforced HERE,
-      // server-side — window_open=false means this tick started NO new
-      // NORMAL-user batches (in-flight batches still drained);
-      // administrator-owned batches may still start outside the window
-      // (admin window bypass — trusted public.admins membership, never a
-      // client flag). The GH Actions schedule is a best-effort trigger
-      // only, never the enforcement.
-      window_open: windowOpen,
+      window_open: sweep.windowOpen,
       sending_window: windowLabel(),
-      recovered,
-      claimed,
+      recovered: sweep.recovered,
+      claimed: sweep.claimed,
       sent,
       failed,
       retried,
+      pending_in_flight: Boolean(sweep.hasPendingInFlight),
+      background_chained: shouldChain,
       elapsed_ms: Date.now() - startedAt,
     });
   } catch (err) {

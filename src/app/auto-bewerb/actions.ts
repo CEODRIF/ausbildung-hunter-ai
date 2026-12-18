@@ -47,6 +47,7 @@ import {
   type BatchPacingMode,
   type RecipientDeliverabilityResult,
 } from "@/lib/auto-bewerb/deliverability";
+import { scheduleAutoBewerbBackgroundDrain } from "@/lib/auto-bewerb/background-drain";
 import { verifyRecipientsDeliverability } from "@/lib/auto-bewerb/mx-check";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeEmailHtml } from "@/lib/application-drafts";
@@ -575,7 +576,15 @@ export async function createBatchAction(
     schedule,
     pacingMode: effectiveMode,
   });
-  if (res.ok) return { ok: true, value: res };
+  if (res.ok) {
+    const hasRemainingQueued =
+      res.status === "sending" &&
+      (res.items ?? []).some((item) => item.ok && item.dispatchStatus !== "sent");
+    if (hasRemainingQueued) {
+      scheduleAutoBewerbBackgroundDrain({ hop: 0 });
+    }
+    return { ok: true, value: res };
+  }
   return {
     ok: false,
     code: res.code ?? "error",

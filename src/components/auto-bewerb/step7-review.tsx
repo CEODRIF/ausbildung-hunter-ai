@@ -177,11 +177,24 @@ export function Step7Review() {
     }
   }, [ws.companies]);
 
-  // Live 2-second background polling (no full page reload): refreshes every
-  // company's delivery status, persisted sendStats, sendHistory, and capacity.
+  const hasActiveBackgroundSending =
+    ws.sendStats.processing > 0 ||
+    ws.sendStats.scheduled > 0 ||
+    ws.companies.some((c) => c.company.status === "sending" || c.company.status === "scheduled") ||
+    ws.batches.some((b) => b.status === "sending" || b.status === "waiting" || b.status === "scheduled");
+
+  // Adaptive live background polling: runs ONLY while the user actually has an
+  // active sending or scheduled batch (0 requests/min when idle — zero server
+  // bloat). Actual delivery runs independently on the server even if the user
+  // closes the browser or navigates to another page.
   const pollInFlightRef = useRef(false);
   useEffect(() => {
-    if (!patchWs || typeof window === "undefined" || typeof fetch !== "function") {
+    if (
+      !hasActiveBackgroundSending ||
+      !patchWs ||
+      typeof window === "undefined" ||
+      typeof fetch !== "function"
+    ) {
       return;
     }
     let cancelled = false;
@@ -265,7 +278,7 @@ export function Step7Review() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [patchWs]);
+  }, [hasActiveBackgroundSending, patchWs]);
 
   const s = ws.emailSettings; // null = legacy database (per-company rows)
   const defaultAccount =
@@ -806,6 +819,28 @@ export function Step7Review() {
           <span className="text-[11px] text-faint">{t("autoBewerb.draftNote")}</span>
         </div>
       </div>
+
+      {hasActiveBackgroundSending && (
+        <div
+          data-testid="step7-background-sending-banner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/35 bg-success-soft/30 px-4 py-3 text-xs"
+        >
+          <div className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success">
+              <Loader2 size={14} className="animate-spin" />
+            </span>
+            <div>
+              <p className="font-bold text-success">{t("autoBewerb.backgroundSendingTitle")}</p>
+              <p className="mt-0.5 leading-5 text-ink-soft">{t("autoBewerb.backgroundSendingBody")}</p>
+            </div>
+          </div>
+          {activePipelineTotal > 0 && (
+            <span className="shrink-0 rounded-full border border-success/35 bg-surface px-3 py-1 text-[11px] font-bold tabular-nums text-success">
+              {ws.sendStats.sentToday} / {activePipelineTotal}
+            </span>
+          )}
+        </div>
+      )}
 
       {ws.emailAccounts.length === 0 && (
         <Note kind="error">
