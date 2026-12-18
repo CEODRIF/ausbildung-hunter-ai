@@ -29,12 +29,13 @@ import {
   CV_SHEET_WIDTH,
   CV_TEMPLATE_LIST,
   PHOTO_FIRST_CV_TEMPLATES,
-  TEMPLATE_DESC_KEYS,
-  TEMPLATE_NAME_KEYS,
   renderCvTemplate,
+  resolveTemplateDesc,
+  resolveTemplateName,
+  resolveTemplateUiCopy,
   type CvLabels,
 } from "@/components/cv-templates";
-import { DEMO_PORTRAIT_DATA_URL } from "@/components/cv-templates/demo-cv";
+import { buildDemoCvForTemplate } from "@/components/cv-templates/demo-cv";
 
 /** Thumbnail boxes: A4 ratio (794:1123), fixed size → deterministic scale. */
 const THUMB_W = 132;
@@ -107,36 +108,27 @@ export function CvTemplateSelector({
   showTitle = true,
   previewCv,
 }: CvTemplateSelectorProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const large = size === "large";
   const thumbH = large ? undefined : THUMB_H;
   const thumbScale = large ? undefined : THUMB_SCALE;
   const previewDoc = large && previewCv ? previewCv : cv;
-
-  const previewDocWithPhoto = useMemo<CvDocument>(() => {
-    if (previewDoc.personal.photo) return previewDoc;
-    return {
-      ...previewDoc,
-      personal: {
-        ...previewDoc.personal,
-        photo: DEMO_PORTRAIT_DATA_URL,
-      },
-    };
-  }, [previewDoc]);
 
   const thumbs = useMemo(
     () =>
       CV_TEMPLATE_LIST.map((id) => {
         const isPhotoFirst = PHOTO_FIRST_CV_TEMPLATES.has(id);
         const docForCard =
-          large && previewCv && isPhotoFirst ? previewDocWithPhoto : previewDoc;
+          large && previewCv
+            ? buildDemoCvForTemplate(id, { withPhoto: isPhotoFirst })
+            : previewDoc;
         return {
           id,
           isPhotoFirst,
           node: renderCvTemplate(id, docForCard, labels),
         };
       }),
-    [large, previewCv, previewDoc, previewDocWithPhoto, labels],
+    [large, previewCv, previewDoc, labels],
   );
 
   return (
@@ -169,7 +161,7 @@ export function CvTemplateSelector({
               {isPhotoFirst && (
                 <span className="pointer-events-none absolute top-2 start-2 z-10 inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/95 px-2 py-0.5 text-[10px] font-bold text-ink shadow-xs backdrop-blur-xs">
                   <Icon name="user" size={10} />
-                  {t("templates.templatePhotoBadge")}
+                  {resolveTemplateUiCopy(t, lang, "photoBadge")}
                 </span>
               )}
               {isSel && (
@@ -218,7 +210,7 @@ export function CvTemplateSelector({
                           : "truncate text-[12px] font-bold text-ink"
                       }
                     >
-                      {t(TEMPLATE_NAME_KEYS[id])}
+                      {resolveTemplateName(t, lang, id)}
                     </div>
                     {isSel && (
                       <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-bold text-accent">
@@ -231,7 +223,7 @@ export function CvTemplateSelector({
                       large ? "text-[11px] sm:text-xs" : "text-[10.5px]"
                     }`}
                   >
-                    {t(TEMPLATE_DESC_KEYS[id])}
+                    {resolveTemplateDesc(t, lang, id)}
                   </div>
                 </div>
               </button>
@@ -247,7 +239,7 @@ export function CvTemplateSelector({
                         : "bg-surface text-ink border border-line hover:border-accent/50 hover:text-accent"
                     }`}
                   >
-                    <span>{t("templates.useTemplateCta")}</span>
+                    <span>{resolveTemplateUiCopy(t, lang, "useTemplateCta")}</span>
                     <Icon name="arrowRight" size={12} className="rtl:rotate-180" />
                   </button>
                 </div>

@@ -22,9 +22,16 @@ describe("lightweight bundle & asset invariants", () => {
       { params: Promise.resolve({ lang: "ar" }) },
     );
     expect(arRes.status).toBe(200);
-    expect(arRes.headers.get("cache-control")).toContain("max-age=86400");
+    expect(arRes.headers.get("cache-control")).toContain("max-age=300");
     const arJson = (await arRes.json()) as { nav?: { dashboard?: string } };
     expect(typeof arJson.nav?.dashboard).toBe("string");
+
+    const versionedRes = await getLocaleDict(
+      new Request("https://ausbildungsweg.net/api/i18n/de?v=2026-12-18-v2"),
+      { params: Promise.resolve({ lang: "de" }) },
+    );
+    expect(versionedRes.status).toBe(200);
+    expect(versionedRes.headers.get("cache-control")).toContain("immutable");
 
     const badRes = await getLocaleDict(
       new Request("https://ausbildungsweg.net/api/i18n/xx"),

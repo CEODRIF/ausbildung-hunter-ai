@@ -46,7 +46,7 @@ import { CvTemplateSelector } from "@/components/cv-template-selector";
 import {
   CV_TEMPLATE_LIST,
   PHOTO_FIRST_CV_TEMPLATES,
-  TEMPLATE_NAME_KEYS,
+  resolveTemplateName,
 } from "@/components/cv-templates";
 import { buildDemoCv } from "@/components/cv-templates/demo-cv";
 import { CvCustomizationPanel } from "@/components/cv-customization";
@@ -1175,7 +1175,7 @@ export function CvBuilder({
           >
             <Icon name="grid" size={12} />
             <span className="truncate max-w-[110px]">
-              {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+              {resolveTemplateName(t, lang, cv.templateId)}
             </span>
           </button>
         </div>
@@ -1242,7 +1242,7 @@ export function CvBuilder({
                   className="hidden shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-3 py-1 text-[11px] font-bold text-muted transition-colors hover:border-accent/50 hover:text-ink md:inline-flex"
                 >
                   <Icon name="grid" size={11} />
-                  {t("templates.templateLabel")}: {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+                  {t("templates.templateLabel")}: {resolveTemplateName(t, lang, cv.templateId)}
                 </button>
               )}
             </div>
@@ -1474,7 +1474,7 @@ export function CvBuilder({
                   {t("templates.templateLabel")}
                 </div>
                 <div className="truncate text-sm font-bold text-ink">
-                  {t(TEMPLATE_NAME_KEYS[cv.templateId])}
+                  {resolveTemplateName(t, lang, cv.templateId)}
                 </div>
               </div>
             </div>
@@ -1559,7 +1559,7 @@ export function CvBuilder({
                         className={isSel ? "text-white/90" : "text-accent"}
                       />
                     )}
-                    <span>{t(TEMPLATE_NAME_KEYS[id])}</span>
+                    <span>{resolveTemplateName(t, lang, id)}</span>
                   </button>
                 );
               })}

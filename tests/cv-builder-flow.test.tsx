@@ -190,12 +190,26 @@ describe("step-2 template selection: real renderer, large A4 gallery, demo data"
     // Six live thumbnails, one selected.
     expect(html.match(/role="radio"/g)?.length ?? 0).toBe(6);
     expect(html.match(/aria-checked="true"/g)?.length ?? 0).toBe(1);
-    // Localized names from dictionaries:
+    // Localized names from dictionaries — never raw dotted i18n keys:
     expect(html).toContain("Klassisch Serif");
+    expect(html).toContain("Executive Blau");
+    expect(html).toContain("Struktur-Band");
     expect(html).toContain("Navy mit Foto");
+    expect(html).toContain("Modern mit Foto");
     expect(html).toContain("Mint Modern");
-    // 6 heading occurrences + 3 portrait img alt attributes on photo-first cards = 9.
-    expect(html.match(/Alex Morgan/g)?.length ?? 0).toBe(9);
+    expect(html).not.toMatch(/templates\.template[A-Z]/);
+    expect(html).not.toContain("templates.useTemplateCta");
+    // Each of the 6 cards renders its own unique German demo persona (never 6 identical clones):
+    for (const personaName of [
+      "Lukas Weber",
+      "Miriam Schneider",
+      "Youssef El Amrani",
+      "Sofia Lindner",
+      "Karim Benali",
+      "Hannah Becker",
+    ]) {
+      expect(html).toContain(personaName);
+    }
     expect(html).not.toContain("Test Name");
     // Each card scales the real 794px sheet (6 wrappers + 6 sheets).
     expect(html.match(/width:794px/g)?.length ?? 0).toBe(12);

@@ -27,6 +27,7 @@ import {
 } from "react";
 import {
   DEFAULT_LANGUAGE,
+  I18N_DICT_VERSION,
   LANG_COOKIE,
   LANG_STORAGE_KEY,
   SUPPORTED_LANGUAGES,
@@ -62,7 +63,7 @@ function fetchLocaleDict(lang: Language): Promise<Dict | null> {
 
   if (typeof fetch === "undefined") return Promise.resolve(null);
 
-  const req = fetch(`/api/i18n/${lang}`, {
+  const req = fetch(`/api/i18n/${lang}?v=${encodeURIComponent(I18N_DICT_VERSION)}`, {
     method: "GET",
     credentials: "same-origin",
   })
@@ -125,7 +126,7 @@ export function I18nProvider({
   initialLang?: Language;
   initialDict?: Dict;
 }) {
-  if (initialDict && !dictCache.has(initialLang)) {
+  if (initialDict) {
     dictCache.set(initialLang, initialDict);
   }
 

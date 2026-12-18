@@ -11,7 +11,7 @@ import { SUPPORTED_LANGUAGES, type Language } from "@/lib/i18n/meta";
  * endpoint is only called once when a user switches to another language.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ lang: string }> },
 ) {
   const { lang } = await context.params;
@@ -19,10 +19,12 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  const hasVersion = new URL(request.url).searchParams.has("v");
   return NextResponse.json(dictionaries[lang as Language], {
     headers: {
-      "Cache-Control":
-        "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+      "Cache-Control": hasVersion
+        ? "public, max-age=31536000, s-maxage=31536000, immutable"
+        : "public, max-age=300, s-maxage=3600, stale-while-revalidate=300",
     },
   });
 }
