@@ -21,6 +21,10 @@ import {
   mergeOpportunitiesWithDedupe,
   resolveSecondaryOpportunity,
 } from "@/lib/opportunities/providers/multi-source";
+import {
+  expandGermanJobSynonyms,
+  prioritizeDirectEmailCandidates,
+} from "@/lib/opportunities/providers/email-boost";
 import { computeSmartMatch } from "@/lib/opportunities/matching/smart-match";
 import { applySmartMatchBatch } from "@/lib/opportunities/matching/ai-match-assistant";
 import {
@@ -817,16 +821,43 @@ export async function searchOpportunities(
       .sort(compareByMatch);
   }
 
-  // Email-only bounded collection (cold cache): enrich up to 45 top candidates
-  // in parallel + harvest verified email-bearing secondary offers, keep ONLY
-  // real-email offers, then run Smart + Gemini AI Match and sort by best match.
+  // Email-only bounded collection (cold cache): prioritize direct BA employer
+  // listings (no external portal redirect) before slicing up to 45 candidates,
+  // harvest verified email-bearing secondary offers, and blend 1 complementary
+  // German synonym query in parallel when a keyword is provided.
   if (options.onlyWithEmail) {
-    const candidatePool = window.slice(0, 45);
-    const [enrichedPool, secondaryEmail] = await Promise.all([
+    const prioritizedWindow = prioritizeDirectEmailCandidates(window);
+    const candidatePool = prioritizedWindow.slice(0, 45);
+    const topSynonym =
+      !process.env.VITEST && params.keyword
+        ? expandGermanJobSynonyms(params.keyword, params.goal, 1)[0] ?? null
+        : null;
+    const [enrichedPool, secondaryEmail, synonymPayload] = await Promise.all([
       enrichContactForPage(candidatePool, 45),
       fetchSecondaryOpportunities(params, { onlyWithEmail: true }),
+      topSynonym
+        ? fetchWindow({ ...params, keyword: topSynonym, page: 1, pageSize: 25 }).catch(() => null)
+        : Promise.resolve(null),
     ]);
     let directOnly = enrichedPool.filter(hasRealContactEmail);
+    if (synonymPayload && synonymPayload.window.length > 0) {
+      const seenIds = new Set(candidatePool.map((c) => c.id));
+      const synCandidates = prioritizeDirectEmailCandidates(
+        synonymPayload.window.filter((item) => !seenIds.has(item.id)),
+      ).slice(0, 15);
+      if (synCandidates.length > 0) {
+        const { items: enrichedSyn } = await enrichContactBatch(synCandidates, {
+          concurrency: 15,
+          deadline: Date.now() + 1_800,
+          batchFast: true,
+        });
+        const synEmails = enrichedSyn.filter(hasRealContactEmail);
+        if (synEmails.length > 0) {
+          const { merged } = mergeOpportunitiesWithDedupe(directOnly, synEmails);
+          directOnly = merged.filter(hasRealContactEmail);
+        }
+      }
+    }
     if (secondaryEmail.items.length > 0) {
       const { merged } = mergeOpportunitiesWithDedupe(directOnly, secondaryEmail.items);
       directOnly = merged.filter(hasRealContactEmail);
@@ -997,7 +1028,7 @@ const EMAIL_SCAN_DEADLINE_MS = 16_000;
 export async function scanEmailOffers(
   params: OpportunitySearchParams,
   auth: { userId: string } | null,
-  options: { offset?: number } = {},
+  options: { offset?: number; enableSynonymsInTests?: boolean } = {},
 ): Promise<EmailScanResponse> {
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const startPageNumber = Math.floor(offset / EMAIL_SCAN_PAGE_SIZE) + 1;
@@ -1058,7 +1089,10 @@ export async function scanEmailOffers(
   let incomplete = false;
   const deadline = Date.now() + EMAIL_SCAN_DEADLINE_MS;
 
-  const collectBatch = async (batch: Opportunity[]): Promise<boolean> => {
+  const collectBatch = async (
+    batch: Opportunity[],
+    batchOpts?: { countTowardsScanned?: boolean },
+  ): Promise<boolean> => {
     const fresh: Opportunity[] = [];
     for (const item of batch) {
       if (seen.has(item.id)) continue;
@@ -1066,19 +1100,45 @@ export async function scanEmailOffers(
       fresh.push(item);
     }
     if (fresh.length === 0) return false;
+    // Prioritize direct BA employer postings (no external portal redirect) so
+    // the bounded worker pool maximizes real emails before any soft deadline.
+    const ordered = prioritizeDirectEmailCandidates(fresh);
     const { items, checkedCount, stoppedByDeadline } = await enrichContactBatch(
-      fresh,
+      ordered,
       { concurrency: EMAIL_SCAN_ENRICH_CONCURRENCY, deadline, batchFast: true },
     );
-    scanned += checkedCount;
+    if (batchOpts?.countTowardsScanned !== false) {
+      scanned += checkedCount;
+    }
     for (const item of items) {
       if (hasRealContactEmail(item)) {
         found.push(item.match ? { ...item, match: null } : item);
       }
     }
-    if (stoppedByDeadline) incomplete = true;
+    if (stoppedByDeadline && batchOpts?.countTowardsScanned !== false) {
+      incomplete = true;
+    }
     return stoppedByDeadline;
   };
+
+  const synonymKeywords =
+    offset === 0 &&
+    params.keyword &&
+    (!process.env.VITEST || options.enableSynonymsInTests)
+      ? expandGermanJobSynonyms(params.keyword, params.goal, 2)
+      : [];
+
+  // Fire complementary German synonym listing fetches immediately in the
+  // background so their network latency is completely hidden behind primary
+  // BA detail enrichment and can never delay page 1.
+  const synonymPromise: Promise<PromiseSettledResult<CachePayload>[]> =
+    synonymKeywords.length > 0
+      ? Promise.allSettled(
+          synonymKeywords.map((syn) =>
+            fetchWindow({ ...scanParams, keyword: syn, page: 1 }),
+          ),
+        )
+      : Promise.resolve([]);
 
   const [firstPayload, secondaryEmail] = await Promise.all([
     fetchWindow(scanParams),
@@ -1170,6 +1230,24 @@ export async function scanEmailOffers(
       if (!waveStopped && (hitShortPage || offset + scanned >= total)) {
         exhausted = true;
       }
+    }
+  }
+
+  // Enrich up to 60 highest-priority direct BA employer listings from the
+  // complementary German synonym queries (e.g. Pflege → Altenpflege + Pflegefachmann)
+  // whenever remaining time budget permits, without altering primary BA pagination.
+  if (synonymKeywords.length > 0 && Date.now() < deadline - 1_500) {
+    const synonymSettled = await synonymPromise;
+    const synRaw: Opportunity[] = [];
+    for (const entry of synonymSettled) {
+      if (entry.status !== "fulfilled") continue;
+      for (const item of entry.value.window) {
+        if (!seen.has(item.id)) synRaw.push(item);
+      }
+    }
+    if (synRaw.length > 0 && Date.now() < deadline - 800) {
+      const topSynCandidates = prioritizeDirectEmailCandidates(synRaw).slice(0, 60);
+      await collectBatch(topSynCandidates, { countTowardsScanned: false });
     }
   }
 

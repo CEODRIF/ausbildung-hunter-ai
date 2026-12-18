@@ -597,6 +597,18 @@ function normalizeSearchItem(
   if (!ref || !title) return null;
   const goal = classifyGoal(value.stellenangebotsart, requestedGoal);
   const location = parseLocation(value);
+  const rawExtUrl = text(value.externeURL) || text(value.externeUrl);
+  let aggregatorUrl: string | null = null;
+  if (rawExtUrl && rawExtUrl.length <= 500) {
+    try {
+      const parsedUrl = new URL(rawExtUrl);
+      if (parsedUrl.protocol === "https:" || parsedUrl.protocol === "http:") {
+        aggregatorUrl = parsedUrl.toString();
+      }
+    } catch {
+      /* ignore malformed external url */
+    }
+  }
   const parsed = opportunitySchema.safeParse({
     id: `${ARBEITSAGENTUR_PROVIDER}:${ref}`,
     provider: ARBEITSAGENTUR_PROVIDER,
@@ -605,6 +617,7 @@ function normalizeSearchItem(
     source_url: `${PUBLIC_JOB_URL}${encodeURIComponent(ref)}`,
     source_type: "official_source",
     application_url: null,
+    aggregator_url: aggregatorUrl,
     title,
     goal,
     stellenangebotsart: text(value.stellenangebotsart),
