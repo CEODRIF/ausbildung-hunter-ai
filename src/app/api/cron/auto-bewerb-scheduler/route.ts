@@ -7,7 +7,6 @@ import {
   triggerAutoBewerbBackgroundDrain,
 } from "@/lib/auto-bewerb/background-drain";
 import { claimAndDispatchDueAutoBewerbAttempts } from "@/lib/auto-bewerb/engine";
-import { windowLabel } from "@/lib/auto-bewerb/sending-window";
 
 /**
  * AUTO BEWERB scheduler tick — durable, browser-independent background dispatch
@@ -123,7 +122,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       window_open: sweep.windowOpen,
-      sending_window: windowLabel(),
+      sending_window: "24/7",
       recovered: sweep.recovered,
       claimed: sweep.claimed,
       sent,

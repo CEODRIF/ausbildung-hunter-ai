@@ -55,7 +55,6 @@ import {
   type AutoBewerbSendStats,
 } from "./schema";
 import { reserveSenderSlot, SENDER_SLOT_WAIT_BUDGET_MS } from "../email-rate-limit";
-import { AUTO_BEWERB_SENDING_WINDOW, isCampaignTimeInWindow, isSendingWindowOpen, nextWindowStartMs, windowLabel } from "./sending-window";
 import {
   applyAntiFingerprintVariation,
   computeBatchPacingOffsetsMs,
@@ -2466,12 +2465,6 @@ export async function prepareAutoBewerbSend(
   if (!(await hasAutoBewerbSchema()))
     return { ok: false, code: "schema_pending", message: "Die Datenbank der Bewerbungszentrale wird vorbereitet." };
   const admin = createAdminClient();
-  // ADMIN WINDOW BYPASS (lazy, at most one membership read): the user id is
-  // session-derived at the action boundary (never client input). Trusted
-  // source: public.admins (see isUserAdmin). Normal users keep the exact
-  // 07:30–10:30 Europe/Berlin window.
-  let adminBypassPromise: Promise<boolean> | null = null;
-  const isAdmin = () => (adminBypassPromise ??= isUserAdmin(userId));
 
   const { data: appData, error: appError } = await admin
     .from("auto_bewerb_companies")
@@ -2738,13 +2731,6 @@ export async function prepareAutoBewerbSend(
     );
     if (utcMs === null)
       return { ok: false, code: "invalid_schedule", message: "Ungültiges Datum, Uhrzeit oder Zeitzone." };
-    // SENDING WINDOW (07:30–10:30 Europe/Berlin): same authoritative rule as
-    // the batch path — a scheduled send may only be set for a time inside the
-    // window (rejected, never silently moved). Admin exception: an
-    // administrator may schedule at ANY time of day (trusted
-    // public.admins membership — never a client flag).
-    if (!isCampaignTimeInWindow(utcMs) && !(await isAdmin()))
-      return { ok: false, code: "schedule_outside_window", message: `Der Versandzeitpunkt muss zwischen 07:30 und 10:30 Deutschland-Zeit liegen (${windowLabel()}).` };
     if (utcMs <= Date.now() + 60_000)
       return { ok: false, code: "invalid_schedule", message: "Der Versandzeitpunkt muss in der Zukunft liegen." };
     const deadline = parseAdDeadline(app.ad_extracted?.applicationDeadline ?? null);
@@ -2835,33 +2821,6 @@ export async function prepareAutoBewerbSend(
   //    batch's settle step with no due attempts (stuck "sending") and would
   //    interleave sends with the still-running per-company preparation.
   if (!scheduledAt && input.batchId == null) {
-    // SENDING WINDOW (07:30–10:30 Europe/Berlin): an immediate legacy send
-    // must NEVER initiate an e-mail outside the window. The attempt is held
-    // at the NEXT window start (company + attempt become 'scheduled'; the
-    // cron claims it at/after the window opens — never before its due
-    // instant). The result reports the honest held time, never "sent".
-    // Admin exception: an administrator's immediate send dispatches at any
-    // time of day (trusted public.admins membership — never a client flag).
-    if (!isSendingWindowOpen() && !(await isAdmin())) {
-      const next = nextWindowStartMs(Date.now());
-      const attemptId = (attempt as unknown as AutoBewerbSendAttemptRow).id;
-      if (next === null) {
-        // Fail closed: window closed AND the next start uncomputable —
-        // release the claim + cancel the attempt, send nothing.
-        await admin.from("auto_bewerb_send_attempts").update({ status: "cancelled", failure_code: "window_closed" }).eq("id", attemptId).eq("status", "queued");
-        await patchCompany(userId, app.id, { status: "ready", idempotency_key: null, scheduled_at: null, schedule_timezone: null });
-        return { ok: false, code: "sending_unavailable", message: `Der Versand ist gerade außerhalb des Versandfensters (${windowLabel()}) nicht verfügbar.` };
-      }
-      const heldAt = new Date(next).toISOString();
-      await admin.from("auto_bewerb_send_attempts").update({ scheduled_at: heldAt }).eq("id", attemptId).eq("status", "queued");
-      await patchCompany(userId, app.id, { status: "scheduled", scheduled_at: heldAt, schedule_timezone: AUTO_BEWERB_SENDING_WINDOW.timeZone });
-      void logAutoBewerbActivity(userId, "auto_bewerb_send_window_deferred", `Bewerbungszentrale: Versand wartet auf das Versandfenster (${windowLabel()})`, undefined, {
-        companyId: app.id,
-        company: app.company,
-        heldAt,
-      });
-      return { ok: true, attemptId, scheduledAt: heldAt, dispatchStatus: "queued" };
-    }
     const result = await dispatchAutoBewerbAttempt((attempt as unknown as AutoBewerbSendAttemptRow).id);
     return {
       ok: true,
@@ -3222,11 +3181,6 @@ export async function createAutoBewerbBatch(
   if (ids.length < 1) return { ok: false, code: "empty_selection", message: "Bitte mindestens ein Unternehmen auswählen." };
   if (ids.length > AUTO_BEWERB_BATCH_COMPANY_LIMIT) return { ok: false, code: "batch_too_large", message: `Maximal ${AUTO_BEWERB_BATCH_COMPANY_LIMIT} Unternehmen pro Batch.` };
   const admin = createAdminClient();
-  // ADMIN WINDOW BYPASS (lazy, at most one membership read): the user id is
-  // session-derived at the action boundary (never client input); trusted
-  // source: public.admins. Normal users keep the 07:30–10:30 window.
-  let adminBypassPromise: Promise<boolean> | null = null;
-  const isAdmin = () => (adminBypassPromise ??= isUserAdmin(userId));
 
   // 1) The ONE global e-mail configuration (Step 6) — a batch is only valid
   //    when it is complete (body + subject + an active owned account).
@@ -3273,9 +3227,8 @@ export async function createAutoBewerbBatch(
     if (d.doc_type === "cover_letter" && !latestLetter.has(d.company_id)) latestLetter.set(d.company_id, d as never);
   }
 
-  // 3) Schedule (validated once for the whole batch — same rules as the
-  //    single-company path): explicit timezone, in the future, before each
-  //    ad's deadline.
+  // 3) Schedule (validated once for the whole batch — explicit timezone, in the
+  //    future, before each ad's deadline; unrestricted 24/7 for all users).
   let scheduledAt: string | null = null;
   if (input.schedule) {
     const utcMs = zonedTimeToUtc(
@@ -3283,14 +3236,6 @@ export async function createAutoBewerbBatch(
       input.schedule.hour, input.schedule.minute, input.schedule.timeZone,
     );
     if (utcMs === null) return { ok: false, code: "invalid_schedule", message: "Ungültiges Datum, Uhrzeit oder Zeitzone." };
-    // SENDING WINDOW (07:30–10:30 Europe/Berlin, IANA, DST-aware): a campaign
-    // may only be SCHEDULED for a time INSIDE the window — it starts at its
-    // exact selected time (never normalized to 07:30), so an out-of-window
-    // time is rejected here, not silently moved to another day/window.
-    // Admin exception: an administrator may schedule at ANY time of day
-    // (trusted public.admins membership — never a client flag).
-    if (!isCampaignTimeInWindow(utcMs) && !(await isAdmin()))
-      return { ok: false, code: "schedule_outside_window", message: `Der Versandzeitpunkt muss zwischen 07:30 und 10:30 Deutschland-Zeit liegen (${windowLabel()}).` };
     if (utcMs <= Date.now() + 60_000) return { ok: false, code: "invalid_schedule", message: "Der Versandzeitpunkt muss in der Zukunft liegen." };
     scheduledAt = new Date(utcMs).toISOString();
   }
@@ -3382,27 +3327,16 @@ export async function createAutoBewerbBatch(
   if (batchError || !batchRow) return { ok: false, code: "storage_error", message: "Der Batch konnte nicht gespeichert werden." };
   let batch = batchRow as unknown as AutoBewerbBatchRow;
 
-  // Anti-spam Human Random Pacing (Safe Drip / Morning Spread):
+  // Anti-spam Human Random Pacing (Safe Drip):
   // Index 0 always sends immediately (offset = 0); subsequent attempts are
   // staggered with human-like randomized delays via `next_attempt_at`.
-  // When an immediate batch is deferred to the next morning window, anchor the
-  // staggered offsets to that window's start so emails never clump at 07:30.
   const effectivePacingMode: BatchPacingMode = input.pacingMode ?? "standard";
   const pacingOffsetsMs = computeBatchPacingOffsetsMs(
     orderedReady.length,
     effectivePacingMode,
     batch.id,
   );
-  const willDeferToWindow =
-    !scheduledAt &&
-    effectivePacingMode !== "standard" &&
-    !isSendingWindowOpen() &&
-    !(await isAdmin());
-  const pacingBaseMs = scheduledAt
-    ? Date.parse(scheduledAt)
-    : willDeferToWindow
-      ? (nextWindowStartMs(Date.now()) ?? Date.now())
-      : Date.now();
+  const pacingBaseMs = scheduledAt ? Date.parse(scheduledAt) : Date.now();
   const enableAntiFingerprint = orderedReady.length >= 2;
 
   // 7) Per-company preparation (renders the PDFs, claims the companies,
@@ -3460,41 +3394,28 @@ export async function createAutoBewerbBatch(
   }
   if (snapshotDirty) await admin.from("auto_bewerb_batches").update({ snapshot }).eq("id", batch.id);
 
-  // 8) Immediate batches: try to start NOW (inter-batch gate) + dispatch
-  //    within a bounded budget; the remainder completes via the cron tick /
-  //    page-load catch-up (durable, browser-independent). Scheduled batches
-  //    start ONLY at their time, via the same server-side machinery.
-  //    SENDING WINDOW (07:30–10:30 Europe/Berlin, IANA, DST-aware): while the
-  //    window is closed, an immediate batch is ACCEPTED but NOT started — it
-  //    stays 'waiting' in Supabase and starts automatically at the next
-  //    eligible window; the caller receives the honest windowDeferred status
-  //    (never a silent deferral, never an out-of-window start).
-  let windowDeferred = false;
+  // 8) Immediate batches: start NOW (24/7, unrestricted) + dispatch within a
+  //    bounded budget; the remainder completes via background server drain /
+  //    cron tick (durable, browser-independent). Scheduled batches start at
+  //    their exact user-selected time.
   if (!scheduledAt) {
-    // Admin exception: an administrator's immediate batch STARTS at any time
-    // of day (trusted public.admins membership — never a client flag); for
-    // everyone else the window rule above applies unchanged.
-    if (!isSendingWindowOpen() && !(await isAdmin())) {
-      windowDeferred = true;
-    } else {
-      await startAutoBewerbBatchesForUser(userId, 5);
-      const { data: afterStart } = await admin.from("auto_bewerb_batches").select("status, started_at").eq("id", batch.id).maybeSingle();
-      const st = afterStart as { status?: AutoBewerbBatchStatus; started_at?: string | null } | null;
-      batch = { ...batch, status: st?.status ?? batch.status, started_at: st?.started_at ?? null };
-      if (batch.status === "sending") {
-        const deadline = Date.now() + BATCH_INLINE_DISPATCH_BUDGET_MS;
-        for (;;) {
-          const due = await dueBatchAttempts(admin, batch.id);
-          if (due.length === 0) break;
-          for (const a of due) {
-            const dispatch = await dispatchAutoBewerbAttempt(a.id, { slotBudgetMs: SENDER_SLOT_WAIT_BUDGET_MS });
-            const it = items.find((i) => i.companyId === a.company_id);
-            if (it && dispatch.status !== "skipped") it.dispatchStatus = dispatch.status === "sent" ? "sent" : "queued";
-            if (Date.now() > deadline) break;
-          }
-          await settleAutoBewerbBatch(admin, batch.id);
+    await startAutoBewerbBatchesForUser(userId, 5);
+    const { data: afterStart } = await admin.from("auto_bewerb_batches").select("status, started_at").eq("id", batch.id).maybeSingle();
+    const st = afterStart as { status?: AutoBewerbBatchStatus; started_at?: string | null } | null;
+    batch = { ...batch, status: st?.status ?? batch.status, started_at: st?.started_at ?? null };
+    if (batch.status === "sending") {
+      const deadline = Date.now() + BATCH_INLINE_DISPATCH_BUDGET_MS;
+      for (;;) {
+        const due = await dueBatchAttempts(admin, batch.id);
+        if (due.length === 0) break;
+        for (const a of due) {
+          const dispatch = await dispatchAutoBewerbAttempt(a.id, { slotBudgetMs: SENDER_SLOT_WAIT_BUDGET_MS });
+          const it = items.find((i) => i.companyId === a.company_id);
+          if (it && dispatch.status !== "skipped") it.dispatchStatus = dispatch.status === "sent" ? "sent" : "queued";
           if (Date.now() > deadline) break;
         }
+        await settleAutoBewerbBatch(admin, batch.id);
+        if (Date.now() > deadline) break;
       }
     }
   }
@@ -3505,14 +3426,12 @@ export async function createAutoBewerbBatch(
 
   void logAutoBewerbActivity(
     userId,
-    scheduledAt ? "auto_bewerb_batch_scheduled" : windowDeferred ? "auto_bewerb_batch_window_deferred" : "auto_bewerb_batch_started",
+    scheduledAt ? "auto_bewerb_batch_scheduled" : "auto_bewerb_batch_started",
     scheduledAt
       ? `Bewerbungszentrale: Batch ${batchNo} geplant`
-      : windowDeferred
-        ? `Bewerbungszentrale: Batch ${batchNo} wartet auf das Versandfenster (${windowLabel()})`
-        : `Bewerbungszentrale: Batch ${batchNo} gestartet`,
+      : `Bewerbungszentrale: Batch ${batchNo} gestartet`,
     undefined,
-    { batchId: batch.id, companies: okItems.length, accountEmail, windowDeferred },
+    { batchId: batch.id, companies: okItems.length, accountEmail },
   );
   return {
     ok: true,
@@ -3525,7 +3444,6 @@ export async function createAutoBewerbBatch(
     // exact reason) travel WITH the success result — the UI shows them
     // alongside the per-company send results.
     errors: errors.length > 0 ? errors : undefined,
-    windowDeferred: windowDeferred || undefined,
   };
 }
 
@@ -3563,27 +3481,9 @@ async function flipDueBatches(
   return started;
 }
 
-/** The TS mirror of the claim_startable RPC (same rule, same conditional
- *  flip) — used by the immediate-start path and the page-load catch-up,
- *  where the service-role RPC is not the active writer.
- *
- *  SENDING WINDOW gate (07:30–10:30 Europe/Berlin, IANA, DST-aware): while
- *  the window is closed NO new batch starts for a NORMAL user — due batches
- *  stay scheduled/waiting in Supabase for the next eligible window. This is
- *  the single TS choke point for batch starts (immediate 'send now' + the
- *  page-load catch-up); the cron path is gated the same way in Postgres
- *  (auto_bewerb_sending_window_open). In-flight 'sending' batches are
- *  unaffected — their attempts drain via the ungated claim path (safe batch
- *  boundary: we finish what started, we start nothing new).
- *
- *  ADMIN EXCEPTION: an administrator's due batches may start at ANY time of
- *  day (trusted public.admins membership via isUserAdmin — never a client
- *  flag). The SAME window-OR-admin rule is mirrored in Postgres
- *  (claim_startable_auto_bewerb_batches, migration
- *  20261224000000_auto_bewerb_admin_window_bypass.sql) — the two must stay
- *  in sync. */
+/** Start due batches for a user at any time of day (24/7, unrestricted).
+ *  Respects the 3:30 per-account inter-batch gate + atomic conditional flip. */
 export async function startAutoBewerbBatchesForUser(userId: string, limit = 5): Promise<AutoBewerbBatchRow[]> {
-  if (!isSendingWindowOpen() && !(await isUserAdmin(userId))) return [];
   const admin = createAdminClient();
   const nowIso = new Date().toISOString();
   const { data: dueRows } = await admin
@@ -3598,38 +3498,26 @@ export async function startAutoBewerbBatchesForUser(userId: string, limit = 5): 
   return flipDueBatches(admin, due.slice(0, limit), nowIso);
 }
 
-/** Cron path (window CLOSED): start ONLY due batches owned by
- *  ADMINISTRATORS — the global mirror of the per-user admin window bypass.
- *
- *  Safety:
- *   - Service role throughout; admin membership comes from public.admins
- *     (RLS enabled, NO user policies — not readable or writable from any
- *     user session), never from client input.
- *   - Normal users' batches are NEVER touched here — they stay
- *     scheduled/waiting for the next eligible window.
- *   - The same 3:30 inter-batch gate + conditional flip as
- *     startAutoBewerbBatchesForUser (shared flipDueBatches — no rule drift),
- *     and the same per-owner rule as the Postgres claim_startable RPC.
- *   - Fails closed: no admins row readable → nothing starts. */
-export async function startAdminBatchesOutsideWindow(limit = 5): Promise<AutoBewerbBatchRow[]> {
+/** Cron / background starter: starts ALL due batches for ANY user at any time
+ *  of day (24/7, unrestricted), honoring the 3:30 per-account inter-batch gate
+ *  and atomic conditional flip. */
+export async function startAllDueAutoBewerbBatches(limit = 5): Promise<AutoBewerbBatchRow[]> {
   const admin = createAdminClient();
-  const { data: adminRows, error: adminError } = await admin.from("admins").select("user_id");
-  if (adminError) return [];
-  const adminIds = ((adminRows ?? []) as Array<{ user_id: string }>)
-    .map((r) => r.user_id)
-    .filter((id) => typeof id === "string" && id.length > 0);
-  if (adminIds.length === 0) return [];
   const nowIso = new Date().toISOString();
   const { data: dueRows } = await admin
     .from("auto_bewerb_batches")
     .select("*")
-    .in("user_id", adminIds)
     .in("status", ["scheduled", "waiting"])
     .limit(50);
   const due = ((dueRows ?? []) as unknown as AutoBewerbBatchRow[])
     .filter((b) => b.scheduled_at === null || b.scheduled_at <= nowIso)
     .sort((a, b) => String(a.scheduled_at ?? a.created_at).localeCompare(String(b.scheduled_at ?? b.created_at)));
   return flipDueBatches(admin, due.slice(0, limit), nowIso);
+}
+
+/** Legacy export retained for compatibility — delegates to unrestricted starter. */
+export async function startAdminBatchesOutsideWindow(limit = 5): Promise<AutoBewerbBatchRow[]> {
+  return startAllDueAutoBewerbBatches(limit);
 }
 
 /** The queued + due attempts of one batch (the dispatch loop's work list). */
@@ -4083,14 +3971,8 @@ export async function claimAndDispatchDueAutoBewerbAttempts(
   // In-flight 'sending' batches still drain below (safe batch boundary —
   // nothing is interrupted).
   await admin.rpc("recover_stale_auto_bewerb_batches");
-  const windowOpen = isSendingWindowOpen();
-  let startedBatches: unknown = [];
-  if (windowOpen) {
-    const res = await admin.rpc("claim_startable_auto_bewerb_batches", { p_limit: limit });
-    startedBatches = res.data ?? [];
-  } else {
-    startedBatches = await startAdminBatchesOutsideWindow(limit);
-  }
+  const windowOpen = true;
+  const startedBatches = await startAllDueAutoBewerbBatches(limit);
   const startedIds = ((startedBatches ?? []) as Array<{ id?: string }>).map((b) => b.id).filter(Boolean) as string[];
 
   const results: AutoBewerbDispatchResult[] = [];
@@ -4207,10 +4089,7 @@ export async function processDueAutoBewerbAttemptsForUser(userId: string, limit 
       results.push(await dispatchAutoBewerbAttempt(r.id, { slotBudgetMs: 2_000 }));
       if (r.batch_id) await settleAutoBewerbBatch(admin, r.batch_id);
     }
-    // The window gate lives in startAutoBewerbBatchesForUser (no new starts
-    // while closed); the drain above only touches already-'sending' batches
-    // (safe batch boundary).
-    return { recovered: 0, claimed: results.length, results, windowOpen: isSendingWindowOpen() };
+    return { recovered: 0, claimed: results.length, results, windowOpen: true };
 }
 
 export interface AutoBewerbLiveCompanyStatus {
@@ -4302,9 +4181,9 @@ export async function getAutoBewerbLiveSendStatus(
     sendHistory,
     capacity,
     sendingWindow: {
-      open: isSendingWindowOpen(nowMs),
-      label: windowLabel(),
-      nextStartMs: nextWindowStartMs(nowMs),
+      open: true,
+      label: "24/7",
+      nextStartMs: null,
     },
     checkedAt: new Date(nowMs).toISOString(),
   };
@@ -4359,13 +4238,11 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
       ? "missing_tables"
       : "probe_error"
     : null;
-  // The daily sending window state (07:30–10:30 Europe/Berlin, IANA,
-  // DST-aware) — server-computed, independent of the database state.
-  const nowMs = Date.now();
+  // Sending is unrestricted 24/7 for all users.
   const sendingWindow: AutoBewerbWorkspace["sendingWindow"] = {
-    open: isSendingWindowOpen(nowMs),
-    label: windowLabel(),
-    nextStartMs: nextWindowStartMs(nowMs),
+    open: true,
+    label: "24/7",
+    nextStartMs: null,
   };
   // Admin window-bypass flag: server-computed from the trusted public.admins
   // membership (the same source the engine gates on). DISPLAY ONLY — every

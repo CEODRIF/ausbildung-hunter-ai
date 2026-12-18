@@ -40,7 +40,7 @@ import type {
   AutoBewerbLiveSendStatus,
   AutoBewerbScheduleInput,
 } from "@/lib/auto-bewerb/engine";
-import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
+import { windowLabel } from "@/lib/auto-bewerb/sending-window";
 import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
 import {
   estimateBatchDurationMinutes,
@@ -749,19 +749,6 @@ export function Step7Review() {
 
   return (
     <div className="space-y-4">
-      {/* Slim contextual notice ONLY when sending window is closed for regular users */}
-      {ws.sendingWindow && !ws.sendingWindow.open && !ws.isAdmin && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-2.5 text-xs text-muted shadow-[var(--shadow-card)]">
-          <Clock size={14} className="shrink-0 text-accent" aria-hidden="true" />
-          <span>
-            {t("autoBewerb.windowBannerClosed", {
-              label: ws.sendingWindow.label,
-              time: ws.sendingWindow.nextStartMs ? formatWindowTime(ws.sendingWindow.nextStartMs, locale) : "–",
-            })}
-          </span>
-        </div>
-      )}
-
       {hasActiveBackgroundSending && (
         <div
           data-testid="step7-background-sending-banner"
@@ -1201,14 +1188,6 @@ export function Step7Review() {
                       : t("autoBewerb.scheduleSubmit", { count: selectedViews.length })
                   }
                   pendingLabel={t("autoBewerb.scheduling")}
-                  adminBypass={ws.isAdmin === true}
-                  window={{
-                    timeZone: AUTO_BEWERB_SENDING_WINDOW.timeZone,
-                    startMinute:
-                      AUTO_BEWERB_SENDING_WINDOW.startHour * 60 + AUTO_BEWERB_SENDING_WINDOW.startMinute,
-                    endMinute:
-                      AUTO_BEWERB_SENDING_WINDOW.endHour * 60 + AUTO_BEWERB_SENDING_WINDOW.endMinute,
-                  }}
                 />
               </div>
             ) : (
