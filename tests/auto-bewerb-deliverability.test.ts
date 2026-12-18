@@ -47,25 +47,29 @@ describe("1) RFC-compliant MIME encoding & From display name", () => {
 });
 
 describe("2) Human-like randomized pacing offsets", () => {
-  it("starts item 0 immediately and staggers subsequent items by 45–110 s in safe_drip", () => {
+  it("starts item 0 immediately and staggers subsequent items by 12–25 s in safe_drip", () => {
     const offsets = computeBatchPacingOffsetsMs(6, "safe_drip", "batch-42");
     expect(offsets).toHaveLength(6);
     expect(offsets[0]).toBe(0);
     const diffs = offsets.slice(1).map((v, i) => v - offsets[i]);
     for (const d of diffs) {
-      expect(d).toBeGreaterThanOrEqual(45_000);
-      expect(d).toBeLessThanOrEqual(110_000);
+      expect(d).toBeGreaterThanOrEqual(12_000);
+      expect(d).toBeLessThanOrEqual(25_000);
     }
     // Deterministic for the same batch seed, not identical constant gaps:
     expect(computeBatchPacingOffsetsMs(6, "safe_drip", "batch-42")).toEqual(offsets);
     expect(new Set(diffs).size).toBeGreaterThan(1);
   });
 
-  it("spreads morning_spread batches wider while fitting within ~2.5 hours", () => {
+  it("spreads morning_spread batches by 35–75 s while fitting cleanly inside the window", () => {
     const offsets = computeBatchPacingOffsetsMs(10, "morning_spread", "batch-99");
     expect(offsets[0]).toBe(0);
-    expect(offsets.at(-1)!).toBeGreaterThan(9 * 100_000);
-    expect(offsets.at(-1)!).toBeLessThanOrEqual(10 * 270_000);
+    const diffs = offsets.slice(1).map((v, i) => v - offsets[i]);
+    for (const d of diffs) {
+      expect(d).toBeGreaterThanOrEqual(35_000);
+      expect(d).toBeLessThanOrEqual(75_000);
+    }
+    expect(offsets.at(-1)!).toBeLessThanOrEqual(9 * 75_000);
   });
 
   it("returns 0 offsets in standard mode", () => {

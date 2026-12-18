@@ -46,11 +46,13 @@ function fnv1a32(input: string): number {
  * - Index 0 is ALWAYS 0 ms so the first email dispatches immediately and the
  *   user sees live progress right away.
  * - `standard` returns all 0 ms (falls back to the existing 6 s sender slot).
- * - `safe_drip` spaces each subsequent email by a human-like randomized
- *   45–110 s gap (default in Step 7 UI).
- * - `morning_spread` spreads the batch across the 3-hour morning window
- *   (120–270 s per email, automatically scaled down if count > 40 so all
- *   emails still fit comfortably within ~2.5 hours).
+ * - `safe_drip` spaces each subsequent email by a fast, human-like randomized
+ *   12–25 s gap (default in Step 7 UI: ~3 min for 10 companies, ~6 min for 20
+ *   companies, paired with RFC MIME, anti-fingerprint phrasing, and domain
+ *   interleaving).
+ * - `morning_spread` uses 35–75 s randomized gaps for brand-new accounts or
+ *   large batches (40–100 companies), capped so the batch finishes comfortably
+ *   within the 3-hour morning window.
  */
 export function computeBatchPacingOffsetsMs(
   count: number,
@@ -62,13 +64,13 @@ export function computeBatchPacingOffsetsMs(
     return new Array<number>(count).fill(0);
   }
 
-  let minSec = 45;
-  let maxSec = 110;
+  let minSec = 12;
+  let maxSec = 25;
   if (mode === "morning_spread") {
     // Target fitting cleanly within ~150 minutes (9000 s) inside the 3h window.
     const maxAvgSec = Math.floor(9000 / Math.max(1, count - 1));
-    maxSec = Math.max(60, Math.min(270, maxAvgSec));
-    minSec = Math.max(35, Math.min(120, Math.floor(maxSec * 0.55)));
+    maxSec = Math.max(35, Math.min(75, maxAvgSec));
+    minSec = Math.max(20, Math.min(35, Math.floor(maxSec * 0.55)));
     if (minSec > maxSec) minSec = maxSec;
   }
 
