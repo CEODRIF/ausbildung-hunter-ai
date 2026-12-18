@@ -161,21 +161,21 @@ describe("settings profile — social media section", () => {
   const ICON = read("src/components/icon.tsx");
 
   it("contains exactly the three requested links with the exact URLs", () => {
-    expect(PAGE).toContain('href: "https://wa.me/4915210523155"');
-    expect(PAGE).toContain('href: "https://www.facebook.com/ceodrif?mibextid=wwXIfr"');
+    expect(PAGE).toContain('href: "https://wa.me/212701217861"');
+    expect(PAGE).toContain('href: "https://www.instagram.com/saifeddiineee?avpt=cnZjcG84c2xieHJv"');
     expect(PAGE).toContain('href: "https://www.tiktok.com/@ceodrif"');
     expect(PAGE).toContain('label: "WhatsApp"');
-    expect(PAGE).toContain('label: "Facebook"');
+    expect(PAGE).toContain('label: "Instagram"');
     expect(PAGE).toContain('label: "TikTok"');
   });
 
   it("no unrelated social channels were added (page or icon set)", () => {
     const pageLower = PAGE.toLowerCase();
-    for (const u of ["youtube", "instagram", "telegram", "linkedin", "twitter", "x.com", "t.me", "pinterest"]) {
+    for (const u of ["youtube", "facebook", "telegram", "linkedin", "twitter", "x.com", "t.me", "pinterest"]) {
       expect(pageLower, `page must not reference "${u}"`).not.toContain(u);
     }
     const iconLower = ICON.toLowerCase();
-    for (const u of ["youtube", "instagram", "telegram", "linkedin", "whatsapp-alt"]) {
+    for (const u of ["youtube", "facebook", "telegram", "linkedin", "whatsapp-alt"]) {
       expect(iconLower, `icon set must not reference "${u}"`).not.toContain(u);
     }
   });
@@ -193,12 +193,13 @@ describe("settings profile — social media section", () => {
   });
 
   it("brand icons exist in the icon system as official filled glyphs", () => {
-    for (const name of ["whatsapp", "facebook", "tiktok"]) {
+    for (const name of ["whatsapp", "instagram", "tiktok"]) {
       expect(ICON).toContain(`| "${name}"`);
       expect(ICON).toContain(`${name}: (`);
     }
     // Filled brand marks (not the stroke set):
     expect(ICON.split("whatsapp: (")[1].slice(0, 200)).toContain('fill="currentColor"');
+    expect(ICON.split("instagram: (")[1].slice(0, 200)).toContain('fill="currentColor"');
   });
 
   it("premium glass tiles: one centered row, responsive size, reduced-motion safe", () => {

@@ -218,7 +218,7 @@ const LUCIDE: Record<IconName, LucideIcon> = {
   // use the filled official glyphs from the Icon component. These are
   // stroke-set placeholders that keep the Record exhaustive.
   whatsapp: MessageCircle,
-  facebook: Share2,
+  instagram: Share2,
   tiktok: Music2,
 };
 

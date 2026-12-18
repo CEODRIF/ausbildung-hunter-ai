@@ -35,18 +35,18 @@ const SOCIALS = [
   {
     icon: "whatsapp",
     label: "WhatsApp",
-    href: "https://wa.me/4915210523155",
+    href: "https://wa.me/212701217861",
     tileHover: "hover:border-[#25D366]/40",
     iconHover:
       "group-hover:text-[#25D366] group-hover:drop-shadow-[0_0_10px_rgba(37,211,102,0.35)]",
   },
   {
-    icon: "facebook",
-    label: "Facebook",
-    href: "https://www.facebook.com/ceodrif?mibextid=wwXIfr",
-    tileHover: "hover:border-[#1877F2]/40",
+    icon: "instagram",
+    label: "Instagram",
+    href: "https://www.instagram.com/saifeddiineee?avpt=cnZjcG84c2xieHJv",
+    tileHover: "hover:border-[#E4405F]/40",
     iconHover:
-      "group-hover:text-[#1877F2] group-hover:drop-shadow-[0_0_10px_rgba(24,119,242,0.35)]",
+      "group-hover:text-[#E4405F] group-hover:drop-shadow-[0_0_10px_rgba(228,64,95,0.35)]",
   },
   {
     icon: "tiktok",
