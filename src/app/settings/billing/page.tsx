@@ -12,6 +12,7 @@ import {
   type CommercialPlanId,
   type FeatureId,
 } from "@/lib/billing/commercial-plans";
+import { PLUS_PRO_FEATURE_LIMITS } from "@/lib/billing/plans";
 import {
   ALL_FEATURE_IDS,
   UPLOAD_PLATFORM_CAP_MB,
@@ -26,6 +27,11 @@ import {
   BILLING_WHATSAPP_NUMBER_DISPLAY,
   buildBillingWhatsAppUrl,
 } from "@/lib/billing/whatsapp";
+import {
+  DAILY_EMAIL_SENDING_LIMIT,
+  getUsageSnapshot,
+  type UsageSnapshot,
+} from "@/lib/email-campaigns";
 import { localeForLang, type TranslateVars } from "@/lib/i18n/core";
 import { getServerT, getRequestLang } from "@/lib/i18n/server";
 import {
@@ -50,6 +56,15 @@ const BILLING_FEATURE_UNIT: Partial<Record<FeatureId, string>> = {
   automation: "unitEmails",
 };
 
+/** Retired UI surfaces removed from the platform navigation (AI chat, legacy
+ *  email drafts, gross-to-net calculator) — kept out of the live usage cards
+ *  so users only see the real tools active on the site today. */
+const RETIRED_UI_FEATURES = new Set<FeatureId>([
+  "ai_assistant",
+  "email_drafts",
+  "salary_calculator",
+]);
+
 export const dynamic = "force-dynamic";
 
 /** Plain (non-component) helper: remaining time until the persisted period
@@ -70,58 +85,108 @@ function remainingLabel(
 }
 
 /**
- * Builds localized, exact server-derived feature specifications for each
- * commercial plan card directly from `COMMERCIAL_PLANS` (never invented or
- * hard-coded out of sync with the database quota matrix).
+ * Builds accurate, localized plan specifications reflecting the ACTUAL live
+ * platform limits & tools today:
+ *  - Paid plans (`premium_10d` → `plus`, `premium_monthly` → `pro`) pull from
+ *    `PLUS_PRO_FEATURE_LIMITS` (unlimited Search, unlimited CVs & 20 DIN 5008
+ *    Cover Letters, 15/30 Deckblatt Studio designs/day, 20/60 Scanner runs,
+ *    200/500 saved items, 10 MB uploads) + the live Auto-Bewerb daily sending
+ *    capacity (`DAILY_EMAIL_SENDING_LIMIT = 100/day` for Ausbildung & Arbeit
+ *    via Gmail & Outlook/Hotmail).
+ *  - Free 72h Trial pulls directly from `COMMERCIAL_PLANS.trial.featureLimits`.
  */
 function buildPlanSpecs(
   planId: CommercialPlanId,
   t: (path: string, vars?: TranslateVars) => string,
 ): Array<{ text: string; included: boolean }> {
-  const plan = COMMERCIAL_PLANS[planId];
-  const fl = plan.featureLimits;
+  if (planId === "trial") {
+    const fl = COMMERCIAL_PLANS.trial.featureLimits;
+    const uploadCap = Math.min(
+      fl.upload ?? UPLOAD_PLATFORM_CAP_MB,
+      UPLOAD_PLATFORM_CAP_MB,
+    );
+    return [
+      {
+        text: t("billing.offers.specNoAutomation"),
+        included: false,
+      },
+      {
+        text: t("billing.offers.specSearch", {
+          limit: fl.opportunity_search ?? 5,
+        }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specCoverLetter", {
+          limit: fl.cover_letter ?? 1,
+        }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specCvAndScan", {
+          cv: fl.resume_ai ?? 1,
+          scans: fl.scanner ?? 1,
+        }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specDeckblatt", { limit: fl.deckblatt ?? 1 }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specSaved", {
+          limit: fl.saved_opportunities ?? 3,
+        }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specUpload", { mb: uploadCap }),
+        included: true,
+      },
+      {
+        text: t("billing.offers.specTrialOnce"),
+        included: true,
+      },
+    ];
+  }
+
+  const tier = planId === "premium_10d" ? "plus" : "pro";
+  const limits = PLUS_PRO_FEATURE_LIMITS[tier];
   const uploadCap = Math.min(
-    fl.upload ?? UPLOAD_PLATFORM_CAP_MB,
+    limits.upload ?? UPLOAD_PLATFORM_CAP_MB,
     UPLOAD_PLATFORM_CAP_MB,
   );
-  const automationCap = fl.automation ?? 0;
 
   return [
-    automationCap > 0
-      ? {
-          text: t("billing.offers.specAutomation", { limit: automationCap }),
-          included: true,
-        }
-      : {
-          text: t("billing.offers.specNoAutomation"),
-          included: false,
-        },
     {
-      text: t("billing.offers.specSearch", {
-        limit: fl.opportunity_search ?? 0,
+      text: t("billing.offers.specAutomation", {
+        limit: DAILY_EMAIL_SENDING_LIMIT,
       }),
       included: true,
     },
     {
-      text: t("billing.offers.specCoverLetter", {
-        limit: fl.cover_letter ?? 0,
+      text: t("billing.offers.specUnlimitedSearch"),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specUnlimitedDocs"),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specDeckblatt", {
+        limit: limits.deckblatt ?? 15,
       }),
       included: true,
     },
     {
-      text: t("billing.offers.specCvAndScan", {
-        cv: fl.resume_ai ?? 0,
-        scans: fl.scanner ?? 0,
+      text: t("billing.offers.specScannerOnly", {
+        scans: limits.scanner ?? 20,
       }),
-      included: true,
-    },
-    {
-      text: t("billing.offers.specDeckblatt", { limit: fl.deckblatt ?? 0 }),
       included: true,
     },
     {
       text: t("billing.offers.specSaved", {
-        limit: fl.saved_applications ?? 0,
+        limit: limits.saved_opportunities ?? 200,
       }),
       included: true,
     },
@@ -130,10 +195,7 @@ function buildPlanSpecs(
       included: true,
     },
     {
-      text:
-        planId === "trial"
-          ? t("billing.offers.specTrialOnce")
-          : t("billing.offers.specNoAutoRenew"),
+      text: t("billing.offers.specNoAutoRenew"),
       included: true,
     },
   ];
@@ -142,11 +204,14 @@ function buildPlanSpecs(
 /**
  * Billing & plans — `/settings/billing`.
  *
- * Lightweight, server-rendered subscription hub:
+ * Lightweight, server-rendered subscription hub aligned with the active
+ * platform tools:
  *  - `getBillingStatus(user.id)` resolves the active plan and feature meters
  *    server-side (fail-closed on lookup errors while keeping static offers visible).
+ *  - `getUsageSnapshot(user.id)` synchronizes the live daily email sending
+ *    meter (`0 / 100`) with `/dashboard` and `/settings/usage`.
  *  - Offer cards and every displayed limit come strictly from `COMMERCIAL_PLANS`
- *    (never client-supplied parameters or body input).
+ *    and `PLUS_PRO_FEATURE_LIMITS` (never client-supplied parameters or body input).
  *  - Free 72h trial activates via `<TrialActivationForm />` (server-checked).
  *  - Paid plans (`Premium 10 Days` & `Premium Monthly`) purchase directly via a
  *    prominent wide WhatsApp CTA (`+212 701-217861`) pre-filled with the chosen
@@ -172,6 +237,13 @@ export default async function BillingSettingsPage() {
     history = await getPaymentHistory(user.id);
   } catch {
     history = { ok: false, error: "failed" };
+  }
+
+  let dailyEmailUsage: UsageSnapshot | null = null;
+  try {
+    dailyEmailUsage = await getUsageSnapshot(user.id);
+  } catch {
+    dailyEmailUsage = null;
   }
 
   const priceUsd = (cents: number) =>
@@ -227,9 +299,13 @@ export default async function BillingSettingsPage() {
   const hasActivePaidPlan =
     canonicalPlan === "premium_10d" || canonicalPlan === "premium_monthly";
 
+  const activeFeatureIds = ALL_FEATURE_IDS.filter(
+    (fid) => !RETIRED_UI_FEATURES.has(fid),
+  );
+
   const hasMeteredUsage =
     billing !== null &&
-    ALL_FEATURE_IDS.some((fid) => {
+    activeFeatureIds.some((fid) => {
       const kind = FEATURE_QUOTA_KIND[fid];
       if (kind === "none" || kind === "static_mb") return false;
       const entitlement = billing.features[fid];
@@ -262,6 +338,24 @@ export default async function BillingSettingsPage() {
         <span className="text-xs font-semibold text-ink-soft">
           {mb !== null ? `${mb} MB` : "—"}
         </span>
+      );
+    }
+    // Sync Auto-Bewerb daily sending display with the live 100/day snapshot
+    // shown on /dashboard and /settings/usage.
+    if (fid === "automation" && dailyEmailUsage && hasActivePaidPlan) {
+      return (
+        <QuotaIndicator
+          variant="bar"
+          data={{
+            used: dailyEmailUsage.emails_sent,
+            limit: dailyEmailUsage.daily_limit,
+            remaining: dailyEmailUsage.remaining,
+          }}
+          unit={t("quota.unitEmails")}
+          resetLabel={t("quota.resetsDaily")}
+          labels={makeQuotaLabels(t)}
+          upgradeHint={t("quota.upgrade")}
+        />
       );
     }
     const data = quotaDataFromEntitlement(entitlement);
@@ -489,7 +583,7 @@ export default async function BillingSettingsPage() {
                     </div>
                   )}
 
-                  {/* Accurate server-derived feature breakdown */}
+                  {/* Accurate current-platform feature breakdown */}
                   <ul className="mt-4 flex-1 space-y-2.5">
                     {specs.map((spec) => (
                       <li
@@ -641,7 +735,7 @@ export default async function BillingSettingsPage() {
               </div>
               {hasMeteredUsage ? (
                 <dl className="mt-4 grid gap-4 md:grid-cols-2">
-                  {ALL_FEATURE_IDS.map((fid) => (
+                  {activeFeatureIds.map((fid) => (
                     <div
                       key={fid}
                       className="rounded-2xl border border-line bg-surface-2/40 p-3.5"

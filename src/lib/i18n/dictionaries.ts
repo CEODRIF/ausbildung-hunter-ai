@@ -361,13 +361,20 @@ const de = {
       taglineMonthly:
         "Das Komplettpaket mit den höchsten Kontingenten für einen ganzen Monat.",
       specAutomation:
-        "{limit} Auto-Bewerb Automatisierungen & E-Mails pro Tag",
+        "Auto-Bewerb Zentrale: bis zu {limit} Bewerbungen & E-Mails/Tag (Ausbildung & Arbeit) via Gmail & Outlook/Hotmail",
       specNoAutomation:
         "Bewerbungs-Automatisierung (Auto-Bewerb) im Test nicht enthalten",
-      specSearch: "{limit} intelligente Stellen- & Ausbildungssuchen pro Tag",
+      specUnlimitedSearch:
+        "Unbegrenzte Stellen- & Ausbildungssuche mit KI-Match-Engine & Direkt-E-Mail-Filter",
+      specUnlimitedDocs:
+        "Unbegrenzte deutsche Lebensläufe (CV) & Anschreiben (20 DIN-5008-Vorlagen) pro Firma",
+      specScannerOnly:
+        "Bewerbung-Scanner: bis zu {scans} Durchläufe mit automatischer Profil-Übernahme",
+      specSearch: "{limit} intelligente Stellen- & Ausbildungssuchen/Tag mit KI-Match",
       specCoverLetter: "{limit} DIN-5008-Anschreiben pro Tag",
-      specCvAndScan: "{cv} KI-Lebensläufe + {scans} Dokumenten-Scans pro Zeitraum",
-      specDeckblatt: "{limit} Deckblatt-Designs pro Tag",
+      specCvAndScan: "{cv} deutscher Lebenslauf + {scans} Bewerbung-Scanner",
+      specDeckblatt:
+        "Deckblatt Studio: {limit} Designs/Tag (20 Vorlagen für 10 Branchen, A4 PDF & PNG)",
       specSaved: "Bis zu {limit} gespeicherte Stellen & Bewerbungen",
       specUpload: "Dokumenten-Upload bis {mb} MB pro Datei",
       specTrialOnce: "Ein kostenloser Test pro Konto — keine Karte erforderlich",
@@ -3731,12 +3738,20 @@ const en: Dict = {
       taglineTrial: "72 hours of free access to explore the platform — no card needed.",
       tagline10d: "Intensive 10-day sprint built for sending hundreds of applications fast.",
       taglineMonthly: "Our complete monthly package with the highest limits on every tool.",
-      specAutomation: "{limit} Auto-Bewerb automated applications & emails per day",
+      specAutomation:
+        "Auto-Bewerb Center: up to {limit} applications & emails/day (Ausbildung & Jobs) via Gmail & Outlook/Hotmail",
       specNoAutomation: "Bulk Application Automation (Auto-Bewerb) not included in trial",
-      specSearch: "{limit} smart job & Ausbildung searches per day",
-      specCoverLetter: "{limit} German DIN 5008 cover letters per day",
-      specCvAndScan: "{cv} AI tailored CVs + {scans} document scans per cycle",
-      specDeckblatt: "{limit} Deckblatt cover page designs per day",
+      specUnlimitedSearch:
+        "Unlimited German opportunity searches with Smart AI Match & direct-email filter",
+      specUnlimitedDocs:
+        "Unlimited tailored German CVs & Cover Letters (20 Pro DIN 5008 templates)",
+      specScannerOnly:
+        "Bewerbung Scanner: up to {scans} runs with automatic profile autofill across all tools",
+      specSearch: "{limit} smart job & Ausbildung searches per day with AI Match",
+      specCoverLetter: "{limit} German DIN 5008 cover letter per day",
+      specCvAndScan: "{cv} tailored German CV + {scans} Bewerbung Scanner run",
+      specDeckblatt:
+        "Deckblatt Studio: {limit} designs/day (20 templates across 10 sectors, A4 PDF & PNG)",
       specSaved: "Save up to {limit} opportunities & applications",
       specUpload: "Document uploads up to {mb} MB per file",
       specTrialOnce: "One free trial per eligible account — no card required",
@@ -7046,13 +7061,20 @@ const fr: Dict = {
       taglineMonthly:
         "La formule complète avec les quotas les plus élevés pendant tout un mois.",
       specAutomation:
-        "{limit} candidatures automatisées et e-mails par jour (Auto-Bewerb)",
+        "Auto-Bewerb : jusqu'à {limit} candidatures & e-mails/jour (Ausbildung & Travail) via Gmail et Outlook/Hotmail",
       specNoAutomation:
         "L'automatisation des candidatures (Auto-Bewerb) n'est pas incluse dans l'essai",
-      specSearch: "{limit} recherches d'offres par jour",
-      specCoverLetter: "{limit} lettres de motivation DIN 5008 par jour",
-      specCvAndScan: "{cv} CV optimisés par IA + {scans} analyses de documents",
-      specDeckblatt: "{limit} créations de page de garde (Deckblatt) par jour",
+      specUnlimitedSearch:
+        "Recherches d'offres illimitées avec score AI Match et filtre e-mail direct",
+      specUnlimitedDocs:
+        "CV allemands sur mesure et lettres de motivation (20 modèles DIN 5008) illimités",
+      specScannerOnly:
+        "Bewerbung Scanner : jusqu'à {scans} analyses avec pré-remplissage automatique du profil",
+      specSearch: "{limit} recherches d'offres par jour avec score AI Match",
+      specCoverLetter: "{limit} lettre de motivation DIN 5008 par jour",
+      specCvAndScan: "{cv} CV allemand + {scans} analyse Bewerbung Scanner",
+      specDeckblatt:
+        "Deckblatt Studio : {limit} créations/jour (20 modèles pour 10 secteurs, export PDF & PNG)",
       specSaved: "Jusqu'à {limit} offres et candidatures enregistrées",
       specUpload: "Téléversement jusqu'à {mb} Mo par fichier",
       specTrialOnce: "Un seul essai gratuit par compte — sans carte",
@@ -10365,13 +10387,22 @@ const ar: Dict = {
       taglineTrial: "تجربة مجانية لمدة 72 ساعة لاستكشاف المنصة بدون بطاقة بنكية.",
       tagline10d: "مكثفة وسريعة — مثالية لإرسال مئات الطلبات خلال 10 أيام.",
       taglineMonthly: "الباقة الشاملة بأعلى حدود يومية لفرص قبول مضاعفة طوال الشهر.",
-      specAutomation: "{limit} طلب تقديم تلقائي وإرسال إيميل يومياً (Auto-Bewerb)",
-      specNoAutomation: "التقديم التلقائي الجماعي (Auto-Bewerb) غير مشمول في التجربة",
-      specSearch: "{limit} عملية بحث ذكي في عروض العمل والتكوين يومياً",
+      specAutomation:
+        "مركز التقديم التلقائي (Auto-Bewerb): حتى {limit} إيميل وطلب يومياً للتكوين المهني والعمل عبر Gmail و Outlook/Hotmail",
+      specNoAutomation:
+        "مركز التقديم التلقائي والإرسال الجماعي (Auto-Bewerb) غير مشمول في التجربة",
+      specUnlimitedSearch:
+        "بحث غير محدود في عروض ألمانيا مع محرك التطابق الذكي (AI Match) وفلتر الإيميلات",
+      specUnlimitedDocs:
+        "سير ذاتية ألمانية (CV) ورسائل تحفيز (20 قالب DIN 5008) غير محدودة ومخصصة لكل شركة",
+      specScannerOnly:
+        "ماسح الطلبات (Scanner): حتى {scans} عملية مع تعبئة تلقائية لبياناتك عبر المنصة",
+      specSearch: "{limit} عملية بحث ذكي في عروض العمل والتكوين يومياً مع التطابق الذكي",
       specCoverLetter: "{limit} رسالة تحفيز احترافية (DIN 5008) يومياً",
-      specCvAndScan: "{cv} سيرة ذاتية بالذكاء الاصطناعي + {scans} فحص ملف",
-      specDeckblatt: "{limit} تصميم غلاف تقديم (Deckblatt) يومياً",
-      specSaved: "حفظ حتى {limit} عرض وطلب توظيف في حسابك",
+      specCvAndScan: "{cv} سيرة ذاتية ألمانية + {scans} فحص في ماسح الطلبات",
+      specDeckblatt:
+        "استوديو Deckblatt الاحترافي: {limit} تصميم يومياً (20 قالباً لـ 10 مجالات مع تصدير PDF و PNG)",
+      specSaved: "حفظ حتى {limit} عرض وفرصة توظيف في حسابك",
       specUpload: "رفع مستندات حتى {mb} MB للملف الواحد",
       specTrialOnce: "تجربة مجانية لمرة واحدة لكل حساب — بدون بطاقة",
       specNoAutoRenew: "دفعة واحدة فقط — بدون تجديد تلقائي أو اقتطاع مفاجئ",
