@@ -5,6 +5,8 @@ import {
   assessRecipientSyntax,
   computeBatchPacingOffsetsMs,
   countSharedDomainEmails,
+  enforceSafeUserPacingMode,
+  estimateBatchDurationMinutes,
   evaluateDeliverabilityShield,
   interleaveByRecipientDomain,
 } from "@/lib/auto-bewerb/deliverability";
@@ -46,34 +48,39 @@ describe("1) RFC-compliant MIME encoding & From display name", () => {
   });
 });
 
-describe("2) Human-like randomized pacing offsets", () => {
-  it("starts item 0 immediately and staggers subsequent items by 12–25 s in safe_drip", () => {
-    const offsets = computeBatchPacingOffsetsMs(6, "safe_drip", "batch-42");
-    expect(offsets).toHaveLength(6);
+describe("2) Unified adaptive human-like pacing (single Inbox-Safe mode)", () => {
+  it("starts item 0 immediately and staggers emails 2–15 by 15–28 s randomly", () => {
+    const offsets = computeBatchPacingOffsetsMs(10, "safe_drip", "batch-42");
+    expect(offsets).toHaveLength(10);
     expect(offsets[0]).toBe(0);
     const diffs = offsets.slice(1).map((v, i) => v - offsets[i]);
     for (const d of diffs) {
-      expect(d).toBeGreaterThanOrEqual(12_000);
-      expect(d).toBeLessThanOrEqual(25_000);
+      expect(d).toBeGreaterThanOrEqual(15_000);
+      expect(d).toBeLessThanOrEqual(28_000);
     }
-    // Deterministic for the same batch seed, not identical constant gaps:
-    expect(computeBatchPacingOffsetsMs(6, "safe_drip", "batch-42")).toEqual(offsets);
+    expect(computeBatchPacingOffsetsMs(10, "safe_drip", "batch-42")).toEqual(offsets);
     expect(new Set(diffs).size).toBeGreaterThan(1);
   });
 
-  it("spreads morning_spread batches by 35–75 s while fitting cleanly inside the window", () => {
-    const offsets = computeBatchPacingOffsetsMs(10, "morning_spread", "batch-99");
+  it("adds natural micro-pause at every 12th email and gently eases large batches", () => {
+    const offsets = computeBatchPacingOffsetsMs(40, "safe_drip", "batch-99");
     expect(offsets[0]).toBe(0);
-    const diffs = offsets.slice(1).map((v, i) => v - offsets[i]);
-    for (const d of diffs) {
-      expect(d).toBeGreaterThanOrEqual(35_000);
-      expect(d).toBeLessThanOrEqual(75_000);
-    }
-    expect(offsets.at(-1)!).toBeLessThanOrEqual(9 * 75_000);
+    const diff12 = offsets[12] - offsets[11];
+    expect(diff12).toBeGreaterThanOrEqual(35_000); // 15–28s + 20–35s micro-pause
+    const diff36 = offsets[37] - offsets[36];
+    expect(diff36).toBeGreaterThanOrEqual(25_000);
+    expect(diff36).toBeLessThanOrEqual(42_000);
   });
 
-  it("returns 0 offsets in standard mode", () => {
-    expect(computeBatchPacingOffsetsMs(4, "standard", "batch-1")).toEqual([0, 0, 0, 0]);
+  it("locks EVERY user request to the ONE unified safe_drip mode (no multi-mode or 6s bypass)", () => {
+    expect(enforceSafeUserPacingMode("standard")).toBe("safe_drip");
+    expect(enforceSafeUserPacingMode("morning_spread")).toBe("safe_drip");
+    expect(enforceSafeUserPacingMode(undefined)).toBe("safe_drip");
+    expect(enforceSafeUserPacingMode("safe_drip")).toBe("safe_drip");
+    expect(estimateBatchDurationMinutes(10)).toBeGreaterThanOrEqual(3);
+    expect(estimateBatchDurationMinutes(10)).toBeLessThanOrEqual(4);
+    expect(estimateBatchDurationMinutes(20)).toBeGreaterThanOrEqual(7);
+    expect(estimateBatchDurationMinutes(20)).toBeLessThanOrEqual(9);
   });
 });
 

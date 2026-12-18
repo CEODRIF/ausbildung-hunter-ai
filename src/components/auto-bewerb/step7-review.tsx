@@ -27,7 +27,6 @@ import { Button, Modal } from "@/components/ui";
 import { EmptyState, StatusPill, type StatusTone } from "@/components/ui/feedback";
 import { ScheduleForm } from "@/components/schedule-form";
 import { useI18n } from "@/lib/i18n";
-import { HARD_MIN_SEND_INTERVAL_MS, MAX_SEND_INTERVAL_MS, MIN_SEND_INTERVAL_MS } from "@/lib/email-rate-limit";
 import {
   AUTO_BEWERB_COMPANY_LIMIT,
   isValidEmail,
@@ -46,8 +45,10 @@ import type {
 import { AUTO_BEWERB_SENDING_WINDOW, formatWindowTime, windowLabel } from "@/lib/auto-bewerb/sending-window";
 import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
 import {
+  SAFE_PACING_MAX_SECONDS,
+  SAFE_PACING_MIN_SECONDS,
+  estimateBatchDurationMinutes,
   evaluateDeliverabilityShield,
-  type BatchPacingMode,
   type RecipientDeliverabilityResult,
 } from "@/lib/auto-bewerb/deliverability";
 import {
@@ -161,7 +162,6 @@ export function Step7Review() {
   // leaking historical collapsed Send History rows.
   const [sessionSent, setSessionSent] = useState<AutoBewerbSendHistoryItem[]>([]);
   const [livePulse, setLivePulse] = useState(false);
-  const [pacingMode, setPacingMode] = useState<BatchPacingMode>("safe_drip");
   const [mxResults, setMxResults] = useState<Record<string, RecipientDeliverabilityResult>>({});
   const [mxChecking, setMxChecking] = useState(false);
 
@@ -581,10 +581,7 @@ export function Step7Review() {
   const submitBatch = (
     ids: string[],
     schedule: AutoBewerbScheduleInput | null,
-  ) =>
-    pacingMode === "safe_drip"
-      ? createBatchAction(ids, schedule, true)
-      : createBatchAction(ids, schedule, true, pacingMode);
+  ) => createBatchAction(ids, schedule, true);
 
   const doSend = async () => {
     setSending(true);
@@ -653,8 +650,9 @@ export function Step7Review() {
     (sum, att) => sum + (Number(att.size_bytes) || 0),
     0,
   );
+  const estimatedBatchMin = estimateBatchDurationMinutes(selectedViews.length);
   const deliverabilityReport = evaluateDeliverabilityShield({
-    pacingMode,
+    pacingMode: "safe_drip",
     subject: ws.emailSettings?.subject ?? "",
     bodyHtml: ws.emailSettings?.body ?? ws.emailTemplate ?? "",
     selectedCount: selectedViews.length,
@@ -757,7 +755,7 @@ export function Step7Review() {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
               <Clock size={12} aria-hidden="true" />
               {t("autoBewerb.rulesInterval", {
-                n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+                n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
               })}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted">
@@ -1327,42 +1325,18 @@ export function Step7Review() {
               </span>
             </div>
 
-            {/* Human-like sending cadence selector */}
-            <div className="mt-3">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-faint">
-                {t("autoBewerb.deliverabilityPacingLabel")}
-              </p>
-              <div
-                role="radiogroup"
-                aria-label={t("autoBewerb.deliverabilityPacingLabel")}
-                className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
-              >
-                {(
-                  [
-                    ["safe_drip", t("autoBewerb.deliverabilityPacingSafeDrip")],
-                    ["morning_spread", t("autoBewerb.deliverabilityPacingMorningSpread")],
-                    ["standard", t("autoBewerb.deliverabilityPacingStandard")],
-                  ] as Array<[BatchPacingMode, string]>
-                ).map(([modeKey, label]) => {
-                  const active = pacingMode === modeKey;
-                  return (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setPacingMode(modeKey)}
-                      className={`rounded-xl border px-2.5 py-1.5 text-center text-[11px] font-semibold transition-all ${
-                        active
-                          ? "border-accent bg-accent text-white shadow-sm"
-                          : "border-line bg-surface text-muted hover:border-accent/40 hover:text-ink"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Unified always-on Inbox-Safe cadence (no confusing multi-mode toggles) */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-soft/35 px-3 py-2 text-[11px]">
+              <span className="flex items-center gap-1.5 font-bold text-success">
+                <CheckCircle2 size={13} className="shrink-0" />
+                {t("autoBewerb.deliverabilityPacingSafeDrip")}
+              </span>
+              {estimatedBatchMin > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-ink-soft">
+                  <Clock size={11} className="text-accent" />
+                  ~{estimatedBatchMin} min
+                </span>
+              )}
             </div>
 
             {/* Live checklist */}
@@ -1618,8 +1592,8 @@ export function Step7Review() {
                 <dt className="shrink-0 text-muted">{t("autoBewerb.settingsInterval")}</dt>
                 <dd className="text-end font-bold text-ink">
                   {t("autoBewerb.settingsIntervalValue", {
-                    n: String(MIN_SEND_INTERVAL_MS / 1000),
-                    range: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+                    n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
+                    range: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
                   })}
                 </dd>
               </div>
@@ -1654,16 +1628,18 @@ export function Step7Review() {
                   [
                     t("autoBewerb.smartSendingMinInterval"),
                     t("autoBewerb.smartSendingSeconds", {
-                      n: `${HARD_MIN_SEND_INTERVAL_MS / 1000}–${MAX_SEND_INTERVAL_MS / 1000}`,
+                      n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
                     }),
                   ],
                   [
                     t("autoBewerb.smartSendingRecommended"),
-                    t("autoBewerb.smartSendingSeconds", { n: String(MIN_SEND_INTERVAL_MS / 1000) }),
+                    t("autoBewerb.smartSendingSeconds", {
+                      n: `${SAFE_PACING_MIN_SECONDS}–${SAFE_PACING_MAX_SECONDS}`,
+                    }),
                   ],
                   [
                     t("autoBewerb.smartSendingAllowedMin"),
-                    t("autoBewerb.smartSendingSeconds", { n: String(HARD_MIN_SEND_INTERVAL_MS / 1000) }),
+                    t("autoBewerb.smartSendingSeconds", { n: String(SAFE_PACING_MIN_SECONDS) }),
                   ],
                 ] as Array<[string, string]>
               ).map(([label, value]) => (

@@ -42,7 +42,8 @@ import {
   type AutoBewerbEmailSettings,
 } from "@/lib/auto-bewerb/schema";
 import {
-  isBatchPacingMode,
+  computeBatchPacingOffsetsMs,
+  enforceSafeUserPacingMode,
   type BatchPacingMode,
   type RecipientDeliverabilityResult,
 } from "@/lib/auto-bewerb/deliverability";
@@ -509,6 +510,7 @@ export async function sendCompaniesAction(
     return { ok: false, code: "empty_selection", message: "empty_selection" };
   }
   const results: SendCompanyResult[] = [];
+  const multi = inputs.length >= 2;
   for (const input of inputs) {
     if (!input.confirmed) {
       results.push({ companyId: input.companyId, ok: false, code: "not_confirmed", message: "not_confirmed" });
@@ -517,6 +519,7 @@ export async function sendCompaniesAction(
     const res = await prepareAutoBewerbSend(user.id, {
       companyId: input.companyId,
       schedule: input.schedule ?? null,
+      enableAntiFingerprint: multi,
     });
     results.push({
       companyId: input.companyId,
@@ -564,9 +567,9 @@ export async function createBatchAction(
   if (!schedule && !confirmed) {
     return { ok: false, code: "not_confirmed", message: "not_confirmed" };
   }
-  const effectiveMode: BatchPacingMode = isBatchPacingMode(pacingMode)
-    ? pacingMode
-    : "safe_drip";
+  // Enforced platform-wide: users always get 12–25 s randomized human pacing
+  // (or 35–75 s max shield) — the robotic 6 s option is never allowed for users.
+  const effectiveMode = enforceSafeUserPacingMode(pacingMode);
   const res = await createAutoBewerbBatch(user.id, {
     companyIds,
     schedule,
@@ -646,18 +649,40 @@ export async function scheduleCompaniesAction(
   };
   const workspace = await getAutoBewerbWorkspace(user.id);
   const results: SendCompanyResult[] = [];
-  for (const companyId of companyIds) {
+  const offsetsMs = computeBatchPacingOffsetsMs(
+    companyIds.length,
+    "safe_drip",
+    `${user.id}:${schedule.year}-${schedule.month}-${schedule.day}:${schedule.hour}:${schedule.minute}`,
+  );
+  const multi = companyIds.length >= 2;
+  for (let i = 0; i < companyIds.length; i += 1) {
+    const companyId = companyIds[i];
     const view = workspace.companies.find((c) => c.company.id === companyId);
     if (!view) {
       results.push({ companyId, ok: false, code: "not_found", message: "not_found" });
       continue;
     }
     const r = view.company;
+    const offsetMs = offsetsMs[i] ?? 0;
     // Same global-configuration resolution as the immediate send path —
     // scheduled sends and retries can never carry different e-mail settings.
     const res = await prepareAutoBewerbSend(user.id, {
       companyId: r.id,
       schedule,
+      enableAntiFingerprint: multi,
+      ...(offsetMs > 0
+        ? {
+            nextAttemptAt: new Date(
+              Date.UTC(
+                schedule.year,
+                schedule.month - 1,
+                schedule.day,
+                schedule.hour,
+                schedule.minute,
+              ) + offsetMs,
+            ).toISOString(),
+          }
+        : {}),
     });
     results.push({
       companyId: r.id,

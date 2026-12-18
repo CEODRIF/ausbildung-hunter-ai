@@ -225,7 +225,7 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     }));
     // --- Zone 1: the rules banner with the REAL enforced values only ---
     expect(screen.getByText("Versand-Regeln (sicher & realistisch)")).toBeInTheDocument();
-    expect(screen.getByText("Mindestens 5–6 Sekunden Abstand")).toBeInTheDocument();
+    expect(screen.getByText("Mindestens 15–28 Sekunden Abstand")).toBeInTheDocument();
     expect(screen.getByText("Sende-Fenster 07:30–10:30 Europe/Berlin")).toBeInTheDocument();
     expect(screen.getByText("Keine doppelten Sendungen")).toBeInTheDocument();
     // The system has no per-hour / per-day counters — no fake limits:
@@ -246,17 +246,18 @@ describe("Step 7 page layout (reference: banner + two adjacent sections + full-w
     expect(screen.getByText("Legen Sie den Zeitpunkt und die Versand-Optionen fest.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Jetzt senden" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Zeitlich planen" })).toBeInTheDocument();
-    // Real, read-only sending settings (engine constants + the window):
+    // Single unified Inbox-Safe mode: zero multi-mode pacing toggles exposed.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    // Real, read-only sending settings (enforced 15–28 s + the window):
     expect(screen.getByText("Versand-Einstellungen")).toBeInTheDocument();
-    expect(screen.getByText("6 Sekunden (erlaubt 5–6)")).toBeInTheDocument();
+    expect(screen.getByText("15–28 Sekunden (erlaubt 15–28)")).toBeInTheDocument();
     expect(screen.getByText("07:30–10:30 Europe/Berlin")).toBeInTheDocument();
     expect(screen.getByText("werden serverseitig verhindert")).toBeInTheDocument();
-    // Smart Sending policy (compact, still present, real constants):
+    // Smart Sending policy (compact, still present, enforced 15–28 s constants):
     expect(screen.getByText("Smart Sending")).toBeInTheDocument();
     expect(screen.getByText("IMMER AN")).toBeInTheDocument();
-    expect(screen.getByText("5–6 Sekunden")).toBeInTheDocument();
-    expect(screen.getByText("6 Sekunden")).toBeInTheDocument();
-    expect(screen.getByText("5 Sekunden")).toBeInTheDocument();
+    expect(screen.getAllByText("15–28 Sekunden").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("15 Sekunden")).toBeInTheDocument();
     expect(screen.getByText(/3 Minuten 30 Sekunden/)).toBeInTheDocument();
     // Statistics from persisted data (batch-independent):
     expect(screen.getByText("Versand-Statistik")).toBeInTheDocument();
