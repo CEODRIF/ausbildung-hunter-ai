@@ -189,7 +189,7 @@ export async function updateCandidateProfile(
   const admin = createAdminClient();
   const { error } = await admin
     .from("candidate_profiles")
-    .update({ profile_json: validated })
+    .update({ profile_json: validated, updated_at: new Date().toISOString() })
     .eq("scan_id", scanId)
     .eq("user_id", user.id);
   if (error) throw new Error("Unable to update candidate profile.");

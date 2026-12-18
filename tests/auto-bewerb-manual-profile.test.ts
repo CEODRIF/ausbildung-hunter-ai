@@ -121,14 +121,14 @@ describe("Step 1 manual CV profile", () => {
     expect(promptText).toContain("Profil:");
   });
 
-  it("removes automatic CV upload/analysis from Step 1 while keeping optional photo upload", () => {
+  it("links Step 1 to the Bewerbung Scanner (no duplicate form or cv-analyze) while keeping optional photo upload", () => {
     const step1 = readFileSync(
       resolve(process.cwd(), "src/components/auto-bewerb/step1-cv.tsx"),
       "utf8",
     );
     expect(step1).not.toContain("/api/auto-bewerb/cv-analyze");
-    expect(step1).toContain("manualFillButton");
-    expect(step1).toContain("validateManualProfile");
+    expect(step1).toContain('href="/bewerbung-scanner"');
+    expect(step1).toContain("scannerOpenButton");
     expect(step1).toContain("/api/auto-bewerb/profile-photo");
   });
 });

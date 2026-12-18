@@ -96,7 +96,9 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
   );
   const [drafts, setDrafts] = useState<AutoBewerbDrafts>({ cv: {}, letter: {} });
   const [applicationMode, setApplicationModeState] = useState<ApplicationMode>(
-    initial.profile?.extracted?.preferences?.target === "arbeit" ? "arbeit" : "ausbildung",
+    (initial.profile?.extracted?.preferences?.target ?? initial.profile?.extracted?.goal) === "arbeit"
+      ? "arbeit"
+      : "ausbildung",
   );
   const [applyingFromAbroad, setApplyingFromAbroadState] = useState(false);
 

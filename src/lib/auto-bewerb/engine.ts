@@ -323,20 +323,70 @@ function classifyInsertError(error: { message?: string } | null | undefined): Au
 // ---------------------------------------------------------------------------
 
 export async function getAutoBewerbProfile(userId: string): Promise<AutoBewerbProfileRow | null> {
-  const { data, error } = await createAdminClient()
-    .from("auto_bewerb_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error || !data) return null;
-  const row = data as unknown as AutoBewerbProfileRow;
-  // Re-validate the persisted extraction (defense in depth).
-  row.extracted = row.extracted
-    ? candidateProfileSchema.safeParse(row.extracted).success
-      ? candidateProfileSchema.parse(row.extracted)
-      : null
-    : null;
-  return row;
+  const admin = createAdminClient();
+  const [autoRes, scannerRes] = await Promise.all([
+    admin
+      .from("auto_bewerb_profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    admin
+      .from("candidate_profiles")
+      .select("id, profile_json, created_at, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{
+        id: string;
+        profile_json: unknown;
+        created_at?: string | null;
+        updated_at?: string | null;
+      }>(),
+  ]);
+
+  let autoRow: AutoBewerbProfileRow | null = null;
+  if (!autoRes.error && autoRes.data) {
+    const candidate = autoRes.data as unknown as AutoBewerbProfileRow;
+    const parsedAuto = candidate.extracted
+      ? candidateProfileSchema.safeParse(candidate.extracted)
+      : null;
+    candidate.extracted = parsedAuto?.success ? parsedAuto.data : null;
+    if (candidate.extracted) autoRow = candidate;
+  }
+
+  let scannerRow: AutoBewerbProfileRow | null = null;
+  if (!scannerRes.error && scannerRes.data?.profile_json) {
+    const parsedScanner = candidateProfileSchema.safeParse(scannerRes.data.profile_json);
+    if (parsedScanner.success) {
+      const ts =
+        scannerRes.data.updated_at ??
+        scannerRes.data.created_at ??
+        new Date().toISOString();
+      const hash = createHash("sha256")
+        .update(JSON.stringify(parsedScanner.data))
+        .digest("hex");
+      scannerRow = {
+        id: `scanner:${scannerRes.data.id}`,
+        user_id: userId,
+        cv_file_name: "bewerbung-scanner",
+        cv_mime_type: "application/x-scanner-profile",
+        cv_size_bytes: 0,
+        cv_storage_path: "",
+        cv_hash: hash,
+        extracted: parsedScanner.data,
+        analyzed_at: ts,
+        created_at: scannerRes.data.created_at ?? ts,
+        updated_at: ts,
+      };
+    }
+  }
+
+  if (autoRow && scannerRow) {
+    const autoTs = Date.parse(autoRow.analyzed_at || autoRow.updated_at || "") || 0;
+    const scannerTs = Date.parse(scannerRow.updated_at || scannerRow.analyzed_at || "") || 0;
+    return scannerTs >= autoTs ? scannerRow : autoRow;
+  }
+  return scannerRow ?? autoRow;
 }
 
 export interface SaveAutoBewerbProfileInput {
