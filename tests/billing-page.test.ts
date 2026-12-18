@@ -134,17 +134,15 @@ describe("billing page — offer cards", () => {
     expect(PAGE).toContain('kind === "per_cycle"');
   });
 
-  it("routes trial + upgrades through the server flow", () => {
+  it("routes trial through server action and paid plans through WhatsApp purchase CTA", () => {
     expect(PAGE).toContain("<TrialActivationForm />");
-    // Upgrade CTA links carry only a plan id — the checkout page re-resolves
-    // the plan against the catalogue server-side.
-    expect(PAGE).toContain("checkout?plan=");
+    expect(PAGE).toContain("buildBillingWhatsAppUrl(");
+    expect(PAGE).toContain("BILLING_WHATSAPP_NUMBER_DISPLAY");
   });
 
   it("flags mock payments via server state, not a client flag", () => {
-    expect(PAGE).toContain("billing.mockPaymentsEnabled ?");
+    expect(PAGE).toContain("billing?.mockPaymentsEnabled ?");
     expect(PAGE).toContain('t("billing.checkout.demoBanner")');
-    expect(PAGE).toContain('t("billing.checkout.inertNotice")');
   });
 
   it("does not render its own <main> (layout owns the document shell)", () => {

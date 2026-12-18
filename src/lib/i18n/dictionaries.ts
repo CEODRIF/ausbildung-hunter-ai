@@ -350,6 +350,36 @@ const de = {
       errorBody:
         "Wir konnten deinen Abonnementstatus nicht laden. Die Pläne unten bleiben sichtbar — bitte versuche es gleich erneut.",
       retry: "Erneut versuchen",
+      heroTitle: "Wähle das passende Paket für deine Bewerbungen",
+      heroSubtitle:
+        "Vergleiche die genauen Tageslimits aller Pakete und aktiviere deinen Plan sofort per WhatsApp — ohne automatische Verlängerung.",
+      bestValue: "Beliebteste Wahl",
+      taglineTrial:
+        "72 Stunden kostenlos testen, um die Plattform ohne Karte kennenzulernen.",
+      tagline10d:
+        "Intensiver 10-Tage-Zugang — ideal für hunderte Bewerbungen in kurzer Zeit.",
+      taglineMonthly:
+        "Das Komplettpaket mit den höchsten Kontingenten für einen ganzen Monat.",
+      specAutomation:
+        "{limit} Auto-Bewerb Automatisierungen & E-Mails pro Tag",
+      specNoAutomation:
+        "Bewerbungs-Automatisierung (Auto-Bewerb) im Test nicht enthalten",
+      specSearch: "{limit} intelligente Stellen- & Ausbildungssuchen pro Tag",
+      specCoverLetter: "{limit} DIN-5008-Anschreiben pro Tag",
+      specCvAndScan: "{cv} KI-Lebensläufe + {scans} Dokumenten-Scans pro Zeitraum",
+      specDeckblatt: "{limit} Deckblatt-Designs pro Tag",
+      specSaved: "Bis zu {limit} gespeicherte Stellen & Bewerbungen",
+      specUpload: "Dokumenten-Upload bis {mb} MB pro Datei",
+      specTrialOnce: "Ein kostenloser Test pro Konto — keine Karte erforderlich",
+      specNoAutoRenew: "Einmalige Freischaltung — keine automatische Verlängerung",
+      orderWhatsApp: "Jetzt über WhatsApp bestellen",
+      whatsappBannerTitle: "Direkte Bestellung & Sofort-Aktivierung per WhatsApp",
+      whatsappBannerSubtitle:
+        "Schreibe uns direkt auf WhatsApp, um dein Paket zu bestätigen und dein Konto in wenigen Minuten freizuschalten.",
+      step1: "Wähle dein Paket und tippe auf den WhatsApp-Button.",
+      step2: "Bestätige deine Konto-E-Mail und schließe die Zahlung bequem ab.",
+      step3: "Dein Paket wird sofort aktiviert und alle Limits werden freigeschaltet.",
+      whatsappWideCta: "Paket jetzt über WhatsApp bestellen",
     },
     history: {
       title: "Zahlungs- & Abo-Historie",
@@ -3694,6 +3724,31 @@ const en: Dict = {
       errorBody:
         "We couldn't load your subscription status. The plans below remain visible — please try again shortly.",
       retry: "Try again",
+      heroTitle: "Choose the right plan for your Germany applications",
+      heroSubtitle:
+        "Compare exact daily quotas across every plan and activate immediately via WhatsApp with zero automatic renewal.",
+      bestValue: "Best value",
+      taglineTrial: "72 hours of free access to explore the platform — no card needed.",
+      tagline10d: "Intensive 10-day sprint built for sending hundreds of applications fast.",
+      taglineMonthly: "Our complete monthly package with the highest limits on every tool.",
+      specAutomation: "{limit} Auto-Bewerb automated applications & emails per day",
+      specNoAutomation: "Bulk Application Automation (Auto-Bewerb) not included in trial",
+      specSearch: "{limit} smart job & Ausbildung searches per day",
+      specCoverLetter: "{limit} German DIN 5008 cover letters per day",
+      specCvAndScan: "{cv} AI tailored CVs + {scans} document scans per cycle",
+      specDeckblatt: "{limit} Deckblatt cover page designs per day",
+      specSaved: "Save up to {limit} opportunities & applications",
+      specUpload: "Document uploads up to {mb} MB per file",
+      specTrialOnce: "One free trial per eligible account — no card required",
+      specNoAutoRenew: "One-time activation — no automatic renewal",
+      orderWhatsApp: "Order via WhatsApp",
+      whatsappBannerTitle: "Fast direct purchase & activation via WhatsApp",
+      whatsappBannerSubtitle:
+        "Message us directly on WhatsApp to confirm your plan and activate your account within minutes.",
+      step1: "Pick your plan and tap the WhatsApp button — your order message is pre-filled.",
+      step2: "Confirm your account email and complete payment easily.",
+      step3: "We activate your plan immediately and unlock all features.",
+      whatsappWideCta: "Order & Activate via WhatsApp",
     },
     history: {
       title: "Payment & subscription history",
@@ -6980,6 +7035,36 @@ const fr: Dict = {
       errorBody:
         "Impossible de charger le statut de votre abonnement. Les plans ci-dessous restent visibles — veuillez réessayer dans un instant.",
       retry: "Réessayer",
+      heroTitle: "Choisissez le forfait adapté à votre projet en Allemagne",
+      heroSubtitle:
+        "Comparez les quotas exacts de chaque formule et activez votre abonnement immédiatement via WhatsApp, sans renouvellement automatique.",
+      bestValue: "Meilleur choix",
+      taglineTrial:
+        "72 heures gratuites pour découvrir la plateforme, sans carte bancaire.",
+      tagline10d:
+        "Accès intensif de 10 jours pour envoyer des centaines de candidatures rapidement.",
+      taglineMonthly:
+        "La formule complète avec les quotas les plus élevés pendant tout un mois.",
+      specAutomation:
+        "{limit} candidatures automatisées et e-mails par jour (Auto-Bewerb)",
+      specNoAutomation:
+        "L'automatisation des candidatures (Auto-Bewerb) n'est pas incluse dans l'essai",
+      specSearch: "{limit} recherches d'offres par jour",
+      specCoverLetter: "{limit} lettres de motivation DIN 5008 par jour",
+      specCvAndScan: "{cv} CV optimisés par IA + {scans} analyses de documents",
+      specDeckblatt: "{limit} créations de page de garde (Deckblatt) par jour",
+      specSaved: "Jusqu'à {limit} offres et candidatures enregistrées",
+      specUpload: "Téléversement jusqu'à {mb} Mo par fichier",
+      specTrialOnce: "Un seul essai gratuit par compte — sans carte",
+      specNoAutoRenew: "Paiement unique — aucun renouvellement automatique",
+      orderWhatsApp: "Commander via WhatsApp",
+      whatsappBannerTitle: "Activation rapide et directe via WhatsApp",
+      whatsappBannerSubtitle:
+        "Contactez-nous sur WhatsApp pour confirmer votre forfait et l'activer en quelques minutes.",
+      step1: "Choisissez votre forfait et cliquez sur le bouton WhatsApp.",
+      step2: "Confirmez l'e-mail de votre compte et finalisez le règlement.",
+      step3: "Votre forfait est activé immédiatement sur votre compte.",
+      whatsappWideCta: "Commander mon forfait sur WhatsApp",
     },
     history: {
       title: "Historique des paiements et de l'abonnement",
@@ -10273,6 +10358,31 @@ const ar: Dict = {
       errorBody:
         "تعذر تحميل حالة اشتراكك. تبقى الخطط أدناه ظاهرة — يرجى المحاولة مرة أخرى بعد قليل.",
       retry: "حاول مرة أخرى",
+      heroTitle: "اختر الباقة المناسبة لطموحك في ألمانيا",
+      heroSubtitle:
+        "قارن جميع الميزات والحدود اليومية الدقيقة لكل باقة، ثم فعّل باقتك فوراً عبر واتساب بدون تجديد تلقائي.",
+      bestValue: "الأكثر اختياراً",
+      taglineTrial: "تجربة مجانية لمدة 72 ساعة لاستكشاف المنصة بدون بطاقة بنكية.",
+      tagline10d: "مكثفة وسريعة — مثالية لإرسال مئات الطلبات خلال 10 أيام.",
+      taglineMonthly: "الباقة الشاملة بأعلى حدود يومية لفرص قبول مضاعفة طوال الشهر.",
+      specAutomation: "{limit} طلب تقديم تلقائي وإرسال إيميل يومياً (Auto-Bewerb)",
+      specNoAutomation: "التقديم التلقائي الجماعي (Auto-Bewerb) غير مشمول في التجربة",
+      specSearch: "{limit} عملية بحث ذكي في عروض العمل والتكوين يومياً",
+      specCoverLetter: "{limit} رسالة تحفيز احترافية (DIN 5008) يومياً",
+      specCvAndScan: "{cv} سيرة ذاتية بالذكاء الاصطناعي + {scans} فحص ملف",
+      specDeckblatt: "{limit} تصميم غلاف تقديم (Deckblatt) يومياً",
+      specSaved: "حفظ حتى {limit} عرض وطلب توظيف في حسابك",
+      specUpload: "رفع مستندات حتى {mb} MB للملف الواحد",
+      specTrialOnce: "تجربة مجانية لمرة واحدة لكل حساب — بدون بطاقة",
+      specNoAutoRenew: "دفعة واحدة فقط — بدون تجديد تلقائي أو اقتطاع مفاجئ",
+      orderWhatsApp: "اشتري الآن عبر واتساب",
+      whatsappBannerTitle: "طلب وشراء الباقة مباشرة عبر واتساب",
+      whatsappBannerSubtitle:
+        "تواصل معنا مباشرة لتأكيد طلبك وتفعيل باقتك على حسابك خلال دقائق.",
+      step1: "اختر الباقة المناسبة واضغط على زر واتساب لتُجهّز رسالتك تلقائياً.",
+      step2: "أكّد بريد حسابك وأكمل الدفع بالطريقة المريحة لك.",
+      step3: "يتم تفعيل باقتك فوراً وتفتح جميع الميزات في حسابك مباشرة.",
+      whatsappWideCta: "اطلب وفعّل باقتك الآن عبر واتساب",
     },
     history: {
       title: "سجل المدفوعات والاشتراك",

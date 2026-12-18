@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Card } from "@/components/ui";
+import { Icon } from "@/components/icon";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import {
   COMMERCIAL_PLAN_IDS,
@@ -9,6 +10,7 @@ import {
   FEATURE_QUOTA_KIND,
   canonicalCommercialPlanId,
   type CommercialPlanId,
+  type FeatureId,
 } from "@/lib/billing/commercial-plans";
 import {
   ALL_FEATURE_IDS,
@@ -20,6 +22,10 @@ import {
   getPaymentHistory,
   type GetPaymentHistoryResult,
 } from "@/lib/billing/payment-history";
+import {
+  BILLING_WHATSAPP_NUMBER_DISPLAY,
+  buildBillingWhatsAppUrl,
+} from "@/lib/billing/whatsapp";
 import { localeForLang, type TranslateVars } from "@/lib/i18n/core";
 import { getServerT, getRequestLang } from "@/lib/i18n/server";
 import {
@@ -27,7 +33,6 @@ import {
   makeQuotaLabels,
   quotaDataFromEntitlement,
 } from "@/components/quota-indicator";
-import type { FeatureId } from "@/lib/billing/commercial-plans";
 
 import { TrialActivationForm } from "./trial-activation-form";
 
@@ -47,21 +52,11 @@ const BILLING_FEATURE_UNIT: Partial<Record<FeatureId, string>> = {
 
 export const dynamic = "force-dynamic";
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-line pb-2.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-xs font-semibold text-ink-soft">{value}</dd>
-    </div>
-  );
-}
-
 /** Plain (non-component) helper: remaining time until the persisted period
  *  end, measured with the server clock (fresh per request — the page is
  *  force-dynamic, so no client cache is involved). The impure `Date.now()`
  *  lives HERE, outside the component body, so render stays pure under
- *  react-hooks/purity (same pattern as describePlanCell in
- *  admin/users/page.tsx and the campaign page's isFuture helper). */
+ *  react-hooks/purity. */
 function remainingLabel(
   t: (path: string, vars?: TranslateVars) => string,
   endMs: number | null,
@@ -75,26 +70,87 @@ function remainingLabel(
 }
 
 /**
+ * Builds localized, exact server-derived feature specifications for each
+ * commercial plan card directly from `COMMERCIAL_PLANS` (never invented or
+ * hard-coded out of sync with the database quota matrix).
+ */
+function buildPlanSpecs(
+  planId: CommercialPlanId,
+  t: (path: string, vars?: TranslateVars) => string,
+): Array<{ text: string; included: boolean }> {
+  const plan = COMMERCIAL_PLANS[planId];
+  const fl = plan.featureLimits;
+  const uploadCap = Math.min(
+    fl.upload ?? UPLOAD_PLATFORM_CAP_MB,
+    UPLOAD_PLATFORM_CAP_MB,
+  );
+  const automationCap = fl.automation ?? 0;
+
+  return [
+    automationCap > 0
+      ? {
+          text: t("billing.offers.specAutomation", { limit: automationCap }),
+          included: true,
+        }
+      : {
+          text: t("billing.offers.specNoAutomation"),
+          included: false,
+        },
+    {
+      text: t("billing.offers.specSearch", {
+        limit: fl.opportunity_search ?? 0,
+      }),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specCoverLetter", {
+        limit: fl.cover_letter ?? 0,
+      }),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specCvAndScan", {
+        cv: fl.resume_ai ?? 0,
+        scans: fl.scanner ?? 0,
+      }),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specDeckblatt", { limit: fl.deckblatt ?? 0 }),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specSaved", {
+        limit: fl.saved_applications ?? 0,
+      }),
+      included: true,
+    },
+    {
+      text: t("billing.offers.specUpload", { mb: uploadCap }),
+      included: true,
+    },
+    {
+      text:
+        planId === "trial"
+          ? t("billing.offers.specTrialOnce")
+          : t("billing.offers.specNoAutoRenew"),
+      included: true,
+    },
+  ];
+}
+
+/**
  * Billing & plans — `/settings/billing`.
  *
- * Everything plan-related is SERVER-derived:
- *  - `getBillingStatus` performs one subscription lookup plus per-feature
- *    meter reads (never N+1 subscription lookups).
- *  - The offer cards are built from the typed plan catalogue — prices,
- *    durations, and limits are never client-supplied.
- *  - Trial activation goes through the `activateTrial` server action and
- *    upgrades through the mock checkout; the browser can express intent
- *    only, never grant itself entitlements.
- *
- * States:
- *  - loading   : `loading.tsx` sibling (shimmer skeleton).
- *  - error     : `getBillingStatus` threw → warning card; the static offer
- *                list stays visible, usage + trial CTA are hidden
- *                (fail closed).
- *  - empty     : no subscription row ("none") → free plan state, trial CTA
- *                available unless already used.
- *  - expired   : status `expired`/`canceled` → status chip + period dates,
- *                upgrade CTA on the paid offer cards.
+ * Lightweight, server-rendered subscription hub:
+ *  - `getBillingStatus(user.id)` resolves the active plan and feature meters
+ *    server-side (fail-closed on lookup errors while keeping static offers visible).
+ *  - Offer cards and every displayed limit come strictly from `COMMERCIAL_PLANS`
+ *    (never client-supplied parameters or body input).
+ *  - Free 72h trial activates via `<TrialActivationForm />` (server-checked).
+ *  - Paid plans (`Premium 10 Days` & `Premium Monthly`) purchase directly via a
+ *    prominent wide WhatsApp CTA (`+212 701-217861`) pre-filled with the chosen
+ *    plan, price, and the user's verified account email.
  */
 export default async function BillingSettingsPage() {
   const { user, profile } = await getCurrentUserAndProfile();
@@ -111,9 +167,6 @@ export default async function BillingSettingsPage() {
     billing = null; // degraded view below
   }
 
-  // Read-only payment/subscription history (persisted rows only — the
-  // facade never invents a transaction; failure = explicit unavailable
-  // note, never empty-by-assumption).
   let history: GetPaymentHistoryResult;
   try {
     history = await getPaymentHistory(user.id);
@@ -123,7 +176,7 @@ export default async function BillingSettingsPage() {
 
   const priceUsd = (cents: number) =>
     `$${(cents / 100).toLocaleString(locale, {
-      minimumFractionDigits: 2,
+      minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
       maximumFractionDigits: 2,
     })}`;
 
@@ -144,6 +197,17 @@ export default async function BillingSettingsPage() {
     }
   };
 
+  const planTagline = (planId: CommercialPlanId) => {
+    switch (planId) {
+      case "trial":
+        return t("billing.offers.taglineTrial");
+      case "premium_10d":
+        return t("billing.offers.tagline10d");
+      case "premium_monthly":
+        return t("billing.offers.taglineMonthly");
+    }
+  };
+
   const statusKey =
     billing?.status === "active"
       ? "statusActive"
@@ -153,11 +217,8 @@ export default async function BillingSettingsPage() {
           ? "statusExpired"
           : "statusNone";
 
-  // The commercial offer the user's ACTIVE subscription displays as —
-  // server-resolved from the persisted row: plus → premium_10d,
+  // Server-derived active offer card mapping: plus → premium_10d,
   // pro → premium_monthly, commercial ids → themselves, else null.
-  // This is the ONLY source that marks an offer card "current" (never
-  // client selection or cached state).
   const canonicalPlan =
     billing !== null && billing.status === "active"
       ? canonicalCommercialPlanId(billing.planId)
@@ -179,6 +240,11 @@ export default async function BillingSettingsPage() {
       );
     });
 
+  const generalWhatsAppUrl = buildBillingWhatsAppUrl({
+    lang,
+    userEmail: user.email,
+  });
+
   const usageCell = (fid: (typeof ALL_FEATURE_IDS)[number]) => {
     const entitlement = billing!.features[fid];
     if (!entitlement) return <span className="text-xs text-muted">—</span>;
@@ -188,10 +254,6 @@ export default async function BillingSettingsPage() {
         <span className="text-xs text-muted">{t("billing.usage.noLimit")}</span>
       );
     if (kind === "static_mb") {
-      // Show the TRUE enforceable cap: the platform safety ceiling (10 MB)
-      // is applied before the plan cap on every upload path, so a nominal
-      // 15 MB matrix value would promise a file size the server rejects
-      // (P0 quota audit, upload-size copy).
       const mb =
         entitlement.limit !== null
           ? Math.min(entitlement.limit, UPLOAD_PLATFORM_CAP_MB)
@@ -202,10 +264,6 @@ export default async function BillingSettingsPage() {
         </span>
       );
     }
-    // Shared green indicator (P0 quota audit): the SAME component, state
-    // rules and tokens as every other quota surface. Server-derived data
-    // only — lookup_error maps to the honest "unknown" state, limit 0 to
-    // "unavailable + upgrade hint", limit null to "unlimited".
     const data = quotaDataFromEntitlement(entitlement);
     const unitKey = BILLING_FEATURE_UNIT[fid] ?? "unitDocuments";
     const resetKey =
@@ -228,9 +286,108 @@ export default async function BillingSettingsPage() {
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-10">
-      <div className="mx-auto max-w-3xl">
-        {billing === null ? (
-          <Card className="mb-5 border-warning/25 bg-warning-soft p-5">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* ----------------------------------------- Hero & Current Plan */}
+        <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-accent">
+                {t("billing.offers.sectionTitle")}
+              </p>
+              <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-[1.7rem]">
+                {t("billing.offers.heroTitle")}
+              </h1>
+              <p className="max-w-2xl text-sm leading-6 text-muted">
+                {t("billing.offers.heroSubtitle")}
+              </p>
+            </div>
+
+            {billing !== null && (
+              <div className="flex shrink-0 flex-col items-start gap-1.5 rounded-2xl border border-line bg-surface-2/70 px-4 py-3 sm:items-end">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-muted">
+                    {t("billing.currentPlan.title")}:
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      billing.status === "active"
+                        ? "bg-success-soft text-success"
+                        : "bg-surface text-muted"
+                    }`}
+                  >
+                    {t(`billing.currentPlan.${statusKey}`)}
+                  </span>
+                </div>
+                <p className="text-base font-extrabold text-ink">
+                  {billing.planLabel}
+                </p>
+                {billing.status === "active" && billing.periodEndMs !== null && (
+                  <p className="text-xs font-semibold text-success">
+                    {t("billing.currentPlan.remaining")}:{" "}
+                    {remainingLabel(t, billing.periodEndMs)}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Compact persisted subscription metadata strip */}
+          {billing !== null && (
+            <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-line pt-4 sm:grid-cols-4">
+              <div className="rounded-xl bg-surface-2/60 px-3 py-2">
+                <dt className="text-[11px] text-muted">
+                  {t("billing.currentPlan.periodStart")}
+                </dt>
+                <dd className="mt-0.5 text-xs font-bold text-ink">
+                  {formatDate(billing.periodStartMs)}
+                </dd>
+              </div>
+              <div className="rounded-xl bg-surface-2/60 px-3 py-2">
+                <dt className="text-[11px] text-muted">
+                  {t("billing.currentPlan.periodEnd")}
+                </dt>
+                <dd className="mt-0.5 text-xs font-bold text-ink">
+                  {formatDate(billing.periodEndMs)}
+                </dd>
+              </div>
+              <div className="rounded-xl bg-surface-2/60 px-3 py-2">
+                <dt className="text-[11px] text-muted">
+                  {t("billing.currentPlan.remaining")}
+                </dt>
+                <dd className="mt-0.5 text-xs font-bold text-ink">
+                  {billing.status === "active"
+                    ? remainingLabel(t, billing.periodEndMs)
+                    : "—"}
+                </dd>
+              </div>
+              <div className="rounded-xl bg-surface-2/60 px-3 py-2">
+                <dt className="text-[11px] text-muted">
+                  {t("billing.currentPlan.trial")}
+                </dt>
+                <dd className="mt-0.5 text-xs font-bold text-ink">
+                  {billing.trialUsed
+                    ? t("billing.currentPlan.trialUsed")
+                    : t("billing.currentPlan.trialNotUsed")}
+                </dd>
+              </div>
+            </dl>
+          )}
+
+          {billing?.lookupFailed ? (
+            <p className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium leading-5 text-warning">
+              {t("billing.currentPlan.lookupFailed")}
+            </p>
+          ) : billing?.mockPaymentsEnabled ? (
+            <p className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium leading-5 text-warning">
+              {t("billing.checkout.demoBanner")} —{" "}
+              {t("billing.checkout.simulatedNotice")}
+            </p>
+          ) : null}
+        </section>
+
+        {/* Degraded lookup warning (offers remain visible below) */}
+        {billing === null && (
+          <Card className="border-warning/30 bg-warning-soft p-5">
             <p className="text-sm font-bold text-warning">
               {t("billing.offers.errorTitle")}
             </p>
@@ -244,213 +401,156 @@ export default async function BillingSettingsPage() {
               {t("billing.offers.retry")}
             </Link>
           </Card>
-        ) : billing.mockPaymentsEnabled ? (
-          <Card className="mb-5 border-warning/25 bg-warning-soft p-5">
-            <p className="text-sm font-bold text-warning">
-              {t("billing.checkout.demoBanner")}
-            </p>
-            <p className="mt-1 text-xs leading-5 text-warning">
-              {t("billing.checkout.simulatedNotice")}
-            </p>
-          </Card>
-        ) : (
-          <Card className="mb-5 border-line p-5">
-            <p className="text-sm leading-5 text-muted">
-              {t("billing.checkout.inertNotice")}
-            </p>
-          </Card>
         )}
 
-        {billing !== null && (
-          <Card className="p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.1em] text-faint">
-                  {t("billing.currentPlan.title")}
-                </p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {billing.planLabel}
-                </p>
-              </div>
-              <span
-                className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
-                  billing.status === "active"
-                    ? "bg-success-soft text-success"
-                    : "bg-surface-2 text-muted"
-                }`}
-              >
-                {t(`billing.currentPlan.${statusKey}`)}
-              </span>
-            </div>
-
-            <dl className="mt-6 space-y-3 text-sm">
-              <Row
-                label={t("billing.currentPlan.periodStart")}
-                value={formatDate(billing.periodStartMs)}
-              />
-              <Row
-                label={t("billing.currentPlan.periodEnd")}
-                value={formatDate(billing.periodEndMs)}
-              />
-              <Row
-                label={t("billing.currentPlan.remaining")}
-                value={
-                  billing.status === "active"
-                    ? remainingLabel(t, billing.periodEndMs)
-                    : "—"
-                }
-              />
-              <Row
-                label={t("billing.currentPlan.provider")}
-                value={
-                  billing.provider === "mock"
-                    ? t("billing.currentPlan.providerMock")
-                    : (billing.provider ?? "—")
-                }
-              />
-              <Row
-                label={t("billing.currentPlan.trial")}
-                value={
-                  billing.trialUsed
-                    ? t("billing.currentPlan.trialUsed")
-                    : t("billing.currentPlan.trialNotUsed")
-                }
-              />
-            </dl>
-
-            {billing.lookupFailed ? (
-              <p className="mt-4 text-xs leading-5 text-warning">
-                {t("billing.currentPlan.lookupFailed")}
-              </p>
-            ) : billing.provider === "mock" && billing.status === "active" ? (
-              <p className="mt-4 text-xs leading-5 text-muted">
-                {t("billing.currentPlan.mockNotice")}
-              </p>
-            ) : null}
-
-            <div className="mt-5 flex items-center justify-between gap-4 border-t border-line pt-4">
-              <span className="text-xs text-muted">
-                {t("billing.currentPlan.upgradeTitle")}
-              </span>
-              <Link
-                href="/settings/billing/checkout?plan=premium_10d"
-                className="text-xs font-semibold text-accent hover:underline"
-              >
-                {t("billing.currentPlan.upgradeLink")}
-              </Link>
-            </div>
-          </Card>
-        )}
-
-        <section className="mt-5">
-          <h2 className="text-xs font-bold uppercase tracking-[0.1em] text-faint">
-            {t("billing.offers.sectionTitle")}
-          </h2>
-          <div className="mt-3 grid gap-4 lg:grid-cols-3">
+        {/* -------------------------------------------- Plan Offer Cards */}
+        <section aria-label={t("billing.offers.sectionTitle")}>
+          <div className="grid gap-5 lg:grid-cols-3">
             {COMMERCIAL_PLAN_IDS.map((planId) => {
               const plan = COMMERCIAL_PLANS[planId];
-              // Server-derived only: the persisted row's plan (plus →
-              // premium_10d, pro → premium_monthly) while active.
+              // Server-derived only: persisted row's plan while active.
               const isCurrent = canonicalPlan === planId;
+              const isFeatured = planId === "premium_monthly" && !isCurrent;
+              const priceLabel =
+                plan.priceCents === 0
+                  ? t("billing.offers.freePrice")
+                  : priceUsd(plan.priceCents);
+              const specs = buildPlanSpecs(planId, t);
+              const whatsAppHref = buildBillingWhatsAppUrl({
+                lang,
+                planTitle: plan.marketing.title,
+                priceLabel,
+                userEmail: user.email,
+              });
+
               return (
                 <Card
                   key={planId}
-                  className={`flex flex-col p-5 ${
-                    isCurrent ? "border-success ring-1 ring-success/30" : ""
+                  className={`relative flex flex-col p-5 transition-shadow duration-200 hover:shadow-[var(--shadow-float)] ${
+                    isCurrent
+                      ? "border-success ring-1 ring-success/30"
+                      : isFeatured
+                        ? "border-accent/60 ring-1 ring-accent/20"
+                        : "border-line"
                   }`}
                 >
+                  {/* Top Header + Badge */}
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-ink">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-extrabold tracking-tight text-ink">
                         {plan.marketing.title}
                       </h3>
                       <p className="mt-1 text-xs leading-5 text-muted">
-                        {plan.marketing.tagline}
+                        {planTagline(planId)}
                       </p>
                     </div>
-                    {isCurrent && (
-                      <span className="shrink-0 rounded-lg bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success">
+                    {isCurrent ? (
+                      <span className="shrink-0 rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-bold text-success">
                         {t("billing.offers.yourActivePlan")}
                       </span>
-                    )}
+                    ) : isFeatured ? (
+                      <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-[10px] font-bold text-white">
+                        {t("billing.offers.bestValue")}
+                      </span>
+                    ) : null}
                   </div>
 
-                  <p className="mt-4 text-2xl font-bold text-ink">
-                    {plan.priceCents === 0
-                      ? t("billing.offers.freePrice")
-                      : priceUsd(plan.priceCents)}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted">
-                    {durationLabel(planId)}
-                  </p>
+                  {/* Price & Duration */}
+                  <div className="mt-5 flex items-baseline gap-2 border-b border-line pb-4">
+                    <span className="text-3xl font-black tracking-tight text-ink">
+                      {priceLabel}
+                    </span>
+                    <span className="text-xs font-semibold text-muted">
+                      / {durationLabel(planId)}
+                    </span>
+                  </div>
 
+                  {/* Persisted active window details */}
                   {isCurrent && billing !== null && (
-                    // Actual persisted period (never client state):
-                    // start, end and remaining time of the active plan.
-                    <div className="mt-3 space-y-0.5 rounded-lg bg-surface-2 px-3 py-2 text-[11px] leading-5">
+                    <div className="mt-4 space-y-1 rounded-xl border border-success/25 bg-success-soft/50 px-3.5 py-2.5 text-[11px] leading-5">
                       <p className="text-muted">
                         {t("billing.currentPlan.periodStart")}:{" "}
-                        <span className="font-semibold text-ink-soft">
+                        <span className="font-semibold text-ink">
                           {formatDate(billing.periodStartMs)}
                         </span>
                       </p>
                       <p className="text-muted">
                         {t("billing.currentPlan.periodEnd")}:{" "}
-                        <span className="font-semibold text-ink-soft">
+                        <span className="font-semibold text-ink">
                           {formatDate(billing.periodEndMs)}
                         </span>
                       </p>
                       <p className="text-muted">
                         {t("billing.offers.remaining")}:{" "}
-                        <span className="font-semibold text-success">
+                        <span className="font-bold text-success">
                           {remainingLabel(t, billing.periodEndMs)}
                         </span>
                       </p>
                     </div>
                   )}
 
-                  <ul className="mt-4 flex-1 space-y-1.5">
-                    {plan.marketing.bullets.map((bullet) => (
+                  {/* Accurate server-derived feature breakdown */}
+                  <ul className="mt-4 flex-1 space-y-2.5">
+                    {specs.map((spec) => (
                       <li
-                        key={bullet}
-                        className="text-xs leading-5 text-ink-soft"
+                        key={spec.text}
+                        className={`flex items-start gap-2 text-xs leading-5 ${
+                          spec.included ? "text-ink-soft" : "text-muted"
+                        }`}
                       >
-                        • {bullet}
+                        <span
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                            spec.included
+                              ? "bg-success-soft text-success"
+                              : "bg-surface-2 text-faint"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {spec.included ? (
+                            <Icon name="check" size={11} />
+                          ) : (
+                            <span className="text-[10px] font-bold">—</span>
+                          )}
+                        </span>
+                        <span>{spec.text}</span>
                       </li>
                     ))}
                   </ul>
 
-                  <div className="mt-5">
+                  {/* Action CTA */}
+                  <div className="mt-6 pt-1">
                     {planId === "trial" ? (
                       billing === null ||
                       billing.lookupFailed ? null : isCurrent ? null : !billing.trialUsed ? (
                         <TrialActivationForm />
                       ) : hasActivePaidPlan ? (
-                        <p className="text-xs leading-5 text-muted">
+                        <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-center text-xs font-medium leading-5 text-muted">
                           {t("billing.trial.resultPaidActive")}
                         </p>
                       ) : (
-                        <p className="text-xs leading-5 text-muted">
+                        <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-center text-xs font-medium leading-5 text-muted">
                           {t("billing.trial.resultTrialUsed")}
                         </p>
                       )
                     ) : isCurrent ? (
-                      // Non-purchasing "current plan" state: the active
-                      // offer is highlighted, never re-purchasable from
-                      // its own card.
                       <div
                         aria-disabled="true"
-                        className="block h-11 rounded-xl bg-success-soft text-center text-sm font-semibold leading-[2.75rem] text-success"
+                        className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-success-soft text-sm font-bold text-success"
                       >
-                        {t("billing.offers.current")}
+                        <Icon name="check" size={16} />
+                        <span>{t("billing.offers.current")}</span>
                       </div>
                     ) : (
-                      <Link
-                        href={`/settings/billing/checkout?plan=${planId}`}
-                        className="block h-11 rounded-xl border border-accent text-center text-sm font-semibold leading-[2.75rem] text-accent hover:bg-accent hover:text-white"
+                      <a
+                        href={whatsAppHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-billing-whatsapp-plan={planId}
+                        className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl bg-[#25D366] px-4 text-sm font-bold text-white shadow-sm transition-all duration-150 hover:bg-[#1EB958] hover:shadow-md active:scale-[0.98]"
                       >
-                        {t("billing.offers.choose")}
-                      </Link>
+                        <Icon name="whatsapp" size={18} />
+                        <span>{t("billing.offers.orderWhatsApp")}</span>
+                      </a>
                     )}
                   </div>
                 </Card>
@@ -459,6 +559,129 @@ export default async function BillingSettingsPage() {
           </div>
         </section>
 
+        {/* ----------------------------- Wide Direct WhatsApp Activation */}
+        <section className="overflow-hidden rounded-3xl border border-[#25D366]/35 bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#25D366]/15 text-[#16A34A] dark:text-[#25D366]">
+                  <Icon name="whatsapp" size={22} />
+                </span>
+                <div>
+                  <h2 className="text-base font-extrabold text-ink sm:text-lg">
+                    {t("billing.offers.whatsappBannerTitle")}
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-5 text-muted">
+                    {t("billing.offers.whatsappBannerSubtitle")}
+                  </p>
+                </div>
+              </div>
+              <span
+                dir="ltr"
+                className="inline-flex w-fit items-center rounded-full border border-[#25D366]/30 bg-[#25D366]/10 px-3.5 py-1.5 text-xs font-extrabold tracking-wide text-[#15803D] dark:text-[#4ADE80]"
+              >
+                {BILLING_WHATSAPP_NUMBER_DISPLAY}
+              </span>
+            </div>
+
+            {/* 3 clear steps */}
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                { num: "1", text: t("billing.offers.step1") },
+                { num: "2", text: t("billing.offers.step2") },
+                { num: "3", text: t("billing.offers.step3") },
+              ].map((step) => (
+                <div
+                  key={step.num}
+                  className="flex items-start gap-2.5 rounded-2xl border border-line bg-surface-2/60 p-3.5"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-xs font-extrabold text-white">
+                    {step.num}
+                  </span>
+                  <p className="text-xs font-medium leading-5 text-ink-soft">
+                    {step.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Extra-wide full-width WhatsApp purchase button */}
+            <a
+              href={generalWhatsAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[54px] w-full flex-wrap items-center justify-center gap-3 rounded-2xl bg-[#25D366] px-6 py-3.5 text-center text-base font-extrabold text-white shadow-md transition-all duration-150 hover:bg-[#1EB958] hover:shadow-lg active:scale-[0.99]"
+            >
+              <Icon name="whatsapp" size={22} />
+              <span>{t("billing.offers.whatsappWideCta")}</span>
+              <span
+                dir="ltr"
+                className="rounded-lg bg-black/15 px-2.5 py-0.5 text-sm font-bold tracking-wide"
+              >
+                {BILLING_WHATSAPP_NUMBER_DISPLAY}
+              </span>
+            </a>
+          </div>
+        </section>
+
+        {/* --------------------------------------- Live Quota Breakdown */}
+        {billing !== null && !billing.lookupFailed && (
+          <section>
+            <Card className="p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-[0.1em] text-faint">
+                  {t("billing.usage.title")}
+                </h2>
+                <Link
+                  href="/settings/usage"
+                  className="text-xs font-semibold text-accent hover:underline"
+                >
+                  {t("account.linkUsage")}
+                </Link>
+              </div>
+              {hasMeteredUsage ? (
+                <dl className="mt-4 grid gap-4 md:grid-cols-2">
+                  {ALL_FEATURE_IDS.map((fid) => (
+                    <div
+                      key={fid}
+                      className="rounded-2xl border border-line bg-surface-2/40 p-3.5"
+                    >
+                      <dt className="mb-1.5 text-xs font-semibold text-ink-soft">
+                        {t(`billing.featureNames.${fid}`)}
+                      </dt>
+                      <dd className="min-w-0 [&_.whitespace-nowrap]:whitespace-normal">
+                        {usageCell(fid)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="mt-3 text-xs leading-5 text-muted">
+                  {t("billing.offers.usageEmpty")}
+                </p>
+              )}
+              <p className="mt-5 text-xs leading-5 text-muted">
+                {t("account.footnote1")}{" "}
+                <Link
+                  href="/settings/usage"
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {t("account.linkUsage")}
+                </Link>{" "}
+                {t("account.footnote2")}{" "}
+                <Link
+                  href="/settings/data"
+                  className="font-semibold text-accent hover:underline"
+                >
+                  {t("account.linkData")}
+                </Link>
+                .
+              </p>
+            </Card>
+          </section>
+        )}
+
+        {/* ----------------------- Collapsible Activation & Payment Log */}
         {(() => {
           const h = history.ok ? history.history : null;
           const onlineStatusKey = (s: string) =>
@@ -477,140 +700,101 @@ export default async function BillingSettingsPage() {
               : a === "cancel_subscription"
                 ? "actionCancel"
                 : "actionGrant";
+          const totalRecords =
+            (h?.onlinePayments.length ?? 0) + (h?.manualGrants.length ?? 0);
+
           return (
-            <section className="mt-6">
-              <Card className="p-6">
-                <h2 className="text-xs font-bold uppercase tracking-[0.1em] text-faint">
-                  {t("billing.history.title")}
-                </h2>
-                {h === null ? (
-                  <p className="mt-3 text-xs leading-5 text-muted">
-                    {t("billing.history.unavailable")}
-                  </p>
-                ) : (
-                  <>
-                    {!h.providerConfigured && (
-                      <p className="mt-3 text-xs leading-5 text-muted">
-                        {t("billing.history.noProvider")}
-                      </p>
-                    )}
-                    <h3 className="mt-5 text-xs font-bold uppercase tracking-[0.08em] text-faint">
-                      {t("billing.history.onlineTitle")}
-                    </h3>
-                    {h.onlinePayments.length === 0 ? (
-                      <p className="mt-2 text-xs leading-5 text-muted">
-                        {t("billing.history.onlineEmpty")}
+            <section>
+              <Card className="p-5 sm:p-6">
+                <details open={totalRecords > 0} className="group">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-[0.1em] text-faint select-none">
+                    <span>{t("billing.history.title")}</span>
+                    <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                      {totalRecords}
+                    </span>
+                  </summary>
+
+                  <div className="mt-4 border-t border-line pt-4">
+                    {h === null ? (
+                      <p className="text-xs leading-5 text-muted">
+                        {t("billing.history.unavailable")}
                       </p>
                     ) : (
-                      <ul className="mt-2 space-y-2">
-                        {h.onlinePayments.map((p) => (
-                          <li
-                            key={p.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2"
-                          >
-                            <span className="text-xs font-semibold text-ink-soft">
-                              {p.planId} · {priceUsd(p.amountCents)} ·{" "}
-                              {t("billing.history.simulated")}
-                            </span>
-                            <span className="text-xs text-muted">
-                              {t(
-                                `billing.history.${onlineStatusKey(p.status)}`,
-                              )}{" "}
-                              · {formatDate(p.createdAtMs)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="grid gap-5 md:grid-cols-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-faint">
+                            {t("billing.history.manualTitle")}
+                          </h3>
+                          {h.manualGrants.length === 0 ? (
+                            <p className="mt-2 text-xs leading-5 text-muted">
+                              {t("billing.history.manualEmpty")}
+                            </p>
+                          ) : (
+                            <ul className="mt-2 space-y-2">
+                              {h.manualGrants.map((g, i) => (
+                                <li
+                                  key={`${g.createdAtMs}-${i}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2"
+                                >
+                                  <span className="text-xs font-semibold text-ink-soft">
+                                    {t(
+                                      `billing.history.${manualActionKey(g.action)}`,
+                                    )}
+                                    {g.plan
+                                      ? ` — ${g.plan}${
+                                          g.periodDays !== null
+                                            ? ` · ${t("billing.history.periodDays", { days: g.periodDays })}`
+                                            : ""
+                                        }`
+                                      : ""}
+                                  </span>
+                                  <span className="text-xs text-muted">
+                                    {formatDate(g.createdAtMs)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-[0.08em] text-faint">
+                            {t("billing.history.onlineTitle")}
+                          </h3>
+                          {h.onlinePayments.length === 0 ? (
+                            <p className="mt-2 text-xs leading-5 text-muted">
+                              {t("billing.history.onlineEmpty")}
+                            </p>
+                          ) : (
+                            <ul className="mt-2 space-y-2">
+                              {h.onlinePayments.map((p) => (
+                                <li
+                                  key={p.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2"
+                                >
+                                  <span className="text-xs font-semibold text-ink-soft">
+                                    {p.planId} · {priceUsd(p.amountCents)} ·{" "}
+                                    {t("billing.history.simulated")}
+                                  </span>
+                                  <span className="text-xs text-muted">
+                                    {t(
+                                      `billing.history.${onlineStatusKey(p.status)}`,
+                                    )}{" "}
+                                    · {formatDate(p.createdAtMs)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
                     )}
-                    <h3 className="mt-5 text-xs font-bold uppercase tracking-[0.08em] text-faint">
-                      {t("billing.history.manualTitle")}
-                    </h3>
-                    {h.manualGrants.length === 0 ? (
-                      <p className="mt-2 text-xs leading-5 text-muted">
-                        {t("billing.history.manualEmpty")}
-                      </p>
-                    ) : (
-                      <ul className="mt-2 space-y-2">
-                        {h.manualGrants.map((g, i) => (
-                          <li
-                            key={`${g.createdAtMs}-${i}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2"
-                          >
-                            <span className="text-xs font-semibold text-ink-soft">
-                              {t(
-                                `billing.history.${manualActionKey(g.action)}`,
-                              )}
-                              {g.plan
-                                ? ` — ${g.plan}${
-                                    g.periodDays !== null
-                                      ? ` · ${t("billing.history.periodDays", { days: g.periodDays })}`
-                                      : ""
-                                  }`
-                                : ""}
-                            </span>
-                            <span className="text-xs text-muted">
-                              {formatDate(g.createdAtMs)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                )}
+                  </div>
+                </details>
               </Card>
             </section>
           );
         })()}
-        {billing !== null && !billing.lookupFailed && (
-          <section className="mt-6">
-            <Card className="p-6">
-              <h2 className="text-xs font-bold uppercase tracking-[0.1em] text-faint">
-                {t("billing.usage.title")}
-              </h2>
-              {hasMeteredUsage ? (
-                <dl className="mt-4 space-y-4">
-                  {ALL_FEATURE_IDS.map((fid) => (
-                    <div
-                      key={fid}
-                      className="grid gap-1 sm:grid-cols-[190px_1fr] sm:items-center sm:gap-4"
-                    >
-                    <dt className="text-xs text-muted">
-                      {t(`billing.featureNames.${fid}`)}
-                    </dt>
-                    {/* The quota bar's label is nowrap by default; on phones
-                        the longest feature names would push the card past
-                        the viewport — let the label wrap instead. */}
-                    <dd className="min-w-0 [&_.whitespace-nowrap]:whitespace-normal">
-                      {usageCell(fid)}
-                    </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="mt-3 text-xs leading-5 text-muted">
-                  {t("billing.offers.usageEmpty")}
-                </p>
-              )}
-              <p className="mt-5 text-xs leading-5 text-muted">
-                {t("account.footnote1")}{" "}
-                <Link
-                  href="/settings/usage"
-                  className="font-semibold text-accent"
-                >
-                  {t("account.linkUsage")}
-                </Link>{" "}
-                {t("account.footnote2")}{" "}
-                <Link
-                  href="/settings/data"
-                  className="font-semibold text-accent"
-                >
-                  {t("account.linkData")}
-                </Link>
-                .
-              </p>
-            </Card>
-          </section>
-        )}
       </div>
     </div>
   );

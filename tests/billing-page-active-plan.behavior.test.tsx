@@ -159,11 +159,11 @@ describe("active plan — Plus (admin-granted row plan='plus')", () => {
     expect(card.className).toContain("ring-success");
     // Clear "your active plan" label:
     expect(card.textContent).toContain(t("billing.offers.yourActivePlan"));
-    // Non-purchasing state: current-plan div, NO checkout link on this card:
+    // Non-purchasing state: current-plan div, NO WhatsApp purchase link on this card:
     expect(card.querySelector('[aria-disabled="true"]')).not.toBeNull();
     expect(card.textContent).toContain(t("billing.offers.current"));
     expect(
-      card.querySelector('a[href*="checkout?plan=premium_10d"]'),
+      card.querySelector('a[href*="wa.me/212701217861"]'),
     ).toBeNull();
     // Persisted start / end / remaining:
     expect(card.textContent).toContain(t("billing.currentPlan.periodStart"));
@@ -172,15 +172,19 @@ describe("active plan — Plus (admin-granted row plan='plus')", () => {
     expect(card.textContent).toContain(t("billing.offers.remaining"));
     expect(card.textContent).toContain("10 days left");
 
-    // The other offers remain available and are NOT marked active:
+    // The other offers remain available via WhatsApp and are NOT marked active:
     const monthly = offerCard("Premium Monthly");
     expect(monthly.className).not.toContain("border-success");
     expect(monthly.textContent).not.toContain(
       t("billing.offers.yourActivePlan"),
     );
-    expect(
-      monthly.querySelector('a[href*="checkout?plan=premium_monthly"]'),
-    ).not.toBeNull();
+    const monthlyWa = monthly.querySelector(
+      'a[href*="wa.me/212701217861"]',
+    ) as HTMLAnchorElement | null;
+    expect(monthlyWa).not.toBeNull();
+    expect(decodeURIComponent(monthlyWa!.href)).toContain("Premium Monthly");
+    expect(decodeURIComponent(monthlyWa!.href)).toContain("a@test.invalid");
+
     const trial = offerCard("Free for 3 Days");
     expect(trial.className).not.toContain("border-success");
     // Trial still unused → the activation CTA is offered (server re-checks):
@@ -189,7 +193,7 @@ describe("active plan — Plus (admin-granted row plan='plus')", () => {
 });
 
 describe("active plan — Pro (admin-granted row plan='pro')", () => {
-  it("marks the Premium-Monthly card as the active plan; Premium-10d stays purchasable", async () => {
+  it("marks the Premium-Monthly card as the active plan; Premium-10d stays purchasable via WhatsApp", async () => {
     const now = Date.now();
     await renderBilling(
       billingSpec({
@@ -207,15 +211,17 @@ describe("active plan — Pro (admin-granted row plan='pro')", () => {
     expect(card.className).toContain("border-success");
     expect(card.textContent).toContain(t("billing.offers.yourActivePlan"));
     expect(
-      card.querySelector('a[href*="checkout?plan=premium_monthly"]'),
+      card.querySelector('a[href*="wa.me/212701217861"]'),
     ).toBeNull();
     expect(card.textContent).toContain("30 days left");
 
     const ten = offerCard("Premium 10 Days");
     expect(ten.className).not.toContain("border-success");
-    expect(
-      ten.querySelector('a[href*="checkout?plan=premium_10d"]'),
-    ).not.toBeNull();
+    const tenWa = ten.querySelector(
+      'a[href*="wa.me/212701217861"]',
+    ) as HTMLAnchorElement | null;
+    expect(tenWa).not.toBeNull();
+    expect(decodeURIComponent(tenWa!.href)).toContain("Premium 10 Days");
   });
 });
 
