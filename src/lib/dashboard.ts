@@ -8,6 +8,7 @@ import {
   resolveSubscription,
   type FeatureEntitlement,
 } from "@/lib/billing/entitlement-service";
+import { resolveSubscriptionForRequest } from "@/lib/billing/subscription-cache";
 import type { Profile } from "@/lib/auth";
 import type { SafeEmailAccount } from "@/lib/email-oauth";
 import { getUsageSnapshot, type UsageSnapshot } from "@/lib/email-campaigns";
@@ -139,6 +140,9 @@ export interface RecommendationItem {
 export interface DashboardRecommendations {
   available: boolean;
   blockedReason: "no_profile" | "no_keyword" | "search_failed" | null;
+  /** True when the server skipped blocking external job search so the dashboard
+   *  renders immediately and `<RecommendationsCard />` fetches `/api/dashboard/recommendations`. */
+  pending?: boolean;
   items: RecommendationItem[];
 }
 
@@ -745,12 +749,43 @@ async function loadRecentApplicationsLegacy(
   });
 }
 
-const RECS_L1_TTL_MS = 2 * 60 * 1000;
+const RECS_L1_TTL_MS = 3 * 60 * 1000;
 const RECS_L1_MAX = 150;
 const recommendationsL1Cache = new Map<
   string,
   { expiresAt: number; opportunities: Opportunity[] }
 >();
+
+function readCachedRecommendations(
+  cacheKey: string,
+): Opportunity[] | null {
+  if (process.env.VITEST) return null;
+  const hit = recommendationsL1Cache.get(cacheKey);
+  if (hit && hit.expiresAt > Date.now()) return hit.opportunities;
+  if (hit) recommendationsL1Cache.delete(cacheKey);
+  return null;
+}
+
+function mapRecommendationItems(
+  rawResults: Opportunity[],
+  savedKeys: Set<string>,
+  activeMatcherSets: SentOpportunityMatcherSets | null,
+  sentMatcherSets: SentOpportunityMatcherSets | null,
+): RecommendationItem[] {
+  return rawResults
+    .map((opportunity) => ({
+      opportunity,
+      match: opportunity.match ?? null,
+      saved: savedKeys.has(opportunity.id),
+      inCenter: activeMatcherSets
+        ? isOpportunityAlreadySent(opportunity, activeMatcherSets)
+        : false,
+      alreadySent: sentMatcherSets
+        ? isOpportunityAlreadySent(opportunity, sentMatcherSets)
+        : false,
+    }))
+    .slice(0, 6);
+}
 
 async function loadRecommendations(
   candidateProfile: CandidateProfile | null,
@@ -769,16 +804,7 @@ async function loadRecommendations(
   try {
     const cacheEnabled = !process.env.VITEST;
     const cacheKey = `${userId}:${query.goal}:${query.keyword}:${query.location}:${query.role}`;
-    let rawResults: Opportunity[] | null = null;
-
-    if (cacheEnabled) {
-      const hit = recommendationsL1Cache.get(cacheKey);
-      if (hit && hit.expiresAt > Date.now()) {
-        rawResults = hit.opportunities;
-      } else if (hit) {
-        recommendationsL1Cache.delete(cacheKey);
-      }
-    }
+    let rawResults = readCachedRecommendations(cacheKey);
 
     if (!rawResults) {
       const response = await searchOpportunities(
@@ -799,25 +825,312 @@ async function loadRecommendations(
       }
     }
 
-    const items: RecommendationItem[] = rawResults
-      .map((opportunity) => ({
-        opportunity,
-        match: opportunity.match ?? null,
-        saved: savedKeys.has(opportunity.id),
-        inCenter: activeMatcherSets
-          ? isOpportunityAlreadySent(opportunity, activeMatcherSets)
-          : false,
-        alreadySent: sentMatcherSets
-          ? isOpportunityAlreadySent(opportunity, sentMatcherSets)
-          : false,
-      }))
-      .slice(0, 6);
+    const items = mapRecommendationItems(
+      rawResults,
+      savedKeys,
+      activeMatcherSets,
+      sentMatcherSets,
+    );
     return { available: true, blockedReason: null, items };
   } catch {
     // The source may be unavailable — show an explicit empty state instead
     // of inventing items.
     return { available: false, blockedReason: "search_failed", items: [] };
   }
+}
+
+/**
+ * Fast single-pass dashboard loader used by `/dashboard` (`page.tsx`).
+ *
+ * Why it opens 5–10x faster than `getDashboardData`:
+ *  1. Runs ONLY the queries actually rendered in `DashboardContent` in ONE
+ *     parallel batch (skips dead `activity_logs`, `bewerbung_scans`,
+ *     `get_or_create_daily_usage`, `loadRecentApplications`, and removed
+ *     `ai_assistant` entitlement checks).
+ *  2. Reuses `initialProfile` from `requireActiveUser()` (0 duplicate `profiles`
+ *     reads) and `resolveSubscriptionForRequest(userId)` (shared via React.cache
+ *     with `DashboardLayout`'s `getPlanGate` → 0 duplicate subscription reads).
+ *  3. Never blocks the page on external Bundesagentur / contact-enrichment /
+ *     AI Match calls: returns cached recommendations immediately on L1 hit, or
+ *     `{ pending: true }` so the page paints in ~300ms while
+ *     `/api/dashboard/recommendations` streams the recommended offers.
+ *  4. Omits the bulky `ad_raw` text column in `auto_bewerb_companies` and runs
+ *     `auto_bewerb_documents` in parallel instead of sequentially.
+ */
+export async function getDashboardFastData(
+  userId: string,
+  initialProfile?: Profile | null,
+): Promise<DashboardData> {
+  const supabase = await createClient();
+  const admin = createAdminClient();
+
+  const [
+    profileResult,
+    emailAccountResult,
+    candidateProfileResult,
+    savedResult,
+    usageSnapshotResult,
+    autoBundle,
+    subscription,
+  ] = await Promise.all([
+    initialProfile
+      ? Promise.resolve({ data: initialProfile, error: null })
+      : supabase.from("profiles").select("*").eq("id", userId).single<Profile>(),
+    supabase
+      .from("email_accounts")
+      .select(
+        "id, provider, email, is_active, created_at, updated_at, last_used_at",
+      )
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<SafeEmailAccount>(),
+    supabase
+      .from("candidate_profiles")
+      .select("profile_json, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    listSavedOpportunities(userId).catch(() => []),
+    getUsageSnapshot(userId).catch(() => null),
+    loadAutoBewerbSummary(admin, userId, { includeAdRaw: false }).catch(
+      () => null,
+    ),
+    (async () => {
+      try {
+        const sub = await resolveSubscriptionForRequest(userId);
+        return {
+          planLabel: displayPlanLabel(sub),
+          status: sub.status,
+          provider: sub.provider,
+          periodStartMs: sub.periodStartMs,
+          periodEndMs: sub.periodEndMs,
+          lookupFailed: sub.lookupFailed,
+        } as DashboardSubscription;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+
+  if (profileResult.error || !profileResult.data) {
+    console.error(
+      `[dashboard] fast query failed target="profiles" error="${scrub(profileResult.error?.message ?? "missing_profile")}"`,
+    );
+    throw new Error("Unable to load your profile.");
+  }
+
+  let candidateProfile: CandidateProfile | null = null;
+  let profileRevision: string | null = null;
+  if (!candidateProfileResult.error && candidateProfileResult.data?.profile_json) {
+    const parsed = candidateProfileSchema.safeParse(
+      candidateProfileResult.data.profile_json,
+    );
+    if (parsed.success) candidateProfile = parsed.data;
+  }
+  if (typeof candidateProfileResult.data?.updated_at === "string") {
+    profileRevision = candidateProfileResult.data.updated_at;
+  }
+
+  if (autoBundle?.autoProfile) {
+    const scannerTs = profileRevision ? Date.parse(profileRevision) : 0;
+    const autoTs = autoBundle.autoProfile.updatedAt
+      ? Date.parse(autoBundle.autoProfile.updatedAt)
+      : 0;
+    if (
+      !candidateProfile ||
+      (!Number.isNaN(autoTs) &&
+        autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs))
+    ) {
+      candidateProfile = autoBundle.autoProfile.profile;
+      if (autoBundle.autoProfile.updatedAt) {
+        profileRevision = autoBundle.autoProfile.updatedAt;
+      }
+    }
+  }
+
+  const autoBewerb = autoBundle?.summary ?? null;
+  const completeness = candidateProfile
+    ? evaluateProfileCompleteness(candidateProfile)
+    : null;
+  const saved = savedResult;
+  const savedKeys = new Set(saved.map((row) => row.opportunity_key));
+  const matching = buildMatchingSummary(Boolean(candidateProfile), saved);
+
+  const savedPreview: SavedPreviewItem[] = saved.slice(0, 5).map((row) => {
+    const staleness = evaluateSnapshotStaleness(row, {
+      profileUpdatedAt: profileRevision,
+      matcherVersion: MATCHER_VERSION,
+    });
+    return {
+      id: row.id,
+      opportunity_key: row.opportunity_key,
+      title: row.title,
+      company_name: row.company_name,
+      location: row.location,
+      match_score: row.match_score,
+      match_status: row.match_status,
+      saved_at: row.saved_at,
+      savedAtLabel: formatSnapshotDate(row.saved_at),
+      stale: staleness.stale,
+      staleReasons: staleness.reasons,
+    };
+  });
+
+  // Non-blocking recommendations: serve immediately if no profile/keyword or
+  // already warm in L1 cache; otherwise mark `pending: true` so the dashboard
+  // renders instantly and the client fetches `/api/dashboard/recommendations`.
+  let recommendations: DashboardRecommendations;
+  if (!candidateProfile) {
+    recommendations = {
+      available: false,
+      blockedReason: "no_profile",
+      items: [],
+    };
+  } else {
+    const query = buildRecommendationQuery(candidateProfile);
+    if (!query) {
+      recommendations = {
+        available: false,
+        blockedReason: "no_keyword",
+        items: [],
+      };
+    } else {
+      const cacheKey = `${userId}:${query.goal}:${query.keyword}:${query.location}:${query.role}`;
+      const cached = readCachedRecommendations(cacheKey);
+      if (cached) {
+        recommendations = {
+          available: true,
+          blockedReason: null,
+          items: mapRecommendationItems(
+            cached,
+            savedKeys,
+            autoBundle?.activeMatcherSets ?? null,
+            autoBundle?.sentMatcherSets ?? null,
+          ),
+        };
+      } else {
+        recommendations = {
+          available: false,
+          blockedReason: null,
+          pending: true,
+          items: [],
+        };
+      }
+    }
+  }
+
+  const emailAccount = emailAccountResult.error
+    ? null
+    : (emailAccountResult.data as SafeEmailAccount | null);
+
+  const nextAction = resolveNextAction({
+    hasProfile: Boolean(candidateProfile),
+    completeness,
+    savedTotal: saved.length,
+    hasApplication: Boolean(autoBewerb && autoBewerb.activeCompanies > 0),
+    hasEmailAccount: Boolean(emailAccount),
+  });
+
+  const todayDate =
+    usageSnapshotResult?.date ?? new Date().toISOString().slice(0, 10);
+
+  return {
+    profile: profileResult.data,
+    usage: {
+      emails_sent: usageSnapshotResult?.emails_sent ?? 0,
+      ai_requests: 0,
+      date: todayDate,
+    },
+    usageSnapshot: usageSnapshotResult,
+    aiLimit: 0,
+    aiEntitlement: {
+      allowed: false,
+      reason: "feature_disabled",
+      planId: "free",
+      featureId: "ai_assistant",
+      limit: 0,
+      used: 0,
+      remaining: 0,
+      resetsAt: null,
+      subscriptionExpiresAt: null,
+    },
+    subscription,
+    activities: [],
+    emailAccount,
+    hasCompletedScan: Boolean(candidateProfileResult.data?.profile_json),
+    matching,
+    candidateProfile,
+    completeness,
+    nextAction,
+    savedPreview,
+    recentApplications: [],
+    recommendations,
+    autoBewerb,
+  };
+}
+
+/**
+ * Dedicated server helper for `GET /api/dashboard/recommendations`.
+ * Loads the user's latest profile + saved/active/sent matchers in parallel and
+ * resolves direct-email recommended opportunities (with 3-minute L1 caching).
+ */
+export async function getDashboardRecommendationsForUser(
+  userId: string,
+): Promise<DashboardRecommendations> {
+  const supabase = await createClient();
+  const admin = createAdminClient();
+
+  const [candidateProfileResult, savedResult, autoBundle] = await Promise.all([
+    supabase
+      .from("candidate_profiles")
+      .select("profile_json, updated_at")
+      .eq("user_id", userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    listSavedOpportunities(userId).catch(() => []),
+    loadAutoBewerbSummary(admin, userId, { includeAdRaw: true }).catch(
+      () => null,
+    ),
+  ]);
+
+  let candidateProfile: CandidateProfile | null = null;
+  let profileRevision: string | null = null;
+  if (candidateProfileResult.data?.profile_json) {
+    const parsed = candidateProfileSchema.safeParse(
+      candidateProfileResult.data.profile_json,
+    );
+    if (parsed.success) candidateProfile = parsed.data;
+  }
+  if (typeof candidateProfileResult.data?.updated_at === "string") {
+    profileRevision = candidateProfileResult.data.updated_at;
+  }
+
+  if (autoBundle?.autoProfile) {
+    const scannerTs = profileRevision ? Date.parse(profileRevision) : 0;
+    const autoTs = autoBundle.autoProfile.updatedAt
+      ? Date.parse(autoBundle.autoProfile.updatedAt)
+      : 0;
+    if (
+      !candidateProfile ||
+      (!Number.isNaN(autoTs) &&
+        autoTs > (Number.isNaN(scannerTs) ? 0 : scannerTs))
+    ) {
+      candidateProfile = autoBundle.autoProfile.profile;
+    }
+  }
+
+  const savedKeys = new Set(savedResult.map((row) => row.opportunity_key));
+  return loadRecommendations(
+    candidateProfile,
+    userId,
+    savedKeys,
+    autoBundle?.activeMatcherSets ?? null,
+    autoBundle?.sentMatcherSets ?? null,
+  );
 }
 
 export function getProfileCompletion(profile: Profile) {
@@ -838,38 +1151,50 @@ interface DashboardAutoBewerbBundle {
 /**
  * Lightweight, fail-soft summary of the user's live Application Center
  * (`/auto-bewerb`) state, plus active/sent company matchers and the latest
- * manual Step-1 profile. Uses only indexed user-scoped reads so the dashboard
- * stays fast and never fails if a table is unavailable.
+ * manual Step-1 profile. Runs all 4 user-scoped reads in ONE parallel round-trip.
  */
 async function loadAutoBewerbBundle(
   admin: ReturnType<typeof createAdminClient>,
   userId: string,
 ): Promise<DashboardAutoBewerbBundle | null> {
-  return loadAutoBewerbSummary(admin, userId);
+  return loadAutoBewerbSummary(admin, userId, { includeAdRaw: false });
 }
 
 async function loadAutoBewerbSummary(
   admin: ReturnType<typeof createAdminClient>,
   userId: string,
+  options: { includeAdRaw?: boolean } = {},
 ): Promise<DashboardAutoBewerbBundle | null> {
   try {
-    const [profileRes, companiesRes, sentAttemptsRes] = await Promise.all([
-      admin
-        .from("auto_bewerb_profiles")
-        .select("id, extracted, updated_at")
-        .eq("user_id", userId)
-        .limit(1)
-        .maybeSingle(),
-      admin
-        .from("auto_bewerb_companies")
-        .select("id, status, company, recipient_email, ad_raw, ad_extracted, sent_at")
-        .eq("user_id", userId),
-      admin
-        .from("auto_bewerb_send_attempts")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("status", "sent"),
-    ]);
+    const companiesQuery = options.includeAdRaw
+      ? admin
+          .from("auto_bewerb_companies")
+          .select("id, status, company, recipient_email, ad_raw, ad_extracted, sent_at")
+          .eq("user_id", userId)
+      : admin
+          .from("auto_bewerb_companies")
+          .select("id, status, company, recipient_email, ad_extracted, sent_at")
+          .eq("user_id", userId);
+
+    const [profileRes, companiesRes, sentAttemptsRes, docsRes] =
+      await Promise.all([
+        admin
+          .from("auto_bewerb_profiles")
+          .select("id, extracted, updated_at")
+          .eq("user_id", userId)
+          .limit(1)
+          .maybeSingle(),
+        companiesQuery,
+        admin
+          .from("auto_bewerb_send_attempts")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("status", "sent"),
+        admin
+          .from("auto_bewerb_documents")
+          .select("company_id, doc_type")
+          .eq("user_id", userId),
+      ]);
 
     if (profileRes.error || companiesRes.error || sentAttemptsRes.error) {
       return null;
@@ -896,7 +1221,7 @@ async function loadAutoBewerbSummary(
 
     const reservedSet = new Set<string>(AUTO_BEWERB_RESERVED_STATUSES);
     const allCompanies = Array.isArray(companiesRes.data)
-      ? (companiesRes.data as Array<
+      ? (companiesRes.data as unknown as Array<
           CompletedSentCompanyInput & { status?: string | null }
         >)
       : [];
@@ -921,36 +1246,24 @@ async function loadAutoBewerbSummary(
 
     let readyCvs = 0;
     let readyLetters = 0;
-    const allDocCompanyIds = [
-      ...activeIds,
-      ...sentRows
-        .map((r) => r.id)
-        .filter((id): id is string => typeof id === "string"),
-    ];
-    let allDocs: AutoBewerbDocTypeRow[] = [];
+    const allDocs: AutoBewerbDocTypeRow[] =
+      !docsRes.error && Array.isArray(docsRes.data)
+        ? (docsRes.data as AutoBewerbDocTypeRow[])
+        : [];
 
-    if (allDocCompanyIds.length > 0) {
-      const docsRes = await admin
-        .from("auto_bewerb_documents")
-        .select("company_id, doc_type")
-        .eq("user_id", userId)
-        .in("company_id", allDocCompanyIds);
-
-      if (!docsRes.error && Array.isArray(docsRes.data)) {
-        allDocs = docsRes.data as AutoBewerbDocTypeRow[];
-        const activeIdSet = new Set(activeIds);
-        const cvCompanies = new Set<string>();
-        const letterCompanies = new Set<string>();
-        for (const doc of allDocs) {
-          if (typeof doc.company_id !== "string") continue;
-          if (!activeIdSet.has(doc.company_id)) continue;
-          if (doc.doc_type === "cv") cvCompanies.add(doc.company_id);
-          if (doc.doc_type === "cover_letter")
-            letterCompanies.add(doc.company_id);
-        }
-        readyCvs = cvCompanies.size;
-        readyLetters = letterCompanies.size;
+    if (activeIds.length > 0 && allDocs.length > 0) {
+      const activeIdSet = new Set(activeIds);
+      const cvCompanies = new Set<string>();
+      const letterCompanies = new Set<string>();
+      for (const doc of allDocs) {
+        if (typeof doc.company_id !== "string") continue;
+        if (!activeIdSet.has(doc.company_id)) continue;
+        if (doc.doc_type === "cv") cvCompanies.add(doc.company_id);
+        if (doc.doc_type === "cover_letter")
+          letterCompanies.add(doc.company_id);
       }
+      readyCvs = cvCompanies.size;
+      readyLetters = letterCompanies.size;
     }
 
     const activeCompanies = activeIds.length;

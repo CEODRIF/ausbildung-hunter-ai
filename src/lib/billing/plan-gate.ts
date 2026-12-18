@@ -4,6 +4,7 @@ import {
   displayPlanLabel,
   resolveSubscription,
 } from "./entitlement-service";
+import { resolveSubscriptionForRequest } from "./subscription-cache";
 import { isPlanId } from "./plans";
 
 /**
@@ -44,9 +45,12 @@ export interface PlanGate {
 
 export async function getPlanGate(
   userId: string,
-  nowMs: number = Date.now(),
+  nowMs?: number,
 ): Promise<PlanGate> {
-  const sub = await resolveSubscription(userId, nowMs);
+  const sub =
+    nowMs === undefined
+      ? await resolveSubscriptionForRequest(userId)
+      : await resolveSubscription(userId, nowMs);
   if (sub.lookupFailed) {
     return {
       selectionRequired: false,

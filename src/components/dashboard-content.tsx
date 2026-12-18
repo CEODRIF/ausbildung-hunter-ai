@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icon";
@@ -309,6 +310,7 @@ export function DashboardContent({ data }: { data: DashboardData }) {
           />
           <RecommendationsCard
             recommendations={recommendations}
+            userId={profile.id}
             t={t}
             locale={locale}
           />
@@ -670,15 +672,138 @@ function hasApplicationEmail(
   );
 }
 
+const CLIENT_RECS_TTL_MS = 3 * 60 * 1000;
+const clientRecsCache = new Map<
+  string,
+  { expiresAt: number; data: DashboardRecommendations }
+>();
+
+function readClientRecsCache(userId: string): DashboardRecommendations | null {
+  const entry = clientRecsCache.get(userId);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    clientRecsCache.delete(userId);
+    return null;
+  }
+  return entry.data;
+}
+
+function RecommendationsSkeleton() {
+  return (
+    <div
+      className="divide-y divide-line"
+      aria-busy="true"
+      aria-label="Loading recommendations"
+    >
+      {Array.from({ length: 3 }, (_, index) => (
+        <div
+          key={index}
+          className="flex flex-col gap-3 px-4 py-4 sm:px-6"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <div className="shimmer h-10 w-10 shrink-0 rounded-xl" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="shimmer h-4 w-3/4 max-w-xs rounded-md" />
+                <div className="shimmer h-3 w-1/2 max-w-[14rem] rounded-md" />
+              </div>
+            </div>
+            <div className="shimmer h-7 w-16 shrink-0 rounded-full" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="shimmer h-8 w-36 rounded-xl" />
+            <div className="shimmer h-8 w-24 rounded-xl" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RecommendationsCard({
   recommendations,
+  userId,
   t,
   locale,
 }: {
   recommendations: DashboardRecommendations;
+  userId: string;
   t: T;
   locale: string;
 }) {
+  const [fetched, setFetched] = useState<DashboardRecommendations | null>(() =>
+    recommendations.pending ? readClientRecsCache(userId) : null,
+  );
+
+  // Persist server-provided (already resolved) recommendations into the
+  // client cache so navigating back to /dashboard within 3 minutes renders
+  // immediately without refetching.
+  useEffect(() => {
+    if (!recommendations.pending && recommendations.available) {
+      clientRecsCache.set(userId, {
+        expiresAt: Date.now() + CLIENT_RECS_TTL_MS,
+        data: recommendations,
+      });
+    }
+  }, [recommendations, userId]);
+
+  const activeRecs: DashboardRecommendations = !recommendations.pending
+    ? recommendations
+    : (fetched ?? recommendations);
+
+  const shouldFetch = Boolean(recommendations.pending && !fetched);
+
+  useEffect(() => {
+    if (!shouldFetch) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    fetch("/api/dashboard/recommendations", {
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return (await response.json()) as DashboardRecommendations;
+      })
+      .then((payload) => {
+        if (!active) return;
+        const next: DashboardRecommendations = {
+          available: Boolean(payload?.available),
+          blockedReason: payload?.blockedReason ?? null,
+          pending: false,
+          items: Array.isArray(payload?.items) ? payload.items : [],
+        };
+        if (next.available) {
+          clientRecsCache.set(userId, {
+            expiresAt: Date.now() + CLIENT_RECS_TTL_MS,
+            data: next,
+          });
+        }
+        setFetched(next);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setFetched({
+          available: false,
+          blockedReason: "search_failed",
+          pending: false,
+          items: [],
+        });
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [shouldFetch, userId]);
+
   return (
     <GlassCard variant="surface" className="overflow-hidden" as="section">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-6 sm:py-5">
@@ -697,10 +822,12 @@ function RecommendationsCard({
           {t("dash.buttons.searchAll")}
         </Link>
       </div>
-      {recommendations.available ? (
-        recommendations.items.length > 0 ? (
+      {activeRecs.pending ? (
+        <RecommendationsSkeleton />
+      ) : activeRecs.available ? (
+        activeRecs.items.length > 0 ? (
           <div className="divide-y divide-line">
-            {recommendations.items.slice(0, 5).map((item) => (
+            {activeRecs.items.slice(0, 5).map((item) => (
               <RecommendationRow
                 key={item.opportunity.id}
                 item={item}
@@ -725,9 +852,9 @@ function RecommendationsCard({
           icon="search"
           title={t("dash.empty.recsUnavailable.title")}
           body={
-            recommendations.blockedReason === "no_profile"
+            activeRecs.blockedReason === "no_profile"
               ? t("dash.empty.recsUnavailable.bodyNoProfile")
-              : recommendations.blockedReason === "no_keyword"
+              : activeRecs.blockedReason === "no_keyword"
                 ? t("dash.empty.recsUnavailable.bodyNoKeyword")
                 : t("dash.empty.recsUnavailable.bodySource")
           }
