@@ -2,16 +2,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ADZUNA_PROVIDER,
   ARBEITNOW_PROVIDER,
+  GREENHOUSE_PROVIDER,
+  JOBICY_PROVIDER,
   JOOBLE_PROVIDER,
+  PERSONIO_PROVIDER,
+  REMOTIVE_PROVIDER,
   fetchAdzunaOpportunities,
   fetchArbeitnowOpportunities,
+  fetchGreenhouseOpportunities,
+  fetchJobicyOpportunities,
   fetchJoobleOpportunities,
+  fetchPersonioOpportunities,
+  fetchRemotiveOpportunities,
   fetchSecondaryOpportunities,
   isSecondaryProviderKey,
   mergeOpportunitiesWithDedupe,
   resolveSecondaryOpportunity,
 } from "@/lib/opportunities/providers/multi-source";
-import { OpportunityNotFoundError } from "@/lib/opportunities/providers/arbeitsagentur";
+import {
+  OpportunityNotFoundError,
+  extractEmail,
+} from "@/lib/opportunities/providers/arbeitsagentur";
 import {
   normalizeSearchParams,
   searchParamsSchema,
@@ -98,6 +109,10 @@ describe("multi-source German job providers", () => {
 
   it("identifies secondary provider keys accurately", () => {
     expect(isSecondaryProviderKey("arbeitnow:slug-1")).toBe(true);
+    expect(isSecondaryProviderKey("jobicy:42")).toBe(true);
+    expect(isSecondaryProviderKey("remotive:99")).toBe(true);
+    expect(isSecondaryProviderKey("personio:cargoboard_1748362")).toBe(true);
+    expect(isSecondaryProviderKey("greenhouse:n26_551")).toBe(true);
     expect(isSecondaryProviderKey("adzuna:12345")).toBe(true);
     expect(isSecondaryProviderKey("jooble:abc")).toBe(true);
     expect(isSecondaryProviderKey("arbeitsagentur:10000-111111-S")).toBe(false);
@@ -109,7 +124,7 @@ describe("multi-source German job providers", () => {
       "fetch",
       vi.fn(async (input: string | URL) => {
         const url = String(input);
-        if (url.includes("page=2")) {
+        if (!url.includes("page=1")) {
           return { ok: true, json: async () => ({ data: [] }) };
         }
         return {
@@ -283,7 +298,7 @@ describe("multi-source German job providers", () => {
     expect(merged[1].id).toBe("adzuna:777");
   });
 
-  it("isolates secondary provider failures and resolves Arbeitnow slugs live", async () => {
+  it("isolates secondary provider failures and resolves zero-key providers live", async () => {
     process.env.ADZUNA_APP_ID = "id";
     process.env.ADZUNA_APP_KEY = "key";
     vi.stubGlobal(
@@ -293,28 +308,31 @@ describe("multi-source German job providers", () => {
         if (url.includes("adzuna.com")) {
           throw new Error("Adzuna timeout");
         }
-        if (url.includes("page=2")) {
-          return { ok: true, json: async () => ({ data: [] }) };
+        if (url.includes("arbeitnow.com")) {
+          if (!url.includes("page=1")) {
+            return { ok: true, json: async () => ({ data: [] }) };
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  slug: "live-slug-99",
+                  company_name: "Live GmbH",
+                  title: "DevOps Engineer",
+                  description: "Apply at devops@live-gmbh.de",
+                  remote: true,
+                  url: "https://www.arbeitnow.com/jobs/live-slug-99",
+                  tags: ["DevOps"],
+                  job_types: ["Full time"],
+                  location: "Berlin",
+                  created_at: Math.floor(Date.now() / 1000),
+                },
+              ],
+            }),
+          };
         }
-        return {
-          ok: true,
-          json: async () => ({
-            data: [
-              {
-                slug: "live-slug-99",
-                company_name: "Live GmbH",
-                title: "DevOps Engineer",
-                description: "Apply at devops@live-gmbh.de",
-                remote: true,
-                url: "https://www.arbeitnow.com/jobs/live-slug-99",
-                tags: ["DevOps"],
-                job_types: ["Full time"],
-                location: "Berlin",
-                created_at: Math.floor(Date.now() / 1000),
-              },
-            ],
-          }),
-        };
+        return { ok: false, status: 503, json: async () => ({}), text: async () => "" };
       }),
     );
 
@@ -331,5 +349,207 @@ describe("multi-source German job providers", () => {
     await expect(resolveSecondaryOpportunity("adzuna:missing")).rejects.toBeInstanceOf(
       OpportunityNotFoundError,
     );
+  });
+
+  it("extractEmail catches spaced-@, German [at]/[dot]/[punkt], HTML/URL-encoded @, and rejects prose/non-HR emails", () => {
+    expect(extractEmail("Bewerbung an bewerbung @ awo-potsdam.de senden")).toBe(
+      "bewerbung@awo-potsdam.de",
+    );
+    expect(extractEmail("Kontakt: karriere [at] pflege-nord [dot] de")).toBe(
+      "karriere@pflege-nord.de",
+    );
+    expect(extractEmail("Mail: ausbildung (ät) handwerk-berlin (punkt) de")).toBe(
+      "ausbildung@handwerk-berlin.de",
+    );
+    expect(extractEmail("Schreib an jobs&#64;bavaria-tech.de")).toBe(
+      "jobs@bavaria-tech.de",
+    );
+    expect(extractEmail('<a href="mailto:hr%40firma-koeln.de">Apply</a>')).toBe(
+      "hr@firma-koeln.de",
+    );
+    // Reject sentence artifacts and non-recruiting addresses:
+    expect(extractEmail("Build your experience@westwing.you today")).toBeNull();
+    expect(extractEmail("Report bugs to security@company.de or dataprivacy@company.de")).toBeNull();
+    expect(extractEmail("Need help? greenhousesupport@company.de")).toBeNull();
+  });
+
+  it("Jobicy & Remotive return only verified email-bearing Germany/EU jobs and resolve live", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("jobicy.com")) {
+          return {
+            ok: true,
+            json: async () => ({
+              jobs: [
+                {
+                  id: 101,
+                  url: "https://jobicy.com/jobs/101",
+                  jobTitle: "Fullstack Developer",
+                  companyName: "Banyan DE",
+                  jobGeo: "Germany",
+                  jobType: ["Full-Time"],
+                  jobIndustry: ["Software"],
+                  jobDescription: "<p>Send your CV to careers@banyan-de.com</p>",
+                  pubDate: "2026-12-18 10:00:00",
+                  salaryMin: 60000,
+                  salaryCurrency: "EUR",
+                },
+                {
+                  id: 102,
+                  url: "https://jobicy.com/jobs/102",
+                  jobTitle: "Fullstack Developer No Email",
+                  companyName: "PortalOnly GmbH",
+                  jobGeo: "Germany",
+                  jobDescription: "<p>Apply on our website only.</p>",
+                  pubDate: "2026-12-18 10:00:00",
+                },
+              ],
+            }),
+          };
+        }
+        if (url.includes("remotive.com")) {
+          return {
+            ok: true,
+            json: async () => ({
+              jobs: [
+                {
+                  id: 201,
+                  url: "https://remotive.com/remote-jobs/201",
+                  title: "Fullstack Engineer",
+                  company_name: "EuroCloud GmbH",
+                  category: "Software",
+                  tags: ["TypeScript"],
+                  job_type: "full_time",
+                  publication_date: "2026-12-18T08:00:00Z",
+                  candidate_required_location: "Europe",
+                  description: "<p>Apply via jobs@eurocloud.de</p>",
+                },
+                {
+                  id: 202,
+                  url: "https://remotive.com/remote-jobs/202",
+                  title: "US Only Fullstack",
+                  company_name: "US Corp",
+                  candidate_required_location: "USA Only",
+                  description: "<p>Apply via jobs@uscorp.com</p>",
+                },
+              ],
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+      }),
+    );
+
+    const jobicyRes = await fetchJobicyOpportunities(
+      makeParams({ goal: "arbeit", keyword: "Fullstack" }),
+    );
+    expect(jobicyRes.items).toHaveLength(1);
+    expect(jobicyRes.items[0].provider).toBe(JOBICY_PROVIDER);
+    expect(jobicyRes.items[0].contact?.email).toBe("careers@banyan-de.com");
+    expect(jobicyRes.items[0].salary?.amount).toBe(5000);
+
+    const remotiveRes = await fetchRemotiveOpportunities(
+      makeParams({ goal: "arbeit", keyword: "Fullstack" }),
+    );
+    expect(remotiveRes.items).toHaveLength(1);
+    expect(remotiveRes.items[0].provider).toBe(REMOTIVE_PROVIDER);
+    expect(remotiveRes.items[0].contact?.email).toBe("jobs@eurocloud.de");
+
+    const liveJobicy = await resolveSecondaryOpportunity("jobicy:101");
+    expect(liveJobicy.id).toBe("jobicy:101");
+    const liveRemotive = await resolveSecondaryOpportunity("remotive:201");
+    expect(liveRemotive.id).toBe("remotive:201");
+  });
+
+  it("Personio XML & Greenhouse parse German Ausbildung/Arbeit email offers and filter onlyWithEmail cleanly", async () => {
+    const samplePersonioXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <workzag-jobs>
+        <position>
+          <id>1748362</id>
+          <office>Paderborn</office>
+          <department>Ausbildung</department>
+          <recruitingCategory>Ausbildungsstellen</recruitingCategory>
+          <name>Ausbildung Fachinformatiker Anwendungsentwicklung</name>
+          <jobDescriptionCombined><![CDATA[<p>Fragen? Schreib an career@cargoboard.com</p>]]></jobDescriptionCombined>
+          <employmentType>trainee</employmentType>
+          <schedule>full-time</schedule>
+          <keywords>Ausbildung, IT</keywords>
+          <createdAt>2026-12-17T10:00:00+00:00</createdAt>
+          <applyUrl>https://cargoboard.jobs.personio.de/job/1748362</applyUrl>
+        </position>
+        <position>
+          <id>9999999</id>
+          <office>Berlin</office>
+          <name>Ausbildung Ohne Email</name>
+          <jobDescriptionCombined><![CDATA[<p>Nur über unser Portal bewerben.</p>]]></jobDescriptionCombined>
+          <employmentType>trainee</employmentType>
+        </position>
+      </workzag-jobs>`;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL): Promise<unknown> => {
+        const url = String(input);
+        if (url.includes("cargoboard.jobs.personio.de/xml")) {
+          return { ok: true, text: async () => samplePersonioXml };
+        }
+        if (url.includes("boards-api.greenhouse.io/v1/boards/n26/jobs")) {
+          return {
+            ok: true,
+            json: async () => ({
+              jobs: [
+                {
+                  id: 551,
+                  title: "Werkstudent IT Support (m/w/d)",
+                  absolute_url: "https://boards.greenhouse.io/n26/jobs/551",
+                  first_published: "2026-12-18T09:00:00Z",
+                  location: { name: "Berlin, Germany" },
+                  content: "&lt;p&gt;Reach out to recruiting@n26.com&lt;/p&gt;",
+                  departments: [{ name: "IT" }],
+                },
+                {
+                  id: 552,
+                  title: "IT Support Madrid",
+                  absolute_url: "https://boards.greenhouse.io/n26/jobs/552",
+                  location: { name: "Madrid, Spain" },
+                  content: "&lt;p&gt;recruiting@n26.com&lt;/p&gt;",
+                },
+              ],
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}), text: async () => "" };
+      }),
+    );
+
+    const perRes = await fetchPersonioOpportunities(
+      makeParams({ goal: "ausbildung", keyword: "Fachinformatiker" }),
+    );
+    expect(perRes.items).toHaveLength(1);
+    expect(perRes.items[0].provider).toBe(PERSONIO_PROVIDER);
+    expect(perRes.items[0].id).toBe("personio:cargoboard_1748362");
+    expect(perRes.items[0].contact?.email).toBe("career@cargoboard.com");
+
+    const ghRes = await fetchGreenhouseOpportunities(
+      makeParams({ goal: "ausbildung", keyword: "IT" }),
+    );
+    expect(ghRes.items).toHaveLength(1);
+    expect(ghRes.items[0].provider).toBe(GREENHOUSE_PROVIDER);
+    expect(ghRes.items[0].id).toBe("greenhouse:n26_551");
+    expect(ghRes.items[0].contact?.email).toBe("recruiting@n26.com");
+
+    const emailOnlyAgg = await fetchSecondaryOpportunities(
+      makeParams({ goal: "ausbildung" }),
+      { forceInTests: true, onlyWithEmail: true },
+    );
+    expect(emailOnlyAgg.items).toHaveLength(2);
+    expect(emailOnlyAgg.activeProviders).toEqual([PERSONIO_PROVIDER, GREENHOUSE_PROVIDER]);
+
+    const resolvedPersonio = await resolveSecondaryOpportunity("personio:cargoboard_1748362");
+    expect(resolvedPersonio.contact?.email).toBe("career@cargoboard.com");
+    const resolvedGh = await resolveSecondaryOpportunity("greenhouse:n26_551");
+    expect(resolvedGh.contact?.email).toBe("recruiting@n26.com");
   });
 });

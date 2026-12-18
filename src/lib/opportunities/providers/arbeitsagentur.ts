@@ -279,10 +279,12 @@ function parseDescriptionSections(description: string): {
   return { tasks, requirements };
 }
 
+const SPACE_AROUND_AT_RE =
+  /\b([A-Za-z0-9][A-Za-z0-9._%+-]*)\s+@\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b|\b([A-Za-z0-9][A-Za-z0-9._%+-]*)@\s+([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
 const OBFUSCATED_EMAIL_RE =
-  /\b([A-Za-z0-9][A-Za-z0-9._%+-]*)\s*(?:\(|\[)\s*(?:at|ät)\s*(?:\)|\])\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/gi;
+  /\b([A-Za-z0-9][A-Za-z0-9._%+-]*)\s*(?:\(|\[|\{)\s*(?:at|ät)\s*(?:\)|\]|\})\s*([A-Za-z0-9-]+(?:\s*(?:\.|\[dot\]|\(dot\)|\[punkt\]|\(punkt\)|\spunkt\s)\s*[A-Za-z0-9-]+)+)\b/gi;
 const MAILTO_RE =
-  /mailto:\s*([A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi;
+  /mailto:\s*([A-Za-z0-9][A-Za-z0-9._%+-]*(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,})/gi;
 
 const REJECTED_EMAIL_LOCALS = [
   "noreply",
@@ -290,14 +292,51 @@ const REJECTED_EMAIL_LOCALS = [
   "donotreply",
   "do-not-reply",
   "datenschutz",
+  "dataprivacy",
   "privacy",
   "dsgvo",
+  "gdpr",
+  "dpo",
   "impressum",
   "widerruf",
   "abmeldung",
   "postmaster",
   "webmaster",
+  "security",
+  "accessibility",
+  "accommodations",
+  "greenhousesupport",
+  "abuse",
 ];
+
+const REJECTED_PROSE_TLDS = new Set([
+  "you",
+  "we",
+  "us",
+  "the",
+  "and",
+  "for",
+  "with",
+  "our",
+  "und",
+  "die",
+  "der",
+  "das",
+  "mit",
+  "wir",
+  "sie",
+  "ihr",
+  "bitte",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "svg",
+  "webp",
+  "pdf",
+  "css",
+  "js",
+]);
 
 const PRIORITY_EMAIL_RE =
   /^(?:bewerb|ausbildung|karriere|career|jobs?|recruit|talent|azubi|stellen|personal|hr(?:$|[._-])|human[-_.]?resources)/i;
@@ -308,10 +347,16 @@ function isUsableApplicationEmail(raw: string): boolean {
   if (!email || email.length > 254 || !email.includes("@")) return false;
   const [local, domain] = email.split("@");
   if (!local || !domain || !domain.includes(".")) return false;
+  const tld = domain.split(".").pop() ?? "";
+  if (tld.length < 2 || tld.length > 24 || !/^[a-z]+$/.test(tld) || REJECTED_PROSE_TLDS.has(tld)) {
+    return false;
+  }
   if (
     domain.includes("arbeitsagentur.de") ||
     domain.includes("example.") ||
-    local.startsWith("test") && local === "test"
+    domain.includes("sentry.io") ||
+    domain.includes("wixpress.com") ||
+    local === "test"
   ) {
     return false;
   }
@@ -330,14 +375,25 @@ function rankApplicationEmail(email: string): number {
 
 function collectEmailsFromText(input: string, out: string[]) {
   if (!input) return;
-  for (const m of input.matchAll(MAILTO_RE)) {
-    if (m[1]) out.push(m[1]);
+  const decoded = input.replace(/&#64;|&#x40;/gi, "@");
+  for (const m of decoded.matchAll(MAILTO_RE)) {
+    if (m[1]) out.push(m[1].replace(/%40/gi, "@"));
   }
-  for (const email of input.match(EMAIL_RE) ?? []) {
+  for (const email of decoded.match(EMAIL_RE) ?? []) {
     out.push(email);
   }
-  for (const m of input.matchAll(OBFUSCATED_EMAIL_RE)) {
-    if (m[1] && m[2]) out.push(`${m[1]}@${m[2]}`);
+  for (const m of decoded.matchAll(SPACE_AROUND_AT_RE)) {
+    const local = m[1] ?? m[3];
+    const domain = m[2] ?? m[4];
+    if (local && domain) out.push(`${local}@${domain}`);
+  }
+  for (const m of decoded.matchAll(OBFUSCATED_EMAIL_RE)) {
+    if (m[1] && m[2]) {
+      const domain = m[2]
+        .replace(/\s*(?:\[dot\]|\(dot\)|\[punkt\]|\(punkt\)|\spunkt\s)\s*/gi, ".")
+        .replace(/\s+/g, "");
+      if (domain.includes(".")) out.push(`${m[1]}@${domain}`);
+    }
   }
 }
 
@@ -404,6 +460,8 @@ function collectStructuredContactInfo(
     "eMail",
     "bewerbungsEmail",
     "kontaktEmail",
+    "externeURL",
+    "externeUrl",
   ]) {
     if (field in value) visit(value[field], 0);
   }

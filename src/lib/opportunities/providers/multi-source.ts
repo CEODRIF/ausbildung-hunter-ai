@@ -15,14 +15,18 @@ import {
 /**
  * Multi-source German job providers aggregated alongside Bundesagentur für Arbeit:
  *
- *  1. Arbeitnow Germany (`arbeitnow`) — 100% free public JSON API, ZERO API key
- *     required. Always enabled in production; feed pages cached in-process for
- *     15 minutes so searches filter in < 2 ms.
- *  2. Adzuna Germany (`adzuna`) — free German job API (hundreds of thousands of
- *     Ausbildung + Arbeit listings). Activates automatically whenever
- *     `ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are configured.
- *  3. Jooble Germany (`jooble`) — free German job aggregator API. Activates
- *     automatically whenever `JOOBLE_API_KEY` is configured.
+ *  Zero-API-key providers (always enabled in production, L1-cached 15–30 min):
+ *   1. Arbeitnow Germany (`arbeitnow`) — 4 cached pages (~1,200 German jobs).
+ *   2. Jobicy Germany (`jobicy`) — Germany-eligible remote jobs WITH verified HR email.
+ *   3. Remotive Germany/Europe (`remotive`) — Germany/EU remote jobs WITH verified HR email.
+ *   4. Verified German Employer Personio XML Feeds (`personio`) — official public
+ *      XML feeds of German employers publishing direct HR emails (incl. Ausbildung).
+ *   5. Verified German Greenhouse Boards (`greenhouse`) — official public JSON
+ *      boards of German companies publishing direct recruiting emails.
+ *
+ *  Optional free-key providers (auto-activate when env keys are configured):
+ *   6. Adzuna Germany (`adzuna`) — `ADZUNA_APP_ID` + `ADZUNA_APP_KEY`.
+ *   7. Jooble Germany (`jooble`) — `JOOBLE_API_KEY`.
  *
  * Every secondary provider runs in parallel with a strict 2.5 s timeout and
  * fails silently on network/rate-limit errors so the primary Bundesagentur
@@ -30,21 +34,39 @@ import {
  */
 
 export const ARBEITNOW_PROVIDER = "arbeitnow";
+export const JOBICY_PROVIDER = "jobicy";
+export const REMOTIVE_PROVIDER = "remotive";
+export const PERSONIO_PROVIDER = "personio";
+export const GREENHOUSE_PROVIDER = "greenhouse";
 export const ADZUNA_PROVIDER = "adzuna";
 export const JOOBLE_PROVIDER = "jooble";
 
 const SECONDARY_PROVIDERS = new Set([
   ARBEITNOW_PROVIDER,
+  JOBICY_PROVIDER,
+  REMOTIVE_PROVIDER,
+  PERSONIO_PROVIDER,
+  GREENHOUSE_PROVIDER,
   ADZUNA_PROVIDER,
   JOOBLE_PROVIDER,
 ]);
 
 const ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api";
+const JOBICY_URL = "https://jobicy.com/api/v2/remote-jobs?geo=germany&count=50";
+const REMOTIVE_URL = "https://remotive.com/api/remote-jobs?limit=100";
 const ARBEITNOW_FEED_TTL_MS = 15 * 60 * 1000;
+const REMOTE_BOARD_TTL_MS = 20 * 60 * 1000;
+const COMPANY_ATS_TTL_MS = 30 * 60 * 1000;
 const PROVIDER_TIMEOUT_MS = 2_500;
 
+const GERMANY_ELIGIBLE_LOCATION_RE =
+  /\b(germany|deutschland|dach|europe|europa|emea|eu|worldwide|anywhere|global|berlin|munich|m[uü]nchen|hamburg|frankfurt|k[oö]ln|cologne|stuttgart|d[uü]sseldorf|leipzig|dresden|n[uü]rnberg|hannover|bremen|bonn|essen|dortmund|paderborn)\b/i;
+
+const GERMANY_STRICT_LOCATION_RE =
+  /\b(germany|deutschland|berlin|munich|m[uü]nchen|hamburg|frankfurt|k[oö]ln|cologne|stuttgart|d[uü]sseldorf|leipzig|dresden|n[uü]rnberg|hannover|bremen|bonn|essen|dortmund|paderborn|regensburg|augsburg|karlsruhe|mannheim|freiburg|wiesbaden|mainz|kiel|l[uü]beck|rostock|aachen|m[uü]nster|bielefeld|bochum|wuppertal)\b/i;
+
 const AUSBILDUNG_SIGNAL_RE =
-  /\b(ausbildung|azubi|auszubildend\w*|duales?\s+studium|berufsausbildung|lehrstelle|trainee|praktikum|werkstudent)\b/i;
+  /\b(ausbildung\w*|azubi\w*|auszubildend\w*|duales?\s+studium|berufsausbildung|lehrstelle|trainee|praktikum|werkstudent\w*)\b/i;
 
 const HTML_ENTITY_MAP: Record<string, string> = {
   "&nbsp;": " ",
@@ -375,7 +397,7 @@ async function fetchArbeitnowFeed(): Promise<Opportunity[]> {
 
   const loader = (async () => {
     try {
-      const pages = [1, 2];
+      const pages = [1, 2, 3, 4];
       const settled = await Promise.allSettled(
         pages.map(async (page) => {
           const res = await fetch(`${ARBEITNOW_URL}?page=${page}`, {
@@ -427,7 +449,547 @@ export async function fetchArbeitnowOpportunities(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Adzuna Germany (FREE API — auto-enabled with ADZUNA_APP_ID + ADZUNA_APP_KEY)
+// 2. Jobicy Germany (FREE, ZERO API KEY — verified direct-email jobs only)
+// ---------------------------------------------------------------------------
+
+interface JobicyRawJob {
+  id?: string | number;
+  url?: string;
+  jobTitle?: string;
+  companyName?: string;
+  jobIndustry?: string[];
+  jobType?: string[];
+  jobGeo?: string;
+  jobLevel?: string;
+  jobExcerpt?: string;
+  jobDescription?: string;
+  pubDate?: string;
+  salaryMin?: number | string;
+  salaryMax?: number | string;
+  salaryCurrency?: string;
+  salaryPeriod?: string;
+}
+
+let jobicyFeedCache: { items: Opportunity[]; expiresAt: number } | null = null;
+let jobicyInFlight: Promise<Opportunity[]> | null = null;
+
+function mapJobicyJob(raw: JobicyRawJob): Opportunity | null {
+  const id = raw.id != null ? String(raw.id).trim() : "";
+  const title = typeof raw.jobTitle === "string" ? stripHtml(raw.jobTitle) : "";
+  const url = typeof raw.url === "string" ? raw.url.trim() : "";
+  if (!id || !title || !url) return null;
+
+  const plainDesc = stripHtml(raw.jobDescription || raw.jobExcerpt);
+  const industries = Array.isArray(raw.jobIndustry)
+    ? raw.jobIndustry.filter((s): s is string => typeof s === "string").map(stripHtml)
+    : [];
+  const types = Array.isArray(raw.jobType)
+    ? raw.jobType.filter((s): s is string => typeof s === "string").map(stripHtml)
+    : [];
+  const isAusbildung = AUSBILDUNG_SIGNAL_RE.test(
+    `${title} ${types.join(" ")} ${raw.jobLevel ?? ""}`,
+  );
+
+  const rawMin = Number(raw.salaryMin);
+  const rawMax = Number(raw.salaryMax);
+  const amount =
+    Number.isFinite(rawMin) && rawMin > 0
+      ? rawMin
+      : Number.isFinite(rawMax) && rawMax > 0
+        ? rawMax
+        : null;
+  let salary: Opportunity["salary"] = null;
+  if (amount && (!raw.salaryCurrency || raw.salaryCurrency.toUpperCase() === "EUR")) {
+    const monthly =
+      raw.salaryPeriod?.toLowerCase() === "monthly"
+        ? Math.round(amount)
+        : Math.round(amount / 12);
+    if (monthly > 0) {
+      salary = {
+        amount: monthly,
+        unit: "monthly",
+        label: `${new Intl.NumberFormat("de-DE").format(monthly)} € / Monat`,
+      };
+    }
+  }
+
+  const mapped = buildOpportunityBase({
+    provider: JOBICY_PROVIDER,
+    externalId: id,
+    sourceName: "Jobicy Deutschland",
+    sourceUrl: url,
+    title,
+    goal: isAusbildung ? "ausbildung" : "arbeit",
+    companyName: typeof raw.companyName === "string" ? stripHtml(raw.companyName) : null,
+    location: typeof raw.jobGeo === "string" && raw.jobGeo.trim() ? raw.jobGeo.trim() : "Deutschland (Remote)",
+    description: plainDesc || null,
+    employmentType: types[0] ?? null,
+    homeOffice: true,
+    salary,
+    postedAt: safeIso(raw.pubDate),
+    keywords: [...industries, ...types],
+  });
+
+  // Only surface Jobicy offers that carry a verified direct application email.
+  return mapped && hasRealContactEmail(mapped) ? mapped : null;
+}
+
+async function fetchJobicyFeed(): Promise<Opportunity[]> {
+  if (!process.env.VITEST && jobicyFeedCache && jobicyFeedCache.expiresAt > Date.now()) {
+    return jobicyFeedCache.items;
+  }
+  if (!process.env.VITEST && jobicyInFlight) return jobicyInFlight;
+
+  const loader = (async () => {
+    try {
+      const res = await fetch(JOBICY_URL, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { jobs?: unknown };
+      const rows = Array.isArray(json.jobs) ? (json.jobs as JobicyRawJob[]) : [];
+      const out: Opportunity[] = [];
+      const seen = new Set<string>();
+      for (const raw of rows) {
+        const mapped = mapJobicyJob(raw);
+        if (mapped && !seen.has(mapped.id)) {
+          seen.add(mapped.id);
+          out.push(mapped);
+        }
+      }
+      if (!process.env.VITEST) {
+        jobicyFeedCache = { items: out, expiresAt: Date.now() + REMOTE_BOARD_TTL_MS };
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      jobicyInFlight = null;
+    }
+  })();
+
+  if (!process.env.VITEST) jobicyInFlight = loader;
+  return loader;
+}
+
+export async function fetchJobicyOpportunities(
+  params: OpportunitySearchParams,
+): Promise<{ items: Opportunity[]; total: number }> {
+  const feed = await fetchJobicyFeed();
+  const filtered = feed.filter((item) => matchesSearchFilters(item, params));
+  return { items: filtered.slice(0, 30), total: filtered.length };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Remotive Germany/Europe (FREE, ZERO API KEY — verified direct-email jobs only)
+// ---------------------------------------------------------------------------
+
+interface RemotiveRawJob {
+  id?: string | number;
+  url?: string;
+  title?: string;
+  company_name?: string;
+  category?: string;
+  tags?: string[];
+  job_type?: string;
+  publication_date?: string;
+  candidate_required_location?: string;
+  description?: string;
+}
+
+let remotiveFeedCache: { items: Opportunity[]; expiresAt: number } | null = null;
+let remotiveInFlight: Promise<Opportunity[]> | null = null;
+
+function mapRemotiveJob(raw: RemotiveRawJob): Opportunity | null {
+  const id = raw.id != null ? String(raw.id).trim() : "";
+  const title = typeof raw.title === "string" ? stripHtml(raw.title) : "";
+  const url = typeof raw.url === "string" ? raw.url.trim() : "";
+  if (!id || !title || !url) return null;
+
+  const loc = typeof raw.candidate_required_location === "string"
+    ? raw.candidate_required_location.trim()
+    : "";
+  if (loc && !GERMANY_ELIGIBLE_LOCATION_RE.test(loc)) return null;
+
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+    : [];
+  const plainDesc = stripHtml(raw.description);
+  const isAusbildung = AUSBILDUNG_SIGNAL_RE.test(
+    `${title} ${raw.job_type ?? ""} ${tags.join(" ")}`,
+  );
+
+  const mapped = buildOpportunityBase({
+    provider: REMOTIVE_PROVIDER,
+    externalId: id,
+    sourceName: "Remotive Europa",
+    sourceUrl: url,
+    title,
+    goal: isAusbildung ? "ausbildung" : "arbeit",
+    companyName: typeof raw.company_name === "string" ? raw.company_name : null,
+    location: loc || "Deutschland / Remote",
+    description: plainDesc || null,
+    employmentType:
+      raw.job_type === "full_time"
+        ? "Vollzeit"
+        : raw.job_type === "part_time"
+          ? "Teilzeit"
+          : raw.job_type ?? null,
+    homeOffice: true,
+    postedAt: safeIso(raw.publication_date),
+    keywords: [raw.category ?? "", ...tags].filter(Boolean),
+  });
+
+  return mapped && hasRealContactEmail(mapped) ? mapped : null;
+}
+
+async function fetchRemotiveFeed(): Promise<Opportunity[]> {
+  if (!process.env.VITEST && remotiveFeedCache && remotiveFeedCache.expiresAt > Date.now()) {
+    return remotiveFeedCache.items;
+  }
+  if (!process.env.VITEST && remotiveInFlight) return remotiveInFlight;
+
+  const loader = (async () => {
+    try {
+      const res = await fetch(REMOTIVE_URL, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { jobs?: unknown };
+      const rows = Array.isArray(json.jobs) ? (json.jobs as RemotiveRawJob[]) : [];
+      const out: Opportunity[] = [];
+      const seen = new Set<string>();
+      for (const raw of rows) {
+        const mapped = mapRemotiveJob(raw);
+        if (mapped && !seen.has(mapped.id)) {
+          seen.add(mapped.id);
+          out.push(mapped);
+        }
+      }
+      if (!process.env.VITEST) {
+        remotiveFeedCache = { items: out, expiresAt: Date.now() + REMOTE_BOARD_TTL_MS };
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      remotiveInFlight = null;
+    }
+  })();
+
+  if (!process.env.VITEST) remotiveInFlight = loader;
+  return loader;
+}
+
+export async function fetchRemotiveOpportunities(
+  params: OpportunitySearchParams,
+): Promise<{ items: Opportunity[]; total: number }> {
+  const feed = await fetchRemotiveFeed();
+  const filtered = feed.filter((item) => matchesSearchFilters(item, params));
+  return { items: filtered.slice(0, 30), total: filtered.length };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Verified German Employer Personio XML Feeds (FREE, ZERO API KEY)
+// ---------------------------------------------------------------------------
+
+interface PersonioCompanyFeed {
+  slug: string;
+  companyName: string;
+  defaultCity: string;
+}
+
+/** Curated German employers whose official public Personio XML feeds include
+ *  verified direct HR application emails (incl. Ausbildung & Arbeit). */
+const PERSONIO_GERMAN_FEEDS: readonly PersonioCompanyFeed[] = [
+  { slug: "cargoboard", companyName: "Cargoboard GmbH & Co. KG", defaultCity: "Paderborn" },
+  { slug: "vapiano", companyName: "Vapiano Deutschland", defaultCity: "Deutschland" },
+  { slug: "holy", companyName: "HOLY Energy GmbH", defaultCity: "Berlin" },
+  { slug: "ottonova", companyName: "ottonova Holding AG", defaultCity: "München" },
+];
+
+let personioFeedCache: { items: Opportunity[]; expiresAt: number } | null = null;
+let personioInFlight: Promise<Opportunity[]> | null = null;
+
+function extractXmlTag(block: string, tag: string): string {
+  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i");
+  const m = block.match(re);
+  if (!m?.[1]) return "";
+  return m[1]
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .trim();
+}
+
+function parsePersonioXmlPositions(xml: string, feed: PersonioCompanyFeed): Opportunity[] {
+  const blocks = xml.split(/<position\b[^>]*>/i).slice(1);
+  const out: Opportunity[] = [];
+
+  for (const rawBlock of blocks) {
+    const block = rawBlock.split(/<\/position>/i)[0] ?? "";
+    const posId = stripHtml(extractXmlTag(block, "id"));
+    const title = stripHtml(extractXmlTag(block, "name"));
+    if (!posId || !title) continue;
+
+    const office = stripHtml(extractXmlTag(block, "office"));
+    const department = stripHtml(extractXmlTag(block, "department"));
+    const category = stripHtml(extractXmlTag(block, "recruitingCategory"));
+    const employmentTypeRaw = stripHtml(extractXmlTag(block, "employmentType"));
+    const schedule = stripHtml(extractXmlTag(block, "schedule"));
+    const keywordsRaw = stripHtml(extractXmlTag(block, "keywords"));
+    const createdAt = stripHtml(extractXmlTag(block, "createdAt"));
+    const applyUrl =
+      stripHtml(extractXmlTag(block, "applyUrl")) ||
+      `https://${feed.slug}.jobs.personio.de/job/${encodeURIComponent(posId)}`;
+
+    const combinedDesc = extractXmlTag(block, "jobDescriptionCombined");
+    const descHtml =
+      combinedDesc ||
+      Array.from(block.matchAll(/<value>([\s\S]*?)<\/value>/gi))
+        .map((m) => m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"))
+        .join("\n\n");
+    const plainDesc = stripHtml(descHtml);
+
+    const isAusbildung =
+      /trainee|intern|working_student|apprentice/i.test(employmentTypeRaw) ||
+      AUSBILDUNG_SIGNAL_RE.test(`${title} ${department} ${category} ${keywordsRaw}`);
+
+    const employmentType =
+      /full-time/i.test(schedule)
+        ? "Vollzeit"
+        : /part-time/i.test(schedule)
+          ? "Teilzeit"
+          : null;
+
+    const location =
+      office && office.toLowerCase() !== feed.companyName.toLowerCase()
+        ? office
+        : feed.defaultCity;
+
+    const keywords = [
+      department,
+      category,
+      ...keywordsRaw.split(",").map((k) => k.trim()),
+    ].filter(Boolean);
+
+    const mapped = buildOpportunityBase({
+      provider: PERSONIO_PROVIDER,
+      externalId: `${feed.slug}_${posId}`,
+      sourceName: `${feed.companyName} · Karriere`,
+      sourceUrl: applyUrl,
+      applicationUrl: applyUrl,
+      title,
+      goal: isAusbildung ? "ausbildung" : "arbeit",
+      companyName: feed.companyName,
+      location,
+      description: plainDesc || null,
+      employmentType,
+      homeOffice: /\b(remote|home\s?office|mobil(?:es)?\s+arbeiten)\b/i.test(
+        `${title} ${office} ${plainDesc.slice(0, 600)}`,
+      )
+        ? true
+        : null,
+      postedAt: safeIso(createdAt),
+      keywords,
+    });
+
+    if (mapped && hasRealContactEmail(mapped)) {
+      out.push(mapped);
+    }
+  }
+
+  return out;
+}
+
+async function fetchPersonioFeed(): Promise<Opportunity[]> {
+  if (!process.env.VITEST && personioFeedCache && personioFeedCache.expiresAt > Date.now()) {
+    return personioFeedCache.items;
+  }
+  if (!process.env.VITEST && personioInFlight) return personioInFlight;
+
+  const loader = (async () => {
+    try {
+      const settled = await Promise.allSettled(
+        PERSONIO_GERMAN_FEEDS.map(async (feed) => {
+          const res = await fetch(`https://${feed.slug}.jobs.personio.de/xml`, {
+            headers: { Accept: "application/xml, text/xml" },
+            signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+            cache: "no-store",
+          });
+          if (!res.ok) return [] as Opportunity[];
+          const xml = await res.text();
+          return xml.includes("<position") ? parsePersonioXmlPositions(xml, feed) : [];
+        }),
+      );
+      const out: Opportunity[] = [];
+      const seen = new Set<string>();
+      for (const s of settled) {
+        if (s.status !== "fulfilled") continue;
+        for (const item of s.value) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            out.push(item);
+          }
+        }
+      }
+      if (!process.env.VITEST) {
+        personioFeedCache = { items: out, expiresAt: Date.now() + COMPANY_ATS_TTL_MS };
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      personioInFlight = null;
+    }
+  })();
+
+  if (!process.env.VITEST) personioInFlight = loader;
+  return loader;
+}
+
+export async function fetchPersonioOpportunities(
+  params: OpportunitySearchParams,
+): Promise<{ items: Opportunity[]; total: number }> {
+  const feed = await fetchPersonioFeed();
+  const filtered = feed.filter((item) => matchesSearchFilters(item, params));
+  return { items: filtered.slice(0, 30), total: filtered.length };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Verified German Greenhouse Public Boards (FREE, ZERO API KEY)
+// ---------------------------------------------------------------------------
+
+interface GreenhouseCompanyBoard {
+  slug: string;
+  companyName: string;
+}
+
+interface GreenhouseRawJob {
+  id?: string | number;
+  title?: string;
+  absolute_url?: string;
+  updated_at?: string;
+  first_published?: string;
+  location?: { name?: string };
+  content?: string;
+  departments?: Array<{ name?: string }>;
+}
+
+const GREENHOUSE_GERMAN_BOARDS: readonly GreenhouseCompanyBoard[] = [
+  { slug: "n26", companyName: "N26" },
+  { slug: "hellofresh", companyName: "HelloFresh" },
+];
+
+let greenhouseFeedCache: { items: Opportunity[]; expiresAt: number } | null = null;
+let greenhouseInFlight: Promise<Opportunity[]> | null = null;
+
+function mapGreenhouseJob(
+  raw: GreenhouseRawJob,
+  board: GreenhouseCompanyBoard,
+): Opportunity | null {
+  const id = raw.id != null ? String(raw.id).trim() : "";
+  const title = typeof raw.title === "string" ? stripHtml(raw.title) : "";
+  const url = typeof raw.absolute_url === "string" ? raw.absolute_url.trim() : "";
+  const loc = typeof raw.location?.name === "string" ? raw.location.name.trim() : "";
+  if (!id || !title || !url) return null;
+  if (!loc || !GERMANY_STRICT_LOCATION_RE.test(loc)) return null;
+
+  // Greenhouse encodes HTML entities inside `content` (e.g. `&lt;p&gt;`), so decode twice safely.
+  const decodedContent = stripHtml(stripHtml(raw.content));
+  const depts = Array.isArray(raw.departments)
+    ? raw.departments
+        .map((d) => (typeof d?.name === "string" ? d.name.trim() : ""))
+        .filter(Boolean)
+    : [];
+  const isAusbildung = AUSBILDUNG_SIGNAL_RE.test(`${title} ${depts.join(" ")}`);
+
+  const mapped = buildOpportunityBase({
+    provider: GREENHOUSE_PROVIDER,
+    externalId: `${board.slug}_${id}`,
+    sourceName: `${board.companyName} · Karriere`,
+    sourceUrl: url,
+    applicationUrl: url,
+    title,
+    goal: isAusbildung ? "ausbildung" : "arbeit",
+    companyName: board.companyName,
+    location: loc,
+    description: decodedContent || null,
+    homeOffice: /\bremote\b/i.test(loc) ? true : null,
+    postedAt: safeIso(raw.first_published || raw.updated_at),
+    keywords: depts,
+  });
+
+  return mapped && hasRealContactEmail(mapped) ? mapped : null;
+}
+
+async function fetchGreenhouseFeed(): Promise<Opportunity[]> {
+  if (!process.env.VITEST && greenhouseFeedCache && greenhouseFeedCache.expiresAt > Date.now()) {
+    return greenhouseFeedCache.items;
+  }
+  if (!process.env.VITEST && greenhouseInFlight) return greenhouseInFlight;
+
+  const loader = (async () => {
+    try {
+      const settled = await Promise.allSettled(
+        GREENHOUSE_GERMAN_BOARDS.map(async (board) => {
+          const res = await fetch(
+            `https://boards-api.greenhouse.io/v1/boards/${board.slug}/jobs?content=true`,
+            {
+              headers: { Accept: "application/json" },
+              signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+              cache: "no-store",
+            },
+          );
+          if (!res.ok) return [] as Opportunity[];
+          const json = (await res.json()) as { jobs?: unknown };
+          const rows = Array.isArray(json.jobs) ? (json.jobs as GreenhouseRawJob[]) : [];
+          const mapped: Opportunity[] = [];
+          for (const raw of rows) {
+            const item = mapGreenhouseJob(raw, board);
+            if (item) mapped.push(item);
+          }
+          return mapped;
+        }),
+      );
+      const out: Opportunity[] = [];
+      const seen = new Set<string>();
+      for (const s of settled) {
+        if (s.status !== "fulfilled") continue;
+        for (const item of s.value) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            out.push(item);
+          }
+        }
+      }
+      if (!process.env.VITEST) {
+        greenhouseFeedCache = { items: out, expiresAt: Date.now() + COMPANY_ATS_TTL_MS };
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      greenhouseInFlight = null;
+    }
+  })();
+
+  if (!process.env.VITEST) greenhouseInFlight = loader;
+  return loader;
+}
+
+export async function fetchGreenhouseOpportunities(
+  params: OpportunitySearchParams,
+): Promise<{ items: Opportunity[]; total: number }> {
+  const feed = await fetchGreenhouseFeed();
+  const filtered = feed.filter((item) => matchesSearchFilters(item, params));
+  return { items: filtered.slice(0, 30), total: filtered.length };
+}
+
+// ---------------------------------------------------------------------------
+// 6. Adzuna Germany (FREE API — auto-enabled with ADZUNA_APP_ID + ADZUNA_APP_KEY)
 // ---------------------------------------------------------------------------
 
 interface AdzunaRawJob {
@@ -651,33 +1213,45 @@ export interface SecondaryFetchResult {
 
 export async function fetchSecondaryOpportunities(
   params: OpportunitySearchParams,
-  opts?: { forceInTests?: boolean },
+  opts?: { forceInTests?: boolean; onlyWithEmail?: boolean },
 ): Promise<SecondaryFetchResult> {
   // Keep existing BA-only unit tests 100% deterministic unless explicitly opted in.
   if (process.env.VITEST && !opts?.forceInTests) {
     return { items: [], extraTotal: 0, activeProviders: [] };
   }
 
-  const [arbeitnow, adzuna, jooble] = await Promise.allSettled([
-    fetchArbeitnowOpportunities(params),
-    fetchAdzunaOpportunities(params),
-    fetchJoobleOpportunities(params),
-  ]);
+  const [arbeitnow, jobicy, remotive, personio, greenhouse, adzuna, jooble] =
+    await Promise.allSettled([
+      fetchArbeitnowOpportunities(params),
+      fetchJobicyOpportunities(params),
+      fetchRemotiveOpportunities(params),
+      fetchPersonioOpportunities(params),
+      fetchGreenhouseOpportunities(params),
+      fetchAdzunaOpportunities(params),
+      fetchJoobleOpportunities(params),
+    ]);
 
   const items: Opportunity[] = [];
   let extraTotal = 0;
   const activeProviders: string[] = [];
 
   for (const [name, settled] of [
+    [PERSONIO_PROVIDER, personio],
+    [GREENHOUSE_PROVIDER, greenhouse],
+    [JOBICY_PROVIDER, jobicy],
+    [REMOTIVE_PROVIDER, remotive],
     [ARBEITNOW_PROVIDER, arbeitnow],
     [ADZUNA_PROVIDER, adzuna],
     [JOOBLE_PROVIDER, jooble],
   ] as const) {
     if (settled.status !== "fulfilled") continue;
-    if (settled.value.items.length > 0) {
+    const providerItems = opts?.onlyWithEmail
+      ? settled.value.items.filter(hasRealContactEmail)
+      : settled.value.items;
+    if (providerItems.length > 0) {
       activeProviders.push(name);
-      items.push(...settled.value.items);
-      extraTotal += settled.value.total;
+      items.push(...providerItems);
+      extraTotal += opts?.onlyWithEmail ? providerItems.length : settled.value.total;
     }
   }
 
@@ -689,6 +1263,32 @@ function dedupeSignature(item: Opportunity): string {
   const title = normalizeToken(item.title);
   const city = normalizeToken(item.location_detail?.city ?? cleanCityName(item.location));
   return `${company}|${title}|${city}`;
+}
+
+function mergeDuplicateIntoTarget(target: Opportunity, sec: Opportunity): Opportunity {
+  const nextSources = target.additional_sources.some((s) => s.url === sec.source_url)
+    ? target.additional_sources
+    : [
+        ...target.additional_sources,
+        {
+          url: sec.source_url,
+          source_type: sec.source_type,
+          source_name: sec.source_name,
+        },
+      ].slice(0, 10);
+  const nextSourceIds = Array.from(
+    new Set([...(target.source_ids ?? []), target.provider, sec.provider]),
+  ).slice(0, 10);
+  const upgradedContact =
+    !hasRealContactEmail(target) && hasRealContactEmail(sec)
+      ? sec.contact
+      : target.contact;
+  return {
+    ...target,
+    additional_sources: nextSources,
+    source_ids: nextSourceIds,
+    contact: upgradedContact,
+  };
 }
 
 /**
@@ -724,30 +1324,12 @@ export function mergeOpportunitiesWithDedupe(
     const existingIdx = sig !== "||" ? indexBySig.get(sig) : undefined;
 
     if (existingIdx !== undefined) {
-      const target = out[existingIdx];
-      const nextSources = target.additional_sources.some((s) => s.url === sec.source_url)
-        ? target.additional_sources
-        : [
-            ...target.additional_sources,
-            {
-              url: sec.source_url,
-              source_type: sec.source_type,
-              source_name: sec.source_name,
-            },
-          ].slice(0, 10);
-      const nextSourceIds = Array.from(
-        new Set([...(target.source_ids ?? []), target.provider, sec.provider]),
-      ).slice(0, 10);
-      const upgradedContact =
-        !hasRealContactEmail(target) && hasRealContactEmail(sec)
-          ? sec.contact
-          : target.contact;
-      out[existingIdx] = {
-        ...target,
-        additional_sources: nextSources,
-        source_ids: nextSourceIds,
-        contact: upgradedContact,
-      };
+      if (existingIdx < out.length) {
+        out[existingIdx] = mergeDuplicateIntoTarget(out[existingIdx], sec);
+      } else {
+        const secPos = existingIdx - out.length;
+        uniqueSecondary[secPos] = mergeDuplicateIntoTarget(uniqueSecondary[secPos], sec);
+      }
       continue;
     }
 
@@ -766,17 +1348,21 @@ export function mergeOpportunitiesWithDedupe(
     return bTs - aTs;
   });
 
-  // Interleave up to 8 secondary offers smoothly into the primary page (every
-  // 3rd slot) so users immediately see richer multi-source results on page 1,
-  // while keeping Bundesagentur offers prominent at the top.
+  // Interleave up to 10 secondary offers smoothly into the primary page (every
+  // 2nd slot while email-bearing offers remain, then every 3rd slot) so users
+  // immediately see more "Add to application" email offers right on page 1.
   const merged: Opportunity[] = [];
   let sIdx = 0;
-  const maxInterleave = Math.min(uniqueSecondary.length, 8);
+  const maxInterleave = Math.min(uniqueSecondary.length, 10);
   for (let pIdx = 0; pIdx < out.length; pIdx += 1) {
     merged.push(out[pIdx]);
-    if ((pIdx + 1) % 3 === 0 && sIdx < maxInterleave) {
-      merged.push(uniqueSecondary[sIdx]);
-      sIdx += 1;
+    if (sIdx < maxInterleave) {
+      const nextIsEmail = hasRealContactEmail(uniqueSecondary[sIdx]);
+      const cadence = nextIsEmail ? 2 : 3;
+      if ((pIdx + 1) % cadence === 0) {
+        merged.push(uniqueSecondary[sIdx]);
+        sIdx += 1;
+      }
     }
   }
   while (sIdx < uniqueSecondary.length) {
@@ -788,15 +1374,24 @@ export function mergeOpportunitiesWithDedupe(
 }
 
 /**
- * Fallback live resolver for secondary-provider keys when their 6-hour details
- * cache entry has expired. Arbeitnow resolves live from its public JSON feed;
- * Adzuna/Jooble have no single-item lookup API so expired entries return 404.
+ * Fallback live resolver for secondary-provider keys when their cached details
+ * entry has expired. All zero-key providers resolve live from their L1-cached
+ * public feeds; Adzuna/Jooble have no single-item lookup API so expired entries
+ * return 404.
  */
 export async function resolveSecondaryOpportunity(key: string): Promise<Opportunity> {
   const idx = key.indexOf(":");
   const provider = idx > 0 ? key.slice(0, idx) : "";
-  if (provider === ARBEITNOW_PROVIDER) {
-    const feed = await fetchArbeitnowFeed();
+  const feedLoaders: Record<string, () => Promise<Opportunity[]>> = {
+    [ARBEITNOW_PROVIDER]: fetchArbeitnowFeed,
+    [JOBICY_PROVIDER]: fetchJobicyFeed,
+    [REMOTIVE_PROVIDER]: fetchRemotiveFeed,
+    [PERSONIO_PROVIDER]: fetchPersonioFeed,
+    [GREENHOUSE_PROVIDER]: fetchGreenhouseFeed,
+  };
+  const loader = feedLoaders[provider];
+  if (loader) {
+    const feed = await loader();
     const hit = feed.find((item) => item.id === key);
     if (hit) return hit;
   }

@@ -285,9 +285,12 @@ async function fetchWindow(
   if (existing) return existing;
   const pending = (async () => {
     try {
+      const shouldFetchSecondary = params.page === 1 || usesScanWindow(params);
       const [baWindow, secondary] = await Promise.all([
         fetchOpportunityWindow(params),
-        fetchSecondaryOpportunities(params),
+        shouldFetchSecondary
+          ? fetchSecondaryOpportunities(params)
+          : Promise.resolve({ items: [], extraTotal: 0, activeProviders: [] }),
       ]);
       let mergedWindow = baWindow.window;
       let mergedTotal = baWindow.total;
@@ -814,13 +817,23 @@ export async function searchOpportunities(
       .sort(compareByMatch);
   }
 
-  // Email-only bounded collection (cold cache): enrich up to 30 top candidates
-  // in parallel, keep ONLY real-email offers, then run Smart + Gemini AI Match
-  // on the enriched details and sort by best match.
+  // Email-only bounded collection (cold cache): enrich up to 45 top candidates
+  // in parallel + harvest verified email-bearing secondary offers, keep ONLY
+  // real-email offers, then run Smart + Gemini AI Match and sort by best match.
   if (options.onlyWithEmail) {
-    const candidatePool = window.slice(0, 30);
-    const enrichedPool = await enrichContactForPage(candidatePool, 30);
+    const candidatePool = window.slice(0, 45);
+    const [enrichedPool, secondaryEmail] = await Promise.all([
+      enrichContactForPage(candidatePool, 45),
+      fetchSecondaryOpportunities(params, { onlyWithEmail: true }),
+    ]);
     let directOnly = enrichedPool.filter(hasRealContactEmail);
+    if (secondaryEmail.items.length > 0) {
+      const { merged } = mergeOpportunitiesWithDedupe(directOnly, secondaryEmail.items);
+      directOnly = merged.filter(hasRealContactEmail);
+      void writeCachedDetailsBatch(
+        secondaryEmail.items.map((item) => ({ id: item.id, opportunity: item })),
+      );
+    }
     if (matchAvailable && candidate) {
       directOnly = await applySmartMatchBatch(candidate, directOnly);
       if (params.sort === "match") {
@@ -1067,8 +1080,26 @@ export async function scanEmailOffers(
     return stoppedByDeadline;
   };
 
-  const firstPayload = await fetchWindow(scanParams);
+  const [firstPayload, secondaryEmail] = await Promise.all([
+    fetchWindow(scanParams),
+    offset === 0
+      ? fetchSecondaryOpportunities(scanParams, { onlyWithEmail: true })
+      : Promise.resolve({ items: [], extraTotal: 0, activeProviders: [] }),
+  ]);
   total = firstPayload.total;
+
+  // Immediately register verified email-bearing secondary offers (zero detail
+  // fetch cost) so users always get extra "Add to application" offers alongside BA.
+  if (secondaryEmail.items.length > 0) {
+    void writeCachedDetailsBatch(
+      secondaryEmail.items.map((item) => ({ id: item.id, opportunity: item })),
+    );
+    for (const item of secondaryEmail.items) {
+      if (seen.has(item.id) || !hasRealContactEmail(item)) continue;
+      seen.add(item.id);
+      found.push(item.match ? { ...item, match: null } : item);
+    }
+  }
 
   if (firstPayload.mode === "scan") {
     // Scan mode already fetched & filtered the entire specialty window once:
