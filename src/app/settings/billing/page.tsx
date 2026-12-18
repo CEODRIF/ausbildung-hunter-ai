@@ -222,29 +222,16 @@ export default async function BillingSettingsPage() {
   if (!user || !profile || profile.account_status !== "active")
     redirect("/login");
 
-  const [t, lang] = await Promise.all([getServerT(), getRequestLang()]);
+  const [t, lang, billing, history, dailyEmailUsage] = await Promise.all([
+    getServerT(),
+    getRequestLang(),
+    getBillingStatus(user.id).catch((): BillingStatus | null => null),
+    getPaymentHistory(user.id).catch(
+      (): GetPaymentHistoryResult => ({ ok: false, error: "failed" }),
+    ),
+    getUsageSnapshot(user.id).catch((): UsageSnapshot | null => null),
+  ]);
   const locale = localeForLang(lang);
-
-  let billing: BillingStatus | null;
-  try {
-    billing = await getBillingStatus(user.id);
-  } catch {
-    billing = null; // degraded view below
-  }
-
-  let history: GetPaymentHistoryResult;
-  try {
-    history = await getPaymentHistory(user.id);
-  } catch {
-    history = { ok: false, error: "failed" };
-  }
-
-  let dailyEmailUsage: UsageSnapshot | null = null;
-  try {
-    dailyEmailUsage = await getUsageSnapshot(user.id);
-  } catch {
-    dailyEmailUsage = null;
-  }
 
   const priceUsd = (cents: number) =>
     `$${(cents / 100).toLocaleString(locale, {

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { needsSupabaseTokenRefresh } from "@/lib/supabase/session-freshness";
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -8,12 +9,13 @@ export async function proxy(request: NextRequest) {
 
   if (!supabaseUrl || !supabaseAnonKey) return response;
 
-  // Fast path: anonymous visitors / crawlers with no Supabase session cookie
-  // have no session to refresh — skip the network round-trip to Supabase Auth.
-  const hasSupabaseSessionCookie = request.cookies
-    .getAll()
-    .some((cookie) => cookie.name.startsWith("sb-"));
-  if (!hasSupabaseSessionCookie) return response;
+  // Fast path: anonymous visitors / crawlers with no Supabase session cookie,
+  // or authenticated users whose access token still has > 5 minutes before
+  // expiry (every protected layout/page/API still validates the session
+  // authoritatively via `supabase.auth.getUser()`), skip the redundant
+  // proxy-level network round-trip to Supabase Auth.
+  const cookies = request.cookies.getAll();
+  if (!needsSupabaseTokenRefresh(cookies)) return response;
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {

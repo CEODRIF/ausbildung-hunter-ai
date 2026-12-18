@@ -56,15 +56,16 @@ export default async function EmailSettingsPage({
   // Server-derived CURRENT account state (fresh row per request — no cached
   // client state). On read failure we must not claim any connection: render
   // the neutral connect cards plus an explicit error notice.
-  let accounts: EmailAccountStatus[] = [];
-  let accountLoadError = false;
-  try {
-    accounts = await listEmailAccountsWithStatus(user.id);
-  } catch {
-    accountLoadError = true;
-  }
-  const params = await searchParams;
-  const [t, lang] = await Promise.all([getServerT(), getRequestLang()]);
+  const [accountsResult, params, t, lang] = await Promise.all([
+    listEmailAccountsWithStatus(user.id)
+      .then((list) => ({ ok: true as const, list }))
+      .catch(() => ({ ok: false as const, list: [] as EmailAccountStatus[] })),
+    searchParams,
+    getServerT(),
+    getRequestLang(),
+  ]);
+  const accounts = accountsResult.list;
+  const accountLoadError = !accountsResult.ok;
   const locale = localeForLang(lang);
 
   const notices: EmailNotice[] = [];

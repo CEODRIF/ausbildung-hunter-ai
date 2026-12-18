@@ -83,23 +83,41 @@ export default async function ProfileSettingsPage() {
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || !profile || profile.account_status !== "active")
     redirect("/login");
-  const t = await getServerT();
-  const lang = (await getRequestLang()) as Language;
+  const [
+    t,
+    rawLang,
+    avatarSupported,
+    avatarUrlSupported,
+    applicantSupported,
+    emailLimit,
+  ] = await Promise.all([
+    getServerT(),
+    getRequestLang(),
+    // Avatar gallery: only offered once the MANUAL migration
+    // (20261111000000_profile_avatar_gallery) has been applied — code may
+    // deploy first. The display name works on every schema (full_name has
+    // existed since the auth foundation).
+    hasProfileAvatarColumn(),
+    // Uploaded photos (profiles.avatar_url + the public `avatars` bucket,
+    // migration 20261013000000) are probed the same way: while the column is
+    // missing the upload affordance is hidden and gallery/initials still work.
+    hasProfileAvatarUrlColumn(),
+    // Applicant details (the seven mandatory Anschreiber-header fields):
+    // editable only once the 20261114000000 migration is applied (manual
+    // migrations — code may deploy first, like the avatar picker above).
+    hasApplicantProfileColumns(),
+    // Effective daily e-mail limit — the SAME plan-aware source of truth as
+    // dashboard / usage / automation (effective_daily_email_limit). The raw
+    // profiles column is a legacy base that ignores the plan and quota
+    // upgrades, so it must not be displayed (P0 quota audit, 2026-10-25).
+    // A failed read shows an honest unknown state, never a stale number.
+    getUsageSnapshot(user.id)
+      .then((snap) => snap.daily_limit)
+      .catch(() => null),
+  ]);
+  const lang = rawLang as Language;
   const locale = localeForLang(lang);
 
-  // Avatar gallery: only offered once the MANUAL migration
-  // (20261111000000_profile_avatar_gallery) has been applied — code may
-  // deploy first. The display name works on every schema (full_name has
-  // existed since the auth foundation).
-  const avatarSupported = await hasProfileAvatarColumn();
-  // Uploaded photos (profiles.avatar_url + the public `avatars` bucket,
-  // migration 20261013000000) are probed the same way: while the column is
-  // missing the upload affordance is hidden and gallery/initials still work.
-  const avatarUrlSupported = await hasProfileAvatarUrlColumn();
-  // Applicant details (the seven mandatory Anschreiber-header fields):
-  // editable only once the 20261114000000 migration is applied (manual
-  // migrations — code may deploy first, like the avatar picker above).
-  const applicantSupported = await hasApplicantProfileColumns();
   const avatarId =
     avatarSupported && isProfileAvatarId(profile.avatar)
       ? profile.avatar
@@ -119,18 +137,6 @@ export default async function ProfileSettingsPage() {
       : profile.selected_goal === "arbeit"
         ? t("dash.goalArbeit")
         : null;
-
-  // Effective daily e-mail limit — the SAME plan-aware source of truth as
-  // dashboard / usage / automation (effective_daily_email_limit). The raw
-  // profiles column is a legacy base that ignores the plan and quota
-  // upgrades, so it must not be displayed (P0 quota audit, 2026-10-25).
-  // A failed read shows an honest unknown state, never a stale number.
-  let emailLimit: number | null = null;
-  try {
-    emailLimit = (await getUsageSnapshot(user.id)).daily_limit;
-  } catch {
-    emailLimit = null;
-  }
 
   const accounts: Array<{
     icon: IconName;

@@ -18,7 +18,7 @@
  *  ms/me) so Arabic (dir=rtl) mirrors automatically.
  */
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -308,6 +308,9 @@ function isActive(pathname: string, href: string): boolean {
 
 const NAV_COLLAPSED_KEY = "aha:navCollapsed";
 
+/** Module-level dedupe set so hover/touch prefetch runs once per route per session. */
+const prefetchedRoutes = new Set<string>();
+
 /**
  * Shared section list — rendered by BOTH the mobile drawer and the desktop
  * sidebar (one navigation model, two surfaces). `collapsed` switches to the
@@ -316,12 +319,18 @@ const NAV_COLLAPSED_KEY = "aha:navCollapsed";
 function NavSectionList({
   sections,
   pathname,
+  pendingHref,
   onNavigate,
+  onStartNavigate,
+  onWarmRoute,
   collapsed = false,
 }: {
   sections: NavSection[];
   pathname: string;
+  pendingHref: string | null;
   onNavigate: () => void;
+  onStartNavigate: (href: string) => void;
+  onWarmRoute: (href: string) => void;
   collapsed?: boolean;
 }) {
   const { t } = useI18n();
@@ -343,6 +352,8 @@ function NavSectionList({
             {section.items.map((item) => {
               const label = t(item.labelKey);
               const active = !item.soon && isActive(pathname, item.href);
+              const isPending = !item.soon && pendingHref === item.href;
+              const highlighted = pendingHref ? isPending : active;
               const IconCmp = LUCIDE[item.icon];
               if (item.soon) {
                 return (
@@ -364,24 +375,45 @@ function NavSectionList({
                   </div>
                 );
               }
-               return (
+              return (
                 <Link
                   key={item.labelKey}
                   href={item.href}
-                  onClick={onNavigate}
+                  onMouseEnter={() => onWarmRoute(item.href)}
+                  onFocus={() => onWarmRoute(item.href)}
+                  onTouchStart={() => onWarmRoute(item.href)}
+                  onClick={(e) => {
+                    onNavigate();
+                    if (
+                      !e.defaultPrevented &&
+                      e.button === 0 &&
+                      !e.metaKey &&
+                      !e.ctrlKey &&
+                      !e.shiftKey &&
+                      !e.altKey
+                    ) {
+                      onStartNavigate(item.href);
+                    }
+                  }}
                   aria-current={active ? "page" : undefined}
                   title={collapsed ? label : undefined}
                   className={`flex items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition-colors ${
                     collapsed ? "justify-center px-0" : "px-3"
                   } ${
-                    active
+                    highlighted
                       ? "bg-accent-soft text-accent"
                       : "text-muted hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
-                   <IconCmp size={18} strokeWidth={1.8} className="shrink-0" />
-                   {!collapsed && <span className="truncate flex-1">{label}</span>}
-                 </Link>
+                  <IconCmp size={18} strokeWidth={1.8} className="shrink-0" />
+                  {!collapsed && <span className="truncate flex-1">{label}</span>}
+                  {!collapsed && isPending && (
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent"
+                    />
+                  )}
+                </Link>
               );
             })}
           </nav>
@@ -410,8 +442,10 @@ export function AppShell({
   topNotice?: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { t } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   // While ANY <Modal> is open, the fixed glass bottom nav below is hidden
   // (display:none) and restored automatically when the last modal closes —
   // the modal portals to document.body (root-level stacking, z-50 > z-30)
@@ -437,6 +471,27 @@ export function AppShell({
     return NAV_SECTIONS;
   }, [profile]);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
+
+  const warmRoute = useCallback(
+    (href: string) => {
+      if (!href || href === pathname || prefetchedRoutes.has(href)) return;
+      prefetchedRoutes.add(href);
+      try {
+        router.prefetch(href);
+      } catch {
+        /* ignore */
+      }
+    },
+    [pathname, router],
+  );
+
+  const startNavigate = useCallback(
+    (href: string) => {
+      if (!href || isActive(pathname, href)) return;
+      setPendingHref(href);
+    },
+    [pathname],
+  );
 
   // Top-nav compact mode: icon-only links (labels hidden, tooltips on).
   // Persisted like the old sidebar state; server render starts expanded so
@@ -465,12 +520,20 @@ export function AppShell({
     });
   };
 
-  // Close the mobile drawer on route change.
+  // Close the mobile drawer and clear optimistic nav bar on route change.
   useEffect(() => {
     // Intentional: reset transient UI state on navigation (route-driven).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
+    setPendingHref(null);
   }, [pathname]);
+
+  // Safety auto-clear if a navigation was aborted or redirected back to the same path.
+  useEffect(() => {
+    if (!pendingHref) return;
+    const timer = window.setTimeout(() => setPendingHref(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [pendingHref]);
 
   // Prevent background page scroll while the mobile drawer is open on iOS/Android.
   useEffect(() => {
@@ -486,6 +549,17 @@ export function AppShell({
 
   return (
     <div className="app-shell-root min-h-screen bg-background">
+      {/* Instant top navigation progress bar (0ms click feedback) */}
+      {pendingHref && (
+        <div
+          role="progressbar"
+          aria-busy="true"
+          aria-label="Loading page"
+          className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2.5px] overflow-hidden bg-accent/15"
+        >
+          <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-accent via-sky-400 to-accent shadow-[0_0_10px_var(--color-accent)]" />
+        </div>
+      )}
       <GradientMesh />
       {/* ------------------------------------------------ desktop sidebar -- */}
       {/* lg+ only: fixed full-height rail on the logical start edge (left
@@ -516,7 +590,10 @@ export function AppShell({
         <NavSectionList
           sections={sections}
           pathname={pathname}
+          pendingHref={pendingHref}
           onNavigate={() => {}}
+          onStartNavigate={startNavigate}
+          onWarmRoute={warmRoute}
           collapsed={collapsed}
         />
         {/* Same functional switchers as the drawer footer; dropUp because
@@ -658,7 +735,10 @@ export function AppShell({
         <NavSectionList
           sections={sections}
           pathname={pathname}
+          pendingHref={pendingHref}
           onNavigate={closeMobile}
+          onStartNavigate={startNavigate}
+          onWarmRoute={warmRoute}
         />
         {/* Language + theme at the bottom of a FULL-HEIGHT drawer: the
             menus must open UPWARD (dropUp), otherwise they render below
@@ -691,18 +771,22 @@ export function AppShell({
       >
         {MOBILE_NAV.map((item) => {
           const label = t(item.labelKey);
-          const active = isActive(pathname, item.href);
+          const isCurrent = isActive(pathname, item.href);
+          const isPending = pendingHref === item.href;
+          const highlighted = pendingHref ? isPending : isCurrent;
           const IconCmp = LUCIDE[item.icon];
           return (
             <Link
               key={item.href}
               href={item.href}
-              aria-current={active ? "page" : undefined}
+              onTouchStart={() => warmRoute(item.href)}
+              onClick={() => startNavigate(item.href)}
+              aria-current={isCurrent ? "page" : undefined}
               className={`flex min-h-[48px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 transition-colors ${
-                active ? "bg-accent-soft text-accent" : "text-muted"
+                highlighted ? "bg-accent-soft text-accent" : "text-muted"
               }`}
             >
-              <IconCmp size={20} strokeWidth={active ? 2.1 : 1.8} />
+              <IconCmp size={20} strokeWidth={highlighted ? 2.1 : 1.8} />
               <span className="max-w-full truncate text-[10px] font-semibold">
                 {label}
               </span>

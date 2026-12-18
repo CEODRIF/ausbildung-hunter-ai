@@ -38,10 +38,14 @@ export default async function SavedOpportunitiesPage() {
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || !profile || profile.account_status !== "active")
     redirect("/login");
-  const saved = await listSavedOpportunities(user.id);
   // Best-effort current profile revision (server-side) so each saved
   // snapshot can be labeled fresh or stale — never silently current.
-  const profileRevision = await getProfileRevision(user.id);
+  const [saved, profileRevision, t, lang] = await Promise.all([
+    listSavedOpportunities(user.id),
+    getProfileRevision(user.id),
+    getServerT(),
+    getRequestLang(),
+  ]);
   const stalenessByRow = new Map(
     saved.map((row) => [
       row.id,
@@ -51,7 +55,6 @@ export default async function SavedOpportunitiesPage() {
       }),
     ]),
   );
-  const [t, lang] = await Promise.all([getServerT(), getRequestLang()]);
   const locale = localeForLang(lang);
 
   return (
