@@ -9,17 +9,15 @@ import {
   ExternalLink,
   KeyRound,
   Loader2,
-  Plug,
   Shield,
-  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import type { McpScope, McpTokenRecord } from "@/lib/mcp/tokens";
 
 type PermissionPreset = "full" | "prepare" | "readonly";
-type AppId = "claude" | "chatgpt" | "cursor" | "vscode" | "antigravity" | "other";
+type AppId = "claude" | "chatgpt" | "cursor" | "vscode" | "antigravity";
 
 const PRESET_SCOPES: Record<PermissionPreset, McpScope[]> = {
   full: ["read", "write", "send"],
@@ -40,58 +38,87 @@ function toBase64Utf8(text: string): string {
   }
 }
 
-function AppLogo({ id, size = "md" }: { id: AppId; size?: "sm" | "md" }) {
-  const box = size === "sm" ? "h-8 w-8 rounded-xl" : "h-10 w-10 rounded-xl";
-  const svg = size === "sm" ? "h-4 w-4" : "h-5 w-5";
+// ---------------------------------------------------------------------------
+// Authentic Official Brand Logos (exact vector marks, zero external requests)
+// ---------------------------------------------------------------------------
+
+function BrandLogo({ id }: { id: AppId }) {
   switch (id) {
     case "claude":
       return (
-        <span className={`flex shrink-0 items-center justify-center bg-[#D97757]/15 text-[#D97757] ${box}`}>
-          <svg viewBox="0 0 24 24" className={svg} fill="currentColor" aria-hidden="true">
-            <path d="M12 2.2l1.85 6.3 5.95-2.85-3.45 5.6 5.95 2.75-6.55.9 1.65 6.4L12 17.55 6.6 21.3l1.65-6.4-6.55-.9 5.95-2.75-3.45-5.6 5.95 2.85L12 2.2z" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D97757]/12">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <path
+              fill="#D97757"
+              d="m4.714 15.956 4.718-2.648.079-.23-.08-.128h-.23l-.79-.048-2.695-.073-2.337-.097-2.265-.122-.57-.121-.535-.704.055-.353.48-.321.685.06 1.518.104 2.277.157 1.651.098 2.447.255h.389l.054-.158-.133-.097-.103-.098-2.356-1.596-2.55-1.688-1.336-.972-.722-.491L2 6.223l-.158-1.008.656-.722.88.06.224.061.893.686 1.906 1.476 2.49 1.833.364.304.146-.104.018-.072-.164-.274-1.354-2.446-1.445-2.49-.644-1.032-.17-.619a3 3 0 0 1-.103-.729L6.287.133 6.7 0l.995.134.42.364.619 1.415L9.735 4.14l1.555 3.03.455.898.243.832.09.255h.159V9.01l.127-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.583.28.48.685-.067.444-.286 1.851-.558 2.903-.365 1.942h.213l.243-.242.983-1.306 1.652-2.064.728-.82.85-.904.547-.431h1.032l.759 1.129-.34 1.166-1.063 1.347-.88 1.142-1.263 1.7-.79 1.36.074.11.188-.02 2.853-.606 1.542-.28 1.84-.315.832.388.09.395-.327.807-1.967.486-2.307.462-3.436.813-.043.03.049.061 1.548.146.662.036h1.62l3.018.225.79.522.473.638-.08.485-1.213.62-1.64-.389-3.825-.91-1.31-.329h-.183v.11l1.093 1.068 2.003 1.81 2.508 2.33.127.578-.321.455-.34-.049-2.204-1.657-.85-.747-1.925-1.62h-.127v.17l.443.649 2.343 3.521.122 1.08-.17.353-.607.213-.668-.122-1.372-1.924-1.415-2.168-1.141-1.943-.14.08-.674 7.254-.316.37-.728.28-.607-.461-.322-.747.322-1.476.388-1.924.316-1.53.285-1.9.17-.632-.012-.042-.14.018-1.432 1.967-2.18 2.945-1.724 1.845-.413.164-.716-.37.066-.662.401-.589 2.386-3.036 1.439-1.882.929-1.086-.006-.158h-.055L4.138 18.56l-1.13.146-.485-.456.06-.746.231-.243 1.907-1.312Z"
+            />
           </svg>
         </span>
       );
     case "chatgpt":
       return (
-        <span className={`flex shrink-0 items-center justify-center bg-[#10A37F]/15 text-[#10A37F] ${box}`}>
-          <svg viewBox="0 0 24 24" className={svg} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3.2a4.4 4.4 0 0 1 3.8 2.2 4.4 4.4 0 0 1 4.1 6.1 4.4 4.4 0 0 1-1.9 6 4.4 4.4 0 0 1-6 1.9 4.4 4.4 0 0 1-6-1.9 4.4 4.4 0 0 1-1.9-6 4.4 4.4 0 0 1 4.1-6.1A4.4 4.4 0 0 1 12 3.2Z" />
-            <polygon points="12 8.2 15.3 10.1 15.3 13.9 12 15.8 8.7 13.9 8.7 10.1" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#10A37F]/12 text-[#10A37F]">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M22.282 9.821a6 6 0 0 0-.516-4.91 6.05 6.05 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a6 6 0 0 0-3.998 2.9 6.05 6.05 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.05 6.05 0 0 0 6.515 2.9A6 6 0 0 0 13.26 24a6.06 6.06 0 0 0 5.772-4.206 6 6 0 0 0 3.997-2.9 6.06 6.06 0 0 0-.747-7.073M13.26 22.43a4.48 4.48 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.8.8 0 0 0 .392-.681v-6.737l2.02 1.168a.07.07 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494M3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.77.77 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646M2.34 7.896a4.5 4.5 0 0 1 2.366-1.973V11.6a.77.77 0 0 0 .388.677l5.815 3.354-2.02 1.168a.08.08 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.872zm16.597 3.855-5.833-3.387L15.119 7.2a.08.08 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667m2.01-3.023-.141-.085-4.774-2.782a.78.78 0 0 0-.785 0L9.409 9.23V6.897a.07.07 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.8.8 0 0 0-.393.681zm1.097-2.365 2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5Z"
+            />
           </svg>
         </span>
       );
     case "cursor":
       return (
-        <span className={`flex shrink-0 items-center justify-center bg-ink/10 text-ink ${box}`}>
-          <svg viewBox="0 0 24 24" className={svg} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2L12 2.5Z" />
-            <path d="M12 12 20.5 7.2M12 12v9.5M12 12 3.5 7.2" />
-            <path d="M12 7.2 16.5 12 12 14.6" fill="currentColor" stroke="none" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink/8 text-ink">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"
+            />
           </svg>
         </span>
       );
     case "vscode":
       return (
-        <span className={`flex shrink-0 items-center justify-center bg-[#007ACC]/15 text-[#007ACC] ${box}`}>
-          <svg viewBox="0 0 24 24" className={svg} fill="currentColor" aria-hidden="true">
-            <path d="M17.6 2.6 9.9 9.7 5.2 6.2 3 7.3v9.4l2.2 1.1 4.7-3.5 7.7 7.1 3.4-1.6V4.2l-3.4-1.6Zm-.6 4.9v9l-5-4.5 5-4.5Z" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#007ACC]/12">
+          <svg viewBox="0 0 256 254" className="h-5 w-5" aria-hidden="true">
+            <defs>
+              <mask id="aw-vscode-mask" fill="#fff">
+                <path d="M180.828 252.605a15.87 15.87 0 0 0 12.65-.486l52.501-25.262a15.94 15.94 0 0 0 9.025-14.364V41.197a15.94 15.94 0 0 0-9.025-14.363l-52.5-25.263a15.88 15.88 0 0 0-18.115 3.084L74.857 96.35l-43.78-33.232a10.614 10.614 0 0 0-13.56.603L3.476 76.494c-4.63 4.211-4.635 11.495-.012 15.713l37.967 34.638-37.967 34.637c-4.623 4.219-4.618 11.502.012 15.714l14.041 12.772a10.614 10.614 0 0 0 13.56.604l43.78-33.233 100.507 91.695a15.85 15.85 0 0 0 5.464 3.571m10.464-183.649-76.262 57.889 76.262 57.888z" />
+              </mask>
+            </defs>
+            <g mask="url(#aw-vscode-mask)">
+              <path
+                fill="#0065A9"
+                d="M246.135 26.873 193.593 1.575a15.885 15.885 0 0 0-18.123 3.08L3.466 161.482c-4.626 4.219-4.62 11.502.012 15.714l14.05 12.772a10.625 10.625 0 0 0 13.569.604L238.229 33.436c6.949-5.271 16.93-.315 16.93 8.407v-.61a15.94 15.94 0 0 0-9.024-14.36"
+              />
+              <path
+                fill="#007ACC"
+                d="m246.135 226.816-52.542 25.298a15.89 15.89 0 0 1-18.123-3.08L3.466 92.207c-4.626-4.218-4.62-11.502.012-15.713l14.05-12.773a10.625 10.625 0 0 1 13.569-.603l207.132 157.135c6.949 5.271 16.93.315 16.93-8.408v.611a15.94 15.94 0 0 1-9.024 14.36"
+              />
+              <path
+                fill="#1F9CF0"
+                d="M193.428 252.134a15.89 15.89 0 0 1-18.125-3.083c5.881 5.88 15.938 1.715 15.938-6.603V11.273c0-8.318-10.057-12.483-15.938-6.602a15.89 15.89 0 0 1 18.125-3.084l52.533 25.263a15.94 15.94 0 0 1 9.03 14.363V212.51c0 6.125-3.51 11.709-9.03 14.363z"
+              />
+            </g>
           </svg>
         </span>
       );
     case "antigravity":
       return (
-        <span className={`flex shrink-0 items-center justify-center bg-[#4285F4]/15 text-[#4285F4] ${box}`}>
-          <svg viewBox="0 0 24 24" className={svg} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M12 3 4.5 20h3.3l1.6-3.8h5.2L16.2 20h3.3L12 3Z" />
-            <path d="M10.4 13.4 12 9.4l1.6 4" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#4285F4]/12">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+            <defs>
+              <linearGradient id="aw-gemini-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#1C7DFF" />
+                <stop offset="55%" stopColor="#8E75B2" />
+                <stop offset="100%" stopColor="#D96570" />
+              </linearGradient>
+            </defs>
+            <path
+              fill="url(#aw-gemini-grad)"
+              d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"
+            />
           </svg>
-        </span>
-      );
-    default:
-      return (
-        <span className={`flex shrink-0 items-center justify-center bg-accent-soft text-accent ${box}`}>
-          <Plug size={size === "sm" ? 15 : 18} />
         </span>
       );
   }
@@ -99,458 +126,260 @@ function AppLogo({ id, size = "md" }: { id: AppId; size?: "sm" | "md" }) {
 
 const COPY = {
   ar: {
-    collapsedSummary: "اربط حسابك مع Claude أو ChatGPT أو Cursor أو VS Code وتحكم ببحثك وتقديماتك مباشرة.",
-    openPanel: "إعداد الربط",
-    closePanel: "إخفاء",
-    step1Badge: "الخطوة 1",
-    step1Title: "اختر تطبيق الذكاء الاصطناعي",
-    step1Desc: "في Claude وChatGPT يكفي لصق رابط السيرفر والضغط على Connect. للتطبيقات الأخرى أنشئ مفتاحاً بالأسفل.",
-    step2Badge: "الخطوة 2 (اختياري لـ Cursor / VS Code / Antigravity)",
-    step2Title: "إنشاء مفتاح ربط شخصي",
-    step2Desc: "مفتاح مشفّر لحسابك فقط ويمكنك إلغاؤه في أي وقت.",
-    quickGenerateBtn: "إنشاء مفتاح ربط",
-    creating: "جارٍ الإنشاء...",
-    advancedToggle: "تخصيص الاسم أو الصلاحيات",
-    nameLabel: "اسم التطبيق أو الجهاز",
-    namePlaceholder: "مثال: Cursor أو Claude Desktop",
-    permLabel: "الصلاحيات",
-    permFull: "تحكم كامل (مع الإرسال)",
-    permPrepare: "تحضير فقط (بدون إرسال)",
-    permReadonly: "قراءة فقط",
-    expiryLabel: "الصلاحية",
-    expNever: "بدون انتهاء",
-    exp30: "30 يوماً",
-    exp90: "90 يوماً",
-    keyReadyTitle: "مفتاحك جاهز وتم إدراجه تلقائياً في الروابط!",
-    keyReadyWarn: "احفظ نسخة منه الآن — لن يُعرض مرة أخرى بعد إغلاق الصفحة.",
-    copyKey: "نسخ المفتاح",
-    copyUrl: "نسخ رابط السيرفر",
-    copyHeader: "نسخ Bearer",
-    copyConfig: "نسخ JSON",
+    urlLabel: "رابط السيرفر (MCP)",
+    copy: "نسخ",
     copied: "تم النسخ ✓",
-    apps: {
-      claude: {
-        name: "Claude",
-        tag: "ربط تلقائي (OAuth)",
-        desc: "الصق رابط السيرفر فقط في Claude Connectors وستفتح صفحة تسجيل الدخول والموافقة تلقائياً.",
-        cta: "فتح Claude Connectors",
-        steps: [
-          "انسخ رابط السيرفر ثم افتح Claude Connectors → Add custom connector.",
-          "الصق الرابط واضغط Connect لتسجيل الدخول والموافقة بنقرة واحدة.",
-        ],
-      },
-      chatgpt: {
-        name: "ChatGPT",
-        tag: "ربط تلقائي (OAuth)",
-        desc: "أضف AusbildungsWeg كـ MCP Connector في ChatGPT مع موافقة تلقائية.",
-        cta: "فتح إعدادات ChatGPT",
-        steps: [
-          "انسخ رابط السيرفر ثم افتح ChatGPT → Apps & Connectors → Create.",
-          "الصق الرابط واضغط Connect للموافقة تلقائياً (أو استخدم Bearer Token).",
-        ],
-      },
-      cursor: {
-        name: "Cursor",
-        tag: "تثبيت بنقرة",
-        desc: "تثبيت تلقائي مباشر داخل Cursor.",
-        cta: "تثبيت في Cursor",
-        steps: [
-          "أنشئ مفتاحاً بالأسفل ثم اضغط «تثبيت في Cursor».",
-          "وافق داخل Cursor وسيعمل فوراً مع حسابك.",
-        ],
-      },
-      vscode: {
-        name: "VS Code",
-        tag: "تثبيت بنقرة",
-        desc: "اربط VS Code / Copilot MCP بحسابك بنقرة واحدة.",
-        cta: "تثبيت في VS Code",
-        steps: [
-          "أنشئ مفتاحاً بالأسفل ثم اضغط «تثبيت في VS Code».",
-          "أكّد الإضافة داخل VS Code.",
-        ],
-      },
-      antigravity: {
-        name: "Antigravity",
-        tag: "إعداد JSON جاهز",
-        desc: "انسخ كود الإعداد الجاهز وألصقه في إعدادات MCP داخل Antigravity.",
-        cta: "نسخ إعداد Antigravity",
-        steps: [
-          "أنشئ مفتاحاً بالأسفل ثم اضغط «نسخ إعداد Antigravity».",
-          "ألصقه في إعدادات MCP Servers.",
-        ],
-      },
-      other: {
-        name: "تطبيق آخر",
-        tag: "Streamable HTTP",
-        desc: "يعمل مع Windsurf وClaude Code وGemini CLI وأي عميل MCP.",
-        cta: "نسخ رابط السيرفر",
-        steps: [
-          "استخدم رابط السيرفر عبر بروتوكول Streamable HTTP.",
-          "أضف ترويسة Authorization: Bearer + مفتاحك الخاص.",
-        ],
-      },
-    },
-    activeKeysTitle: "المفاتيح والتطبيقات المرتبطة بحسابك",
-    loadingKeys: "جارٍ تحميل المفاتيح...",
+    keysToggle: "المفاتيح والتطبيقات المرتبطة",
+    createKey: "إنشاء مفتاح",
+    creating: "جارٍ الإنشاء...",
+    permFull: "تحكم كامل",
+    permPrepare: "بدون إرسال",
+    permReadonly: "قراءة فقط",
+    keyReady: "تم إنشاء مفتاحك وتحديث الروابط تلقائياً — احفظه الآن:",
+    copyKey: "نسخ المفتاح",
+    copyJson: "نسخ JSON",
+    loadingKeys: "جارٍ التحميل...",
     noKeys: "لا توجد مفاتيح نشطة بعد.",
     revoke: "إلغاء",
-    revoking: "...",
     lastUsed: "آخر استخدام",
     never: "لم يُستخدم بعد",
-    schemaPendingTitle: "بانتظار تشغيل ملف SQL في Supabase",
-    schemaPendingBody: "شغّل ملف 20261228000000_mcp_api_tokens.sql في Supabase SQL Editor لتفعيل المفاتيح.",
+    schemaPending: "شغّل ملف 20261228000000_mcp_api_tokens.sql في Supabase لتفعيل المفاتيح.",
+    needKeyHint: "للتثبيت المباشر، أنشئ مفتاحاً أولاً بنقرة واحدة:",
     scopeRead: "قراءة",
     scopeWrite: "تعديل",
     scopeSend: "إرسال",
     defaultKeyName: "تطبيق الذكاء الاصطناعي",
-  },
-  de: {
-    collapsedSummary: "Verbinde dein Konto mit Claude, ChatGPT, Cursor oder VS Code und steuere alles per KI.",
-    openPanel: "Verbindung einrichten",
-    closePanel: "Einklappen",
-    step1Badge: "Schritt 1",
-    step1Title: "KI-App auswählen",
-    step1Desc: "Bei Claude & ChatGPT reicht die Server-URL (OAuth-Login öffnet automatisch). Für andere Apps unten einen Schlüssel erstellen.",
-    step2Badge: "Schritt 2 (für Cursor / VS Code / Antigravity)",
-    step2Title: "Persönlichen Schlüssel erstellen",
-    step2Desc: "Verschlüsselter Schlüssel nur für dein Konto — jederzeit widerrufbar.",
-    quickGenerateBtn: "Schlüssel erstellen",
-    creating: "Wird erstellt...",
-    advancedToggle: "Name oder Rechte anpassen",
-    nameLabel: "Name der Verbindung",
-    namePlaceholder: "z. B. Cursor oder Claude Desktop",
-    permLabel: "Berechtigung",
-    permFull: "Volle Kontrolle (inkl. Versand)",
-    permPrepare: "Nur Vorbereitung (kein Versand)",
-    permReadonly: "Nur Lesen",
-    expiryLabel: "Gültigkeit",
-    expNever: "Unbegrenzt",
-    exp30: "30 Tage",
-    exp90: "90 Tage",
-    keyReadyTitle: "Schlüssel bereit — automatisch in alle Links eingesetzt!",
-    keyReadyWarn: "Jetzt kopieren — wird nach dem Schließen nicht erneut angezeigt.",
-    copyKey: "Schlüssel kopieren",
-    copyUrl: "Server-URL kopieren",
-    copyHeader: "Bearer kopieren",
-    copyConfig: "JSON kopieren",
-    copied: "Kopiert ✓",
     apps: {
       claude: {
         name: "Claude",
-        tag: "1-Klick-Login (OAuth)",
-        desc: "Server-URL in Claude Connectors einfügen — Login & Freigabe öffnen automatisch.",
-        cta: "Claude Connectors öffnen",
-        steps: [
-          "Server-URL kopieren und Claude Connectors → Add custom connector öffnen.",
-          "URL einfügen und «Connect» klicken.",
-        ],
+        badge: "OAuth تلقائي",
+        hint: "انسخ رابط السيرفر بالأعلى، ثم اضغط «فتح Claude» وألصقه في Add custom connector واضغط Connect.",
+        cta: "فتح Claude",
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "1-Klick-Login (OAuth)",
-        desc: "AusbildungsWeg als MCP-Connector in ChatGPT hinzufügen.",
-        cta: "ChatGPT-Einstellungen öffnen",
-        steps: [
-          "Server-URL kopieren und ChatGPT → Apps & Connectors → Create öffnen.",
-          "URL einfügen und «Connect» klicken (oder Bearer-Token nutzen).",
-        ],
+        badge: "OAuth تلقائي",
+        hint: "انسخ رابط السيرفر بالأعلى، ثم افتح ChatGPT → Apps & Connectors → Create وألصق الرابط واضغط Connect.",
+        cta: "فتح ChatGPT",
       },
       cursor: {
         name: "Cursor",
-        tag: "1-Klick-Install",
-        desc: "Direkte 1-Klick-Einrichtung in Cursor.",
-        cta: "In Cursor installieren",
-        steps: [
-          "Unten Schlüssel erstellen und «In Cursor installieren» klicken.",
-          "In Cursor bestätigen.",
-        ],
+        badge: "تثبيت بنقرة",
+        hint: "اضغط للتثبيت التلقائي مباشرة داخل Cursor.",
+        cta: "تثبيت في Cursor",
       },
       vscode: {
         name: "VS Code",
-        tag: "1-Klick-Install",
-        desc: "VS Code / Copilot MCP direkt verbinden.",
-        cta: "In VS Code installieren",
-        steps: [
-          "Unten Schlüssel erstellen und «In VS Code installieren» klicken.",
-          "In VS Code bestätigen.",
-        ],
+        badge: "تثبيت بنقرة",
+        hint: "اضغط لإضافة السيرفر مباشرة إلى VS Code / Copilot.",
+        cta: "تثبيت في VS Code",
       },
       antigravity: {
-        name: "Antigravity",
-        tag: "JSON-Config",
-        desc: "Fertiges MCP-JSON kopieren und einfügen.",
-        cta: "Antigravity-Config kopieren",
-        steps: [
-          "Unten Schlüssel erstellen und Config kopieren.",
-          "In den MCP-Einstellungen einfügen.",
-        ],
-      },
-      other: {
-        name: "Andere App",
-        tag: "Streamable HTTP",
-        desc: "Kompatibel mit Windsurf, Claude Code, Gemini CLI und jedem MCP-Client.",
-        cta: "Server-URL kopieren",
-        steps: [
-          "Server-URL als Streamable-HTTP-Endpunkt verwenden.",
-          "Header Authorization: Bearer + Schlüssel setzen.",
-        ],
+        name: "Gemini / Antigravity",
+        badge: "JSON جاهز",
+        hint: "انسخ كود الإعداد الجاهز وألصقه في إعدادات MCP.",
+        cta: "نسخ إعداد MCP",
       },
     },
-    activeKeysTitle: "Verbundene Schlüssel & Apps",
-    loadingKeys: "Schlüssel werden geladen...",
+  },
+  de: {
+    urlLabel: "Server-URL (MCP)",
+    copy: "Kopieren",
+    copied: "Kopiert ✓",
+    keysToggle: "Verbundene Schlüssel & Apps",
+    createKey: "Schlüssel erstellen",
+    creating: "Wird erstellt...",
+    permFull: "Volle Rechte",
+    permPrepare: "Ohne Versand",
+    permReadonly: "Nur Lesen",
+    keyReady: "Schlüssel bereit & automatisch eingefügt — jetzt sichern:",
+    copyKey: "Schlüssel kopieren",
+    copyJson: "JSON kopieren",
+    loadingKeys: "Wird geladen...",
     noKeys: "Noch keine aktiven Schlüssel.",
     revoke: "Widerrufen",
-    revoking: "...",
     lastUsed: "Zuletzt genutzt",
     never: "Noch nie",
-    schemaPendingTitle: "Supabase SQL-Migration ausstehend",
-    schemaPendingBody: "Führe 20261228000000_mcp_api_tokens.sql im Supabase SQL Editor aus.",
+    schemaPending: "Führe 20261228000000_mcp_api_tokens.sql in Supabase aus.",
+    needKeyHint: "Für die 1-Klick-Installation zuerst einen Schlüssel erstellen:",
     scopeRead: "Lesen",
     scopeWrite: "Bearbeiten",
     scopeSend: "Senden",
     defaultKeyName: "Meine KI-App",
-  },
-  en: {
-    collapsedSummary: "Connect your account to Claude, ChatGPT, Cursor, or VS Code to manage searches and applications via AI.",
-    openPanel: "Set Up Connection",
-    closePanel: "Hide",
-    step1Badge: "Step 1",
-    step1Title: "Pick Your AI App",
-    step1Desc: "For Claude & ChatGPT, just paste the Server URL and click Connect (automatic OAuth). For other apps, create a key below.",
-    step2Badge: "Step 2 (optional for Cursor / VS Code / Antigravity)",
-    step2Title: "Create a Personal Access Key",
-    step2Desc: "Encrypted key scoped only to your account — revoke anytime.",
-    quickGenerateBtn: "Create Connection Key",
-    creating: "Creating...",
-    advancedToggle: "Customize name or permissions",
-    nameLabel: "App or device name",
-    namePlaceholder: "e.g. Cursor or Claude Desktop",
-    permLabel: "Permissions",
-    permFull: "Full Control (including send)",
-    permPrepare: "Prepare Only (no sending)",
-    permReadonly: "Read Only",
-    expiryLabel: "Expiration",
-    expNever: "Never",
-    exp30: "30 days",
-    exp90: "90 days",
-    keyReadyTitle: "Your key is ready & auto-filled into all links!",
-    keyReadyWarn: "Copy it now — it won't be shown again after you leave.",
-    copyKey: "Copy Key",
-    copyUrl: "Copy Server URL",
-    copyHeader: "Copy Bearer",
-    copyConfig: "Copy JSON",
-    copied: "Copied ✓",
     apps: {
       claude: {
         name: "Claude",
-        tag: "1-Click OAuth",
-        desc: "Paste the Server URL in Claude Connectors — sign-in & approval opens automatically.",
-        cta: "Open Claude Connectors",
-        steps: [
-          "Copy the Server URL, then open Claude Connectors → Add custom connector.",
-          "Paste the URL and click Connect.",
-        ],
+        badge: "Auto-OAuth",
+        hint: "Server-URL oben kopieren, «Claude öffnen» klicken → Add custom connector → URL einfügen & Connect.",
+        cta: "Claude öffnen",
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "1-Click OAuth",
-        desc: "Add AusbildungsWeg as an MCP Connector in ChatGPT with automatic OAuth.",
-        cta: "Open ChatGPT Settings",
-        steps: [
-          "Copy the Server URL, then open ChatGPT → Apps & Connectors → Create.",
-          "Paste the URL and click Connect (or use a Bearer token).",
-        ],
+        badge: "Auto-OAuth",
+        hint: "Server-URL oben kopieren, ChatGPT → Apps & Connectors → Create öffnen & Connect klicken.",
+        cta: "ChatGPT öffnen",
       },
       cursor: {
         name: "Cursor",
-        tag: "1-Click Install",
-        desc: "Direct 1-click install inside Cursor.",
-        cta: "Install in Cursor",
-        steps: [
-          "Create a key below, then click «Install in Cursor».",
-          "Confirm inside Cursor.",
-        ],
+        badge: "1-Klick",
+        hint: "Direkt mit einem Klick in Cursor installieren.",
+        cta: "In Cursor installieren",
       },
       vscode: {
         name: "VS Code",
-        tag: "1-Click Install",
-        desc: "Connect VS Code / Copilot MCP in one click.",
-        cta: "Install in VS Code",
-        steps: [
-          "Create a key below, then click «Install in VS Code».",
-          "Confirm inside VS Code.",
-        ],
+        badge: "1-Klick",
+        hint: "Direkt zu VS Code / Copilot MCP hinzufügen.",
+        cta: "In VS Code installieren",
       },
       antigravity: {
-        name: "Antigravity",
-        tag: "Ready JSON",
-        desc: "Copy the pre-filled MCP JSON into Antigravity.",
-        cta: "Copy Antigravity Config",
-        steps: [
-          "Create a key below, then click «Copy Antigravity Config».",
-          "Paste into Antigravity MCP Servers settings.",
-        ],
-      },
-      other: {
-        name: "Other App",
-        tag: "Streamable HTTP",
-        desc: "Works with Windsurf, Claude Code, Gemini CLI, and any MCP client.",
-        cta: "Copy Server URL",
-        steps: [
-          "Use the Server URL over Streamable HTTP.",
-          "Pass header Authorization: Bearer + your key.",
-        ],
+        name: "Gemini / Antigravity",
+        badge: "JSON",
+        hint: "Fertige MCP-Konfiguration kopieren und einfügen.",
+        cta: "MCP-Config kopieren",
       },
     },
-    activeKeysTitle: "Connected Keys & Apps",
-    loadingKeys: "Loading keys...",
+  },
+  en: {
+    urlLabel: "Server URL (MCP)",
+    copy: "Copy",
+    copied: "Copied ✓",
+    keysToggle: "Connected Keys & Apps",
+    createKey: "Create Key",
+    creating: "Creating...",
+    permFull: "Full Control",
+    permPrepare: "No Sending",
+    permReadonly: "Read Only",
+    keyReady: "Your key is ready & auto-filled — copy it now:",
+    copyKey: "Copy Key",
+    copyJson: "Copy JSON",
+    loadingKeys: "Loading...",
     noKeys: "No active keys yet.",
     revoke: "Revoke",
-    revoking: "...",
     lastUsed: "Last used",
     never: "Never",
-    schemaPendingTitle: "Supabase SQL migration pending",
-    schemaPendingBody: "Run 20261228000000_mcp_api_tokens.sql in Supabase SQL Editor.",
+    schemaPending: "Run 20261228000000_mcp_api_tokens.sql in Supabase to enable keys.",
+    needKeyHint: "Create a personal key first in 1 click:",
     scopeRead: "Read",
     scopeWrite: "Write",
     scopeSend: "Send",
     defaultKeyName: "My AI App",
-  },
-  fr: {
-    collapsedSummary: "Connectez votre compte à Claude, ChatGPT, Cursor ou VS Code pour piloter vos candidatures par IA.",
-    openPanel: "Configurer",
-    closePanel: "Masquer",
-    step1Badge: "Étape 1",
-    step1Title: "Choisissez votre application IA",
-    step1Desc: "Pour Claude et ChatGPT, collez simplement l'URL (OAuth automatique). Pour les autres outils, créez une clé ci-dessous.",
-    step2Badge: "Étape 2 (optionnel pour Cursor / VS Code / Antigravity)",
-    step2Title: "Créer une clé personnelle",
-    step2Desc: "Clé chiffrée liée uniquement à votre compte — révocable à tout moment.",
-    quickGenerateBtn: "Créer une clé",
-    creating: "Création...",
-    advancedToggle: "Personnaliser le nom ou les droits",
-    nameLabel: "Nom de l'application",
-    namePlaceholder: "ex. Cursor ou Claude Desktop",
-    permLabel: "Autorisations",
-    permFull: "Contrôle complet (avec envoi)",
-    permPrepare: "Préparation seule (sans envoi)",
-    permReadonly: "Lecture seule",
-    expiryLabel: "Expiration",
-    expNever: "Jamais",
-    exp30: "30 jours",
-    exp90: "90 jours",
-    keyReadyTitle: "Votre clé est prête et insérée dans tous les liens !",
-    keyReadyWarn: "Copiez-la maintenant — elle ne sera plus affichée ensuite.",
-    copyKey: "Copier la clé",
-    copyUrl: "Copier l'URL",
-    copyHeader: "Copier Bearer",
-    copyConfig: "Copier JSON",
-    copied: "Copié ✓",
     apps: {
       claude: {
         name: "Claude",
-        tag: "OAuth auto",
-        desc: "Collez l'URL dans Claude Connectors — la page de connexion s'ouvre automatiquement.",
-        cta: "Ouvrir Claude Connectors",
-        steps: [
-          "Copiez l'URL puis ouvrez Claude Connectors → Add custom connector.",
-          "Collez l'URL et cliquez sur Connect.",
-        ],
+        badge: "Auto OAuth",
+        hint: "Copy the URL above, click «Open Claude» → Add custom connector → paste & click Connect.",
+        cta: "Open Claude",
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "OAuth auto",
-        desc: "Ajoutez AusbildungsWeg comme connecteur MCP dans ChatGPT.",
-        cta: "Ouvrir ChatGPT",
-        steps: [
-          "Copiez l'URL puis ouvrez ChatGPT → Apps & Connectors → Create.",
-          "Collez l'URL et cliquez sur Connect (ou utilisez un Bearer Token).",
-        ],
+        badge: "Auto OAuth",
+        hint: "Copy the URL above, open ChatGPT → Apps & Connectors → Create, paste & click Connect.",
+        cta: "Open ChatGPT",
       },
       cursor: {
         name: "Cursor",
-        tag: "1 clic",
-        desc: "Installation directe en 1 clic dans Cursor.",
-        cta: "Installer dans Cursor",
-        steps: [
-          "Créez une clé ci-dessous puis cliquez sur «Installer dans Cursor».",
-          "Confirmez dans Cursor.",
-        ],
+        badge: "1-Click",
+        hint: "Install directly inside Cursor in one click.",
+        cta: "Install in Cursor",
       },
       vscode: {
         name: "VS Code",
-        tag: "1 clic",
-        desc: "Connectez VS Code / Copilot MCP en un clic.",
-        cta: "Installer dans VS Code",
-        steps: [
-          "Créez une clé ci-dessous puis cliquez sur «Installer dans VS Code».",
-          "Validez dans VS Code.",
-        ],
+        badge: "1-Click",
+        hint: "Add directly to VS Code / GitHub Copilot MCP.",
+        cta: "Install in VS Code",
       },
       antigravity: {
-        name: "Antigravity",
-        tag: "JSON prêt",
-        desc: "Copiez le bloc JSON pré-rempli dans Antigravity.",
-        cta: "Copier config Antigravity",
-        steps: [
-          "Créez une clé ci-dessous puis copiez la configuration.",
-          "Collez-la dans les réglages MCP.",
-        ],
-      },
-      other: {
-        name: "Autre outil",
-        tag: "Streamable HTTP",
-        desc: "Compatible avec Windsurf, Claude Code, Gemini CLI et tout client MCP.",
-        cta: "Copier l'URL",
-        steps: [
-          "Utilisez l'URL en mode Streamable HTTP.",
-          "Ajoutez l'en-tête Authorization: Bearer + votre clé.",
-        ],
+        name: "Gemini / Antigravity",
+        badge: "JSON",
+        hint: "Copy the ready MCP JSON and paste into your MCP settings.",
+        cta: "Copy MCP Config",
       },
     },
-    activeKeysTitle: "Clés et applications connectées",
+  },
+  fr: {
+    urlLabel: "URL du serveur (MCP)",
+    copy: "Copier",
+    copied: "Copié ✓",
+    keysToggle: "Clés et applications connectées",
+    createKey: "Créer une clé",
+    creating: "Création...",
+    permFull: "Complet",
+    permPrepare: "Sans envoi",
+    permReadonly: "Lecture seule",
+    keyReady: "Clé prête et insérée automatiquement — copiez-la maintenant :",
+    copyKey: "Copier la clé",
+    copyJson: "Copier JSON",
     loadingKeys: "Chargement...",
-    noKeys: "Aucune clé active pour le moment.",
+    noKeys: "Aucune clé active.",
     revoke: "Révoquer",
-    revoking: "...",
     lastUsed: "Dernière utilisation",
     never: "Jamais",
-    schemaPendingTitle: "Migration SQL Supabase en attente",
-    schemaPendingBody: "Exécutez 20261228000000_mcp_api_tokens.sql dans Supabase SQL Editor.",
+    schemaPending: "Exécutez 20261228000000_mcp_api_tokens.sql dans Supabase.",
+    needKeyHint: "Créez d'abord une clé en un clic :",
     scopeRead: "Lecture",
     scopeWrite: "Écriture",
     scopeSend: "Envoi",
     defaultKeyName: "Mon application IA",
+    apps: {
+      claude: {
+        name: "Claude",
+        badge: "OAuth auto",
+        hint: "Copiez l'URL ci-dessus, cliquez sur «Ouvrir Claude» → Add custom connector → collez et cliquez sur Connect.",
+        cta: "Ouvrir Claude",
+      },
+      chatgpt: {
+        name: "ChatGPT",
+        badge: "OAuth auto",
+        hint: "Copiez l'URL ci-dessus, ouvrez ChatGPT → Apps & Connectors → Create et cliquez sur Connect.",
+        cta: "Ouvrir ChatGPT",
+      },
+      cursor: {
+        name: "Cursor",
+        badge: "1 clic",
+        hint: "Installation directe en un clic dans Cursor.",
+        cta: "Installer dans Cursor",
+      },
+      vscode: {
+        name: "VS Code",
+        badge: "1 clic",
+        hint: "Ajouter directement à VS Code / Copilot MCP.",
+        cta: "Installer dans VS Code",
+      },
+      antigravity: {
+        name: "Gemini / Antigravity",
+        badge: "JSON",
+        hint: "Copiez la configuration MCP prête à coller.",
+        cta: "Copier config MCP",
+      },
+    },
   },
 } as const;
 
-const APP_ORDER: AppId[] = ["claude", "chatgpt", "cursor", "vscode", "antigravity", "other"];
+const APPS: AppId[] = ["claude", "chatgpt", "cursor", "vscode", "antigravity"];
 
 /**
- * Lazy-loaded MCP AI connection section embedded inside /settings/profile.
- * Performs ZERO Supabase queries until the user opens it (or navigates to #mcp).
+ * Ultra-simple, real-logo AI/MCP connection card embedded inside /settings/profile.
+ * Zero extra Supabase queries on initial page load — tokens load lazily only when
+ * the user opens the keys drawer or creates a key.
  */
 export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
   const { lang } = useI18n();
   const c = COPY[lang] ?? COPY.en;
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "en-GB";
 
-  const [expanded, setExpanded] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<AppId>("claude");
+  const [keysOpen, setKeysOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadingTokens, setLoadingTokens] = useState(false);
   const [tokens, setTokens] = useState<McpTokenRecord[]>([]);
   const [schemaPending, setSchemaPending] = useState(false);
 
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [name, setName] = useState("");
   const [preset, setPreset] = useState<PermissionPreset>("full");
-  const [expiry, setExpiry] = useState<"never" | "30" | "90">("never");
   const [creating, setCreating] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [freshToken, setFreshToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [selectedApp, setSelectedApp] = useState<AppId>("claude");
 
   const loadTokens = useCallback(async () => {
     if (loaded || loadingTokens) return;
@@ -567,17 +396,16 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
         setLoaded(true);
       }
     } catch {
-      /* ignore transient error — user can retry */
+      /* ignore transient fetch error */
     } finally {
       setLoadingTokens(false);
     }
   }, [loaded, loadingTokens]);
 
-  // Auto-open if user lands directly on /settings/profile#mcp
   useEffect(() => {
     const syncHash = () => {
       if (window.location.hash === "#mcp") {
-        setExpanded(true);
+        setKeysOpen(true);
         void loadTokens();
       }
     };
@@ -589,8 +417,8 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
     };
   }, [loadTokens]);
 
-  const toggleExpanded = () => {
-    setExpanded((prev) => {
+  const toggleKeys = () => {
+    setKeysOpen((prev) => {
       const next = !prev;
       if (next && !loaded) void loadTokens();
       return next;
@@ -609,18 +437,18 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (customLabel?: string) => {
     setCreating(true);
     setError(null);
     try {
-      const label = name.trim() || `${c.defaultKeyName} #${tokens.length + 1}`;
+      const label = customLabel ?? `${c.apps[selectedApp].name}`;
       const res = await fetch("/api/settings/mcp-tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: label,
           scopes: PRESET_SCOPES[preset],
-          expiresInDays: expiry === "never" ? null : Number(expiry),
+          expiresInDays: null,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -633,9 +461,8 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
         return;
       }
       setTokens((prev) => [data.token!, ...prev]);
+      setLoaded(true);
       setFreshToken(data.rawToken);
-      setName("");
-      setShowAdvanced(false);
     } catch {
       setError("Network error while creating key.");
     } finally {
@@ -672,9 +499,7 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
           mcpServers: {
             ausbildungsweg: {
               url: mcpEndpoint,
-              headers: {
-                Authorization: `Bearer ${tokenValue}`,
-              },
+              headers: { Authorization: `Bearer ${tokenValue}` },
             },
           },
         },
@@ -689,8 +514,7 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
       url: mcpEndpoint,
       headers: { Authorization: `Bearer ${tokenValue}` },
     });
-    const b64 = toBase64Utf8(cfg);
-    return `cursor://anysphere.cursor-deeplink/mcp/install?name=ausbildungsweg&config=${encodeURIComponent(b64)}`;
+    return `cursor://anysphere.cursor-deeplink/mcp/install?name=ausbildungsweg&config=${encodeURIComponent(toBase64Utf8(cfg))}`;
   }, [mcpEndpoint, tokenValue]);
 
   const vscodeDeepLink = useMemo(() => {
@@ -703,334 +527,217 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
     return `vscode:mcp/install?${encodeURIComponent(cfg)}`;
   }, [mcpEndpoint, tokenValue]);
 
-  const activeAppCopy = c.apps[selectedApp];
+  const app = c.apps[selectedApp];
+  const needsManualKey =
+    selectedApp === "cursor" || selectedApp === "vscode" || selectedApp === "antigravity";
+
+  const appHref =
+    selectedApp === "claude"
+      ? "https://claude.ai/settings/connectors"
+      : selectedApp === "chatgpt"
+        ? "https://chatgpt.com/#settings/Connectors"
+        : selectedApp === "cursor"
+          ? cursorDeepLink
+          : selectedApp === "vscode"
+            ? vscodeDeepLink
+            : null;
+
   const fmtDate = (iso: string | null) =>
     iso ? new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(iso)) : c.never;
   const scopeLabel = (s: McpScope) =>
     s === "send" ? c.scopeSend : s === "write" ? c.scopeWrite : c.scopeRead;
 
-  const appHref = (id: AppId): string | null => {
-    if (id === "claude") return "https://claude.ai/settings/connectors";
-    if (id === "chatgpt") return "https://chatgpt.com/#settings/Connectors";
-    if (id === "cursor") return cursorDeepLink;
-    if (id === "vscode") return vscodeDeepLink;
-    return null;
-  };
-
   return (
     <div className="space-y-4">
-      {/* Compact bar — always visible, zero DB queries until expanded */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-2">
-          <p className="text-xs text-muted sm:text-sm">{c.collapsedSummary}</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(["claude", "chatgpt", "cursor", "vscode", "antigravity"] as const).map((id) => (
-              <AppLogo key={id} id={id} size="sm" />
-            ))}
-          </div>
+      {/* 1. Single clean Server URL copy bar */}
+      <div
+        dir="ltr"
+        className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-surface-2/40 px-3.5 py-2.5"
+      >
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-faint">
+            {c.urlLabel}
+          </p>
+          <code className="block truncate font-mono text-xs font-semibold text-ink sm:text-sm">
+            {mcpEndpoint}
+          </code>
         </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => void copyText("url", mcpEndpoint)}
+          className="shrink-0"
+        >
+          {copiedId === "url" ? <Check size={14} /> : <Copy size={14} />}
+          {copiedId === "url" ? c.copied : c.copy}
+        </Button>
+      </div>
+
+      {/* 2. Real-logo app selector (5 clean tiles) */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {APPS.map((id) => {
+          const item = c.apps[id];
+          const active = selectedApp === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setSelectedApp(id)}
+              className={`flex flex-col items-center gap-2 rounded-2xl border px-3 py-3 text-center transition-all ${
+                active
+                  ? "border-accent bg-accent-soft/30 ring-1 ring-accent/25"
+                  : "border-line bg-surface-2/25 hover:border-line-strong hover:bg-surface-2/55"
+              }`}
+            >
+              <BrandLogo id={id} />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold text-ink">{item.name}</p>
+                <p className="truncate text-[10px] text-muted">{item.badge}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Single compact action bar for the selected app */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/30 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs leading-5 text-ink-soft">
+          {needsManualKey && !freshToken ? c.needKeyHint : app.hint}
+        </p>
+
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void copyText("quick-url", mcpEndpoint)}
-          >
-            {copiedId === "quick-url" ? <Check size={14} /> : <Copy size={14} />}
-            {copiedId === "quick-url" ? c.copied : c.copyUrl}
-          </Button>
-          <Button variant="primary" size="sm" onClick={toggleExpanded}>
-            <span>{expanded ? c.closePanel : c.openPanel}</span>
-            <ChevronDown
-              size={14}
-              className={`transition-transform duration-150 ${expanded ? "rotate-180" : ""}`}
-            />
-          </Button>
+          {needsManualKey && !freshToken ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={creating || schemaPending}
+              onClick={() => void handleGenerate(app.name)}
+            >
+              <KeyRound size={14} />
+              {creating ? c.creating : c.createKey}
+            </Button>
+          ) : appHref ? (
+            <a
+              href={appHref}
+              target={selectedApp === "claude" || selectedApp === "chatgpt" ? "_blank" : undefined}
+              rel={
+                selectedApp === "claude" || selectedApp === "chatgpt"
+                  ? "noopener noreferrer"
+                  : undefined
+              }
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-95"
+            >
+              <span>{app.cta}</span>
+              <ExternalLink size={13} />
+            </a>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => void copyText("json-cfg", jsonConfig)}
+            >
+              {copiedId === "json-cfg" ? <Check size={14} /> : <Copy size={14} />}
+              {copiedId === "json-cfg" ? c.copied : app.cta}
+            </Button>
+          )}
         </div>
       </div>
 
-      {expanded && (
-        <div className="space-y-5 border-t border-line pt-5">
-          {schemaPending && (
-            <div className="flex items-start gap-3 rounded-2xl border border-warning/35 bg-warning-soft/50 p-3.5 text-xs text-warning">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-              <div>
-                <p className="font-bold">{c.schemaPendingTitle}</p>
-                <p className="mt-0.5 text-ink-soft">{c.schemaPendingBody}</p>
-              </div>
-            </div>
-          )}
+      {/* Fresh key confirmation (shown only immediately after creating a key) */}
+      {freshToken && (
+        <div className="rounded-2xl border border-success/35 bg-success-soft/25 p-3">
+          <p className="text-xs font-bold text-success">{c.keyReady}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-success/30 bg-surface px-3 py-2">
+            <code dir="ltr" className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-ink">
+              {freshToken}
+            </code>
+            <Button variant="secondary" size="sm" onClick={() => void copyText("fresh-key", freshToken)}>
+              {copiedId === "fresh-key" ? <Check size={13} /> : <Copy size={13} />}
+              {copiedId === "fresh-key" ? c.copied : c.copyKey}
+            </Button>
+          </div>
+        </div>
+      )}
 
-          {/* STEP 1 — Pick Your AI App */}
-          <div className="space-y-3">
-            <div>
-              <span className="inline-block rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                {c.step1Badge}
+      {error && (
+        <p className="rounded-xl border border-danger/30 bg-danger-soft/40 px-3 py-2 text-xs font-semibold text-danger">
+          {error}
+        </p>
+      )}
+
+      {/* 4. Collapsible Keys & Connected Apps drawer (lazy-loaded on click) */}
+      <div className="rounded-2xl border border-line bg-surface">
+        <button
+          type="button"
+          onClick={toggleKeys}
+          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-start text-xs font-bold text-ink-soft transition-colors hover:text-ink"
+        >
+          <span className="flex items-center gap-2">
+            <Shield size={14} className="text-accent" />
+            <span>{c.keysToggle}</span>
+            {loaded && (
+              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold tabular-nums text-muted">
+                {tokens.length} / 5
               </span>
-              <h3 className="mt-1 text-sm font-bold text-ink">{c.step1Title}</h3>
-              <p className="mt-0.5 text-xs text-muted">{c.step1Desc}</p>
-            </div>
+            )}
+          </span>
+          <ChevronDown
+            size={15}
+            className={`shrink-0 transition-transform duration-150 ${keysOpen ? "rotate-180" : ""}`}
+          />
+        </button>
 
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {APP_ORDER.map((id) => {
-                const app = c.apps[id];
-                const active = selectedApp === id;
-                return (
+        {keysOpen && (
+          <div className="space-y-3 border-t border-line px-4 py-3.5">
+            {schemaPending && (
+              <p className="flex items-center gap-2 rounded-xl bg-warning-soft/50 px-3 py-2 text-xs text-warning">
+                <AlertTriangle size={14} className="shrink-0" />
+                <span>{c.schemaPending}</span>
+              </p>
+            )}
+
+            {/* Compact permission pills + Create Key button */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    ["full", c.permFull],
+                    ["prepare", c.permPrepare],
+                    ["readonly", c.permReadonly],
+                  ] as const
+                ).map(([key, label]) => (
                   <button
-                    key={id}
+                    key={key}
                     type="button"
-                    onClick={() => setSelectedApp(id)}
-                    className={`flex items-center gap-3 rounded-xl border p-3 text-start transition-all ${
-                      active
-                        ? "border-accent bg-accent-soft/35 ring-1 ring-accent/25"
-                        : "border-line bg-surface-2/30 hover:border-line-strong hover:bg-surface-2/60"
+                    onClick={() => setPreset(key)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      preset === key
+                        ? "border-accent bg-accent-soft/60 text-accent"
+                        : "border-line bg-surface-2/40 text-muted hover:text-ink"
                     }`}
                   >
-                    <AppLogo id={id} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-bold text-ink sm:text-sm">{app.name}</p>
-                      <p className="truncate text-[11px] text-muted">{app.tag}</p>
-                    </div>
+                    {label}
                   </button>
-                );
-              })}
-            </div>
-
-            {/* Selected App Action Panel */}
-            <div className="rounded-2xl border border-line bg-surface-2/30 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <AppLogo id={selectedApp} />
-                  <div>
-                    <h4 className="text-sm font-bold text-ink">{activeAppCopy.name}</h4>
-                    <p className="text-xs text-muted">{activeAppCopy.desc}</p>
-                  </div>
-                </div>
-
-                {appHref(selectedApp) ? (
-                  <a
-                    href={appHref(selectedApp)!}
-                    target={selectedApp === "claude" || selectedApp === "chatgpt" ? "_blank" : undefined}
-                    rel={selectedApp === "claude" || selectedApp === "chatgpt" ? "noopener noreferrer" : undefined}
-                    className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-3.5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-95"
-                  >
-                    <span>{activeAppCopy.cta}</span>
-                    <ExternalLink size={13} />
-                  </a>
-                ) : (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() =>
-                      void copyText(
-                        `cta-${selectedApp}`,
-                        selectedApp === "antigravity" ? jsonConfig : mcpEndpoint,
-                      )
-                    }
-                  >
-                    {copiedId === `cta-${selectedApp}` ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedId === `cta-${selectedApp}` ? c.copied : activeAppCopy.cta}
-                  </Button>
-                )}
-              </div>
-
-              <ol className="mt-3 space-y-1.5 text-xs text-ink-soft">
-                {activeAppCopy.steps.map((stepText, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[10px] font-bold text-accent">
-                      {idx + 1}
-                    </span>
-                    <span>{stepText}</span>
-                  </li>
                 ))}
-              </ol>
-
-              {/* Quick Copy Bar */}
-              <div className="mt-3.5 grid gap-2 sm:grid-cols-2" dir="ltr">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-faint">
-                      Server URL
-                    </p>
-                    <code className="block truncate font-mono text-xs font-semibold text-ink">
-                      {mcpEndpoint}
-                    </code>
-                  </div>
-                  <Button variant="secondary" size="sm" onClick={() => void copyText("url", mcpEndpoint)}>
-                    {copiedId === "url" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedId === "url" ? c.copied : c.copyUrl}
-                  </Button>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-faint">
-                      Authorization
-                    </p>
-                    <code className="block truncate font-mono text-xs font-semibold text-ink">
-                      Bearer {freshToken ? `${freshToken.slice(0, 14)}…` : "aw_mcp_YOUR_KEY"}
-                    </code>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void copyText("bearer", `Bearer ${tokenValue}`)}
-                  >
-                    {copiedId === "bearer" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedId === "bearer" ? c.copied : c.copyHeader}
-                  </Button>
-                </div>
-              </div>
-
-              {(selectedApp === "cursor" ||
-                selectedApp === "vscode" ||
-                selectedApp === "antigravity" ||
-                selectedApp === "other") && (
-                <div className="mt-2.5 flex justify-end">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void copyText("json-cfg", jsonConfig)}
-                  >
-                    {copiedId === "json-cfg" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedId === "json-cfg" ? c.copied : c.copyConfig}
-                  </Button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* STEP 2 — Personal Access Key Generator */}
-          <div className="rounded-2xl border border-line bg-surface-2/20 p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <span className="inline-block rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-bold text-muted">
-                  {c.step2Badge}
-                </span>
-                <h3 className="mt-1 text-sm font-bold text-ink">{c.step2Title}</h3>
-                <p className="mt-0.5 text-xs text-muted">{c.step2Desc}</p>
               </div>
               <Button
                 variant="secondary"
                 size="sm"
                 disabled={creating || schemaPending || tokens.length >= 5}
                 onClick={() => void handleGenerate()}
-                className="w-full shrink-0 sm:w-auto"
               >
-                <KeyRound size={14} />
-                {creating ? c.creating : c.quickGenerateBtn}
+                <KeyRound size={13} />
+                {creating ? c.creating : c.createKey}
               </Button>
             </div>
 
-            <div className="mt-2.5">
-              <button
-                type="button"
-                onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition-colors hover:text-accent"
-              >
-                <SlidersHorizontal size={12} />
-                <span>{c.advancedToggle}</span>
-                <ChevronDown
-                  size={12}
-                  className={`transition-transform duration-150 ${showAdvanced ? "rotate-180" : ""}`}
-                />
-              </button>
-
-              {showAdvanced && (
-                <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface p-3.5">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Input
-                      label={c.nameLabel}
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder={c.namePlaceholder}
-                      maxLength={80}
-                    />
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-ink-soft">
-                        {c.expiryLabel}
-                      </label>
-                      <select
-                        value={expiry}
-                        onChange={(e) => setExpiry(e.target.value as "never" | "30" | "90")}
-                        className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm font-medium text-ink outline-none focus:border-accent"
-                      >
-                        <option value="never">{c.expNever}</option>
-                        <option value="30">{c.exp30}</option>
-                        <option value="90">{c.exp90}</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-xs font-semibold text-ink-soft">{c.permLabel}</p>
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {(
-                        [
-                          ["full", c.permFull],
-                          ["prepare", c.permPrepare],
-                          ["readonly", c.permReadonly],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setPreset(key)}
-                          className={`rounded-xl border px-3 py-2 text-start text-xs font-semibold transition-colors ${
-                            preset === key
-                              ? "border-accent bg-accent-soft/60 text-accent"
-                              : "border-line bg-surface text-ink-soft hover:border-line-strong"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {error && (
-              <p className="mt-3 rounded-xl border border-danger/30 bg-danger-soft/50 px-3 py-2 text-xs font-semibold text-danger">
-                {error}
-              </p>
-            )}
-
-            {freshToken && (
-              <div className="mt-3 rounded-xl border border-success/35 bg-success-soft/30 p-3">
-                <p className="text-xs font-bold text-success">{c.keyReadyTitle}</p>
-                <p className="mt-0.5 text-[11px] text-ink-soft">{c.keyReadyWarn}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-success/30 bg-surface px-3 py-2">
-                  <code dir="ltr" className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-ink">
-                    {freshToken}
-                  </code>
-                  <Button variant="primary" size="sm" onClick={() => void copyText("fresh-key", freshToken)}>
-                    {copiedId === "fresh-key" ? <Check size={13} /> : <Copy size={13} />}
-                    {copiedId === "fresh-key" ? c.copied : c.copyKey}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Active Keys List */}
-          <div className="rounded-2xl border border-line bg-surface p-4">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-2 text-xs font-bold text-ink sm:text-sm">
-                <Shield size={14} className="text-accent" />
-                {c.activeKeysTitle}
-              </h3>
-              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted">
-                {tokens.length} / 5
-              </span>
-            </div>
-
             {loadingTokens ? (
-              <p className="flex items-center gap-2 py-2 text-xs text-muted">
+              <p className="flex items-center gap-2 py-1 text-xs text-muted">
                 <Loader2 size={13} className="animate-spin" />
                 {c.loadingKeys}
               </p>
             ) : tokens.length === 0 ? (
-              <p className="py-1.5 text-xs text-muted">{c.noKeys}</p>
+              <p className="py-1 text-xs text-muted">{c.noKeys}</p>
             ) : (
               <ul className="divide-y divide-line">
                 {tokens.map((tok) => (
@@ -1075,7 +782,7 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
                         className="text-danger hover:bg-danger-soft"
                       >
                         <Trash2 size={13} />
-                        {revokingId === tok.id ? c.revoking : c.revoke}
+                        {revokingId === tok.id ? "…" : c.revoke}
                       </Button>
                     </div>
                   </li>
@@ -1083,8 +790,8 @@ export function ProfileMcpCard({ mcpEndpoint }: { mcpEndpoint: string }) {
               </ul>
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
