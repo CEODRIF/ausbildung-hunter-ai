@@ -119,4 +119,18 @@ describe("Vercel & Supabase resource optimization contracts", () => {
     const homeSrc = readSource("src/app/page.tsx");
     expect(homeSrc).toContain('c.name.startsWith("sb-")');
   });
+
+  it("auto-expires Step 7 send results after 3 hours and prunes old payloads hourly via cron", () => {
+    const engineSrc = readSource("src/lib/auto-bewerb/engine.ts");
+    expect(engineSrc).toContain("AUTO_BEWERB_SEND_HISTORY_TTL_MS = 3 * 60 * 60 * 1000");
+    const historyFn = engineSrc.slice(
+      engineSrc.indexOf("export async function getAutoBewerbSendHistory"),
+      engineSrc.indexOf("export async function pruneExpiredSendResultsData"),
+    );
+    expect(historyFn).toContain('.gte("updated_at", cutoffIso)');
+
+    const cronSrc = readSource("src/app/api/cron/auto-bewerb-scheduler/route.ts");
+    expect(cronSrc).toContain("pruneExpiredSendResultsData");
+    expect(cronSrc).toContain("PRUNE_INTERVAL_MS");
+  });
 });

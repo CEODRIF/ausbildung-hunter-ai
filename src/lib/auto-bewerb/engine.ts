@@ -4099,28 +4099,44 @@ export async function getAutoBewerbCapacity(userId: string): Promise<AutoBewerbC
   }
 }
 
-/** The preserved SENDING HISTORY: sent + cancelled companies, newest first.
- *  Automatic removal hides these from the ACTIVE list but never deletes them —
- *  this is the retained audit record (name, recipient, position, delivery
- *  result, sent timestamp, sending account, batch id) required by the
- *  data-integrity contract. Bounded (50) and derived purely from persisted
- *  rows. */
-export async function getAutoBewerbSendHistory(userId: string): Promise<AutoBewerbSendHistoryItem[]> {
+/** Retention window for Step 7 "Send Results" (نتائج الإرسال): sent/cancelled
+ *  records stay visible in the send-results table for 3 hours, then auto-clear
+ *  to keep live polls, RSC payloads, and Postgres storage ultra-light. Every
+ *  delivered email remains permanently in the user's Gmail/Outlook Sent folder. */
+export const AUTO_BEWERB_SEND_HISTORY_TTL_MS = 3 * 60 * 60 * 1000;
+
+/** The recent SENDING HISTORY (last 3 hours): sent + cancelled companies, newest
+ *  first. Automatic removal hides these from the ACTIVE list; records older than
+ *  3 hours automatically leave the send-results panel (zero follow-up queries
+ *  and zero wire bytes once expired). */
+export async function getAutoBewerbSendHistory(
+  userId: string,
+  nowMs: number = Date.now(),
+): Promise<AutoBewerbSendHistoryItem[]> {
   try {
     const admin = createAdminClient();
+    const cutoffMs = nowMs - AUTO_BEWERB_SEND_HISTORY_TTL_MS;
+    const cutoffIso = new Date(cutoffMs).toISOString();
     const { data: rows } = await admin
       .from("auto_bewerb_companies")
       .select("id, company, status, recipient_email, ad_extracted, email_account_id, sent_at, updated_at")
       .eq("user_id", userId)
       .in("status", ["sent", "cancelled"])
+      .gte("updated_at", cutoffIso)
       .order("updated_at", { ascending: false })
       .limit(50);
-    const companies = (rows ?? []) as unknown as Array<
+    const rawCompanies = (rows ?? []) as unknown as Array<
       Pick<
         AutoBewerbCompanyRow,
         "id" | "company" | "status" | "recipient_email" | "ad_extracted" | "email_account_id" | "sent_at" | "updated_at"
       >
     >;
+    const companies = rawCompanies.filter((c) => {
+      const ts = c.sent_at || c.updated_at;
+      if (!ts) return false;
+      const parsed = Date.parse(ts);
+      return Number.isFinite(parsed) && parsed >= cutoffMs;
+    });
     if (companies.length === 0) return [];
     const ids = companies.map((c) => c.id);
     const accountIds = [...new Set(companies.map((c) => c.email_account_id).filter((x): x is string => Boolean(x)))];
@@ -4159,6 +4175,84 @@ export async function getAutoBewerbSendHistory(userId: string): Promise<AutoBewe
     });
   } catch {
     return [];
+  }
+}
+
+/**
+ * Reclaim heavy Postgres JSONB/text payloads from terminal (`sent`/`cancelled`)
+ * records older than 3 hours (`AUTO_BEWERB_SEND_HISTORY_TTL_MS`):
+ *  - Scrubs `auto_bewerb_send_attempts.payload` to `{ html: "", text: "", attachments: [] }`.
+ *  - Clears `ad_analysis`, `profile_snapshot`, and `email_body` on expired
+ *    `auto_bewerb_companies` rows while keeping lightweight identity fields
+ *    (`id, company, recipient_email, ad_raw, ad_extracted, sent_at`) so the
+ *    `/opportunities` "Already sent" badge and dashboard stats stay 100% intact.
+ *  - Compacts `auto_bewerb_documents.content` to `{}` on expired terminal
+ *    companies while keeping `(company_id, doc_type)` rows intact.
+ *
+ * Bounded (max 100 expired companies per run) and strictly fail-safe.
+ */
+export async function pruneExpiredSendResultsData(
+  nowMs: number = Date.now(),
+  limit: number = 100,
+): Promise<{ prunedCompanies: number; prunedAttempts: number; prunedDocs: number }> {
+  try {
+    const admin = createAdminClient();
+    const cutoffIso = new Date(nowMs - AUTO_BEWERB_SEND_HISTORY_TTL_MS).toISOString();
+    const { data: expiredRows } = await admin
+      .from("auto_bewerb_companies")
+      .select("id")
+      .in("status", ["sent", "cancelled"])
+      .lt("updated_at", cutoffIso)
+      .not("ad_analysis", "is", null)
+      .limit(limit);
+
+    const companyIds = ((expiredRows ?? []) as Array<{ id?: string }>)
+      .map((r) => r.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+    let prunedCompanies = 0;
+    let prunedDocs = 0;
+    if (companyIds.length > 0) {
+      const [compRes, docRes] = await Promise.all([
+        admin
+          .from("auto_bewerb_companies")
+          .update({ ad_analysis: null, profile_snapshot: null, email_body: null })
+          .in("id", companyIds)
+          .in("status", ["sent", "cancelled"]),
+        admin
+          .from("auto_bewerb_documents")
+          .update({ content: {} })
+          .in("company_id", companyIds),
+      ]);
+      if (!compRes.error) prunedCompanies = companyIds.length;
+      if (!docRes.error) prunedDocs = companyIds.length;
+    }
+
+    const { data: expiredAttempts } = await admin
+      .from("auto_bewerb_send_attempts")
+      .select("id")
+      .in("status", ["sent", "cancelled"])
+      .lt("updated_at", cutoffIso)
+      .neq("payload->>html", "")
+      .limit(limit);
+
+    const attemptIds = ((expiredAttempts ?? []) as Array<{ id?: string }>)
+      .map((r) => r.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+    let prunedAttempts = 0;
+    if (attemptIds.length > 0) {
+      const { error } = await admin
+        .from("auto_bewerb_send_attempts")
+        .update({ payload: { html: "", text: "", attachments: [] } })
+        .in("id", attemptIds)
+        .in("status", ["sent", "cancelled"]);
+      if (!error) prunedAttempts = attemptIds.length;
+    }
+
+    return { prunedCompanies, prunedAttempts, prunedDocs };
+  } catch {
+    return { prunedCompanies: 0, prunedAttempts: 0, prunedDocs: 0 };
   }
 }
 

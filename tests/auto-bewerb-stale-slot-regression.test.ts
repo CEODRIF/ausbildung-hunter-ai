@@ -393,8 +393,10 @@ describe("S11 — history preservation", () => {
     expect(live.status).toBe("sent");
     expect(live.slot_no).toBe(0); // released by the normal dispatch path
     const hist = await getAutoBewerbSendHistory(USER);
-    // The history keeps EVERY sent + cancelled record (2 seeded + 1 new):
-    expect(hist).toHaveLength(3);
+    // Only sent/cancelled records from the last 3 hours appear in Send Results
+    // (old seeded rows from TS = 2026-12-01 auto-expire out of the panel, while
+    // staying intact in the DB so stats and "already sent" badges never break).
+    expect(hist).toHaveLength(1);
     expect(hist.some((h) => String((h as { company?: string }).company).includes("Hist Live"))).toBe(true);
     expect(tCompanies().length).toBe(3); // nothing deleted
   });

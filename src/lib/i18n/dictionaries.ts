@@ -2750,7 +2750,7 @@ const de = {
     sentAutoRemovedNote:
       "Gesendete Bewerbungen verlassen die aktive Liste automatisch — die vollständige Versand-Historie bleibt erhalten.",
     historyTitle: "3. Versand-Ergebnisse (Versand-Historie)",
-    historySubtitle: "Übersicht aller gesendeten Bewerbungen mit Status und Details.",
+    historySubtitle: "Übersicht aller gesendeten Bewerbungen (werden nach 3 Stunden automatisch geleert).",
     // --- Page layout: rules banner + the two adjacent sections (1 & 2) ---
     section1Title: "1. Unternehmen auswählen",
     section1Subtitle: "Wählen Sie die Unternehmen aus, an die Sie Ihre Bewerbung senden möchten.",
@@ -5538,7 +5538,7 @@ const en: Dict = {
     sentAutoRemovedNote:
       "Sent applications leave the active list automatically — the full sending history is preserved.",
     historyTitle: "3. Sending Results (Sending History)",
-    historySubtitle: "Overview of all sent applications with status and details.",
+    historySubtitle: "Overview of recently sent applications (automatically cleared after 3 hours).",
     // --- Page layout: rules banner + the two adjacent sections (1 & 2) ---
     section1Title: "1. Select companies",
     section1Subtitle: "Choose the companies you want to send your application to.",
@@ -8344,7 +8344,7 @@ const fr: Dict = {
     sentAutoRemovedNote:
       "Les candidatures envoyées quittent la liste active automatiquement — l'historique complet des envois est conservé.",
     historyTitle: "3. Résultats d'envoi (Historique des envois)",
-    historySubtitle: "Aperçu de toutes les candidatures envoyées avec leur statut et leurs détails.",
+    historySubtitle: "Aperçu des candidatures envoyées récemment (effacées automatiquement après 3 heures).",
     // --- Page layout: rules banner + the two adjacent sections (1 & 2) ---
     section1Title: "1. Choisir les entreprises",
     section1Subtitle: "Choisissez les entreprises à qui envoyer votre candidature.",
@@ -11077,7 +11077,7 @@ const ar: Dict = {
     sentAutoRemovedNote:
       "تخرج الطلبات المرسلة من القائمة النشطة تلقائيًا — مع الحفاظ على سجل الإرسال الكامل.",
     historyTitle: "3. نتائج الإرسال (سجل الإرسال)",
-    historySubtitle: "نظرة عامة على جميع الطلبات المرسلة مع الحالة والتفاصيل.",
+    historySubtitle: "نظرة عامة على الطلبات المرسلة مؤخراً (تُمسح تلقائياً من هذه القائمة بعد 3 ساعات).",
     // --- Page layout: rules banner + the two adjacent sections (1 & 2) ---
     section1Title: "1. اختيار الشركات",
     section1Subtitle: "اختر الشركات التي تريد إرسال طلبك إليها.",

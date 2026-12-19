@@ -6,7 +6,10 @@ import {
   scheduleAutoBewerbBackgroundDrain,
   triggerAutoBewerbBackgroundDrain,
 } from "@/lib/auto-bewerb/background-drain";
-import { claimAndDispatchDueAutoBewerbAttempts } from "@/lib/auto-bewerb/engine";
+import {
+  claimAndDispatchDueAutoBewerbAttempts,
+  pruneExpiredSendResultsData,
+} from "@/lib/auto-bewerb/engine";
 
 /**
  * AUTO BEWERB scheduler tick — durable, browser-independent background dispatch
@@ -24,12 +27,16 @@ import { claimAndDispatchDueAutoBewerbAttempts } from "@/lib/auto-bewerb/engine"
  *     while waiting) and chains ONE next slice ONLY when an active 'sending'
  *     batch still has queued work due within 120 s (hard cap: 60 hops).
  *   - When idle (no queued in-flight work), exits immediately with zero handoffs.
+ *   - Hourly lightweight maintenance: prunes heavy JSONB/text payloads from
+ *     sent/cancelled records older than 3 hours without deleting audit counts.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_ATTEMPTS = 15;
 const SOFT_BUDGET_MS = 45_000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+let lastPruneAtMs = 0;
 
 function cronAuthorized(request: Request): boolean {
   const configured = process.env.CRON_SECRET;
@@ -118,6 +125,11 @@ export async function GET(request: Request) {
       await runSweepAndChain(hop);
     if (shouldChain) {
       scheduleAutoBewerbBackgroundDrain({ hop, requestOrigin });
+    }
+    const nowMs = Date.now();
+    if (nowMs - lastPruneAtMs >= PRUNE_INTERVAL_MS) {
+      lastPruneAtMs = nowMs;
+      await pruneExpiredSendResultsData(nowMs).catch(() => undefined);
     }
     return NextResponse.json({
       ok: true,
