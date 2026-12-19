@@ -106,4 +106,17 @@ describe("Vercel & Supabase resource optimization contracts", () => {
     expect(clientSrc).toContain("30_000");
     expect(clientSrc).not.toContain("15_000");
   });
+
+  it("keeps the 3D airplane GLB and sky assets compact and skips anonymous landing Auth", () => {
+    const glbBytes = fs.statSync(path.join(ROOT, "public/models/airliner.glb")).size;
+    expect(glbBytes).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(glbBytes).toBeGreaterThan(500 * 1024);
+
+    const dayBytes = fs.statSync(path.join(ROOT, "public/sky/day-sky.webp")).size;
+    const nightBytes = fs.statSync(path.join(ROOT, "public/sky/night-sky.webp")).size;
+    expect(dayBytes + nightBytes).toBeLessThanOrEqual(250 * 1024);
+
+    const homeSrc = readSource("src/app/page.tsx");
+    expect(homeSrc).toContain('c.name.startsWith("sb-")');
+  });
 });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
   ArrowRight,
   Briefcase,
@@ -67,19 +68,23 @@ const TRUST = ["v2.hero.trustBa", "v2.hero.trustMatch", "v2.hero.trustPrivacy"] 
 export default async function Home() {
   const t = await getServerT();
   // Sign-in state for the hero search gate (count-only preview for everyone;
-  // the offers themselves are viewed after sign-in). One auth round trip only
-  // — no profile read is needed to know whether a session exists, which keeps
-  // the public landing cheap for its mostly-anonymous audience. A failed read
-  // must NOT lock signed-in users out of the direct path, so it reports
-  // "signed out" (they simply get the login hop, which their valid session
-  // passes straight through).
+  // the offers themselves are viewed after sign-in). Skip the Supabase Auth
+  // round-trip completely for anonymous visitors with no `sb-` session cookie,
+  // saving 100% of landing-page Auth calls while keeping signed-in verification
+  // authoritative.
   let signedIn = false;
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    signedIn = user !== null && user !== undefined;
+    const cookieStore = await cookies();
+    const hasSessionCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith("sb-") && c.value.length > 0);
+    if (hasSessionCookie) {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      signedIn = user !== null && user !== undefined;
+    }
   } catch {
     signedIn = false;
   }
