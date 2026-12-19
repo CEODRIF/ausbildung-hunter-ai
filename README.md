@@ -1,29 +1,4 @@
 
-
-[Live Platform](https://ausbildungsweg.net) · [Quick Preview](#preview) · [Run Locally](#run-locally)
-
-</div>
-
----
-
-## Preview
-
-<p align="center">
-  <img src="docs/media/platform-tour.gif" alt="AusbildungsWeg Platform Preview" width="720" />
-</p>
-
-> 🎬 **Lightweight MP4 Tour (914 KB):** [`docs/media/platform-tour-preview.mp4`](docs/media/platform-tour-preview.mp4)
-
-| Day Mode (Interactive 3D Hero) | Night Mode |
-| :---: | :---: |
-| <img src="docs/media/hero-day.jpg" alt="AusbildungsWeg Day Hero" width="460" /> | <img src="docs/media/hero-night.jpg" alt="AusbildungsWeg Night Hero" width="460" /> |
-
-<p align="center">
-  <img src="docs/media/deckblatt-templates.jpg" alt="20 German Deckblatt Templates" width="760" />
-</p>
-
----
-
 ## What the Platform Does
 
 - **Opportunities Explorer (`/opportunities`)** — Search German **Ausbildung** and **Arbeit** vacancies with direct e-mail discovery, smart profile matching, and saved jobs.
