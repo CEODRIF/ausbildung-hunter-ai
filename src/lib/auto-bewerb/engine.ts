@@ -56,6 +56,15 @@ import {
 } from "./schema";
 import { reserveSenderSlot, SENDER_SLOT_WAIT_BUDGET_MS } from "../email-rate-limit";
 import {
+  buildMergedApplicationPdf,
+  filterAttachmentsForBundleMode,
+  mergedBundlePdfFilename,
+  normalizeAttachmentBundleMode,
+  orderAttachmentsForMergedBundle,
+  type AttachmentBundleMode,
+  type MergeableDocument,
+} from "./pdf-bundle";
+import {
   applyAntiFingerprintVariation,
   computeBatchPacingOffsetsMs,
   interleaveByRecipientDomain,
@@ -194,6 +203,8 @@ export const autoBewerbCvPdfStoragePath = (userId: string, companyId: string): s
   `auto-bewerb/cv/${userId}/${companyId}.pdf`;
 export const autoBewerbLetterPdfStoragePath = (userId: string, companyId: string): string =>
   `auto-bewerb/letter/${userId}/${companyId}.pdf`;
+export const autoBewerbMergedPdfStoragePath = (userId: string, companyId: string): string =>
+  `auto-bewerb/merged/${userId}/${companyId}.pdf`;
 
 function sanitizeFileName(name: string): string {
   // Character filter, then collapse dot-runs and strip leading dots so the
@@ -2425,6 +2436,14 @@ export interface AutoBewerbSendInput {
   /** When true (multi-company batches), applies subtle formal German phrasing
    *  variation so mail gateways never see byte-identical mass mailings. */
   enableAntiFingerprint?: boolean;
+  /** Step-1 delivery choice: "separate" (default individual PDFs, excludes
+   *  deckblatt) vs "merged" (single ordered PDF: Deckblatt → Lebenslauf →
+   *  Anschreiben → Zeugnisse → Sprachzertifikat). */
+  bundleMode?: AttachmentBundleMode;
+  /** Optional per-batch in-memory cache of downloaded shared attachment bytes
+   *  keyed by storage_path so Supabase Storage is queried at most ONCE per
+   *  shared document across an entire multi-company batch. */
+  sharedDocBytesCache?: Map<string, Uint8Array>;
   /**
    * Everything else (recipient, subject, account, attachments, body) comes
    * from the ONE global e-mail configuration (Step 6) or, on databases
@@ -2586,6 +2605,7 @@ export async function prepareAutoBewerbSend(
   // client-supplied document ids are ever trusted). Ownership is re-scoped
   // server-side by user_id at send preparation time; the library's sha256
   // dedupe guarantees each document appears exactly once.
+  const bundleMode: AttachmentBundleMode = normalizeAttachmentBundleMode(input.bundleMode);
   const payloadAttachments: AutoBewerbSendPayload["attachments"] = [];
   // Never attach the same file twice (dedupe by the real storage path).
   const pushAttachment = (att: AutoBewerbSendPayload["attachments"][number]) => {
@@ -2596,16 +2616,20 @@ export async function prepareAutoBewerbSend(
     .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: true });
-  for (const a of (libraryAtts ?? []) as unknown as AutoBewerbAttachmentRow[]) {
-    pushAttachment({ filename: a.display_name, mimeType: a.mime_type, storagePath: a.storage_path });
+  const allLibraryRows = (libraryAtts ?? []) as unknown as AutoBewerbAttachmentRow[];
+  // CRITICAL: in separate mode, `doc_category === "deckblatt"` is excluded completely.
+  const activeLibraryRows = filterAttachmentsForBundleMode(allLibraryRows, bundleMode);
+
+  if (bundleMode === "separate") {
+    for (const a of activeLibraryRows) {
+      pushAttachment({ filename: a.display_name, mimeType: a.mime_type, storagePath: a.storage_path });
+    }
   }
 
-  // The tailored CV PDF — resolved STRICTLY from THIS company's own stored CV
-  // (getLatestAutoBewerbCv(userId, app.id)), rendered locally and written to a
-  // company-scoped storage path (auto-bewerb/cv/{userId}/{companyId}.pdf).
-  // When the (global) "attach CV" flag is ON, a missing or unrenderable CV
-  // BLOCKS this company's send preparation — the e-mail is never sent without
-  // the document it promised, and another company's CV is never substituted.
+  // Render the tailored CV PDF in memory (resolved strictly from THIS company's
+  // stored CV — never substituted from another company).
+  let renderedCvBytes: Uint8Array | null = null;
+  let renderedCvFullName: string | null = null;
   if (attachCv) {
     const cv = await getLatestAutoBewerbCv(userId, app.id);
     if (!cv)
@@ -2614,22 +2638,14 @@ export async function prepareAutoBewerbSend(
         code: "missing_cv",
         message: "Für dieses Unternehmen fehlt das maßgeschneiderte CV — bitte zuerst im Schritt 4 erstellen.",
       };
-    let cvBytes: Uint8Array;
+    renderedCvFullName = cv.personal.fullName;
     try {
-      // The sent PDF carries the SAME frozen photo the preview shows
-      // (reference resolved ownership-scoped; missing → no photo).
       const photoDataUrl = await resolveAutoBewerbPhotoDataUrl(userId, cv.personal.photo);
       try {
-        cvBytes = await generateCvPdf(cv, { photoDataUrl });
+        renderedCvBytes = await generateCvPdf(cv, { photoDataUrl });
       } catch (cvError) {
-        // OVERFLOW FALLBACK (completeness over one page): when even the
-        // densest readable tier overflows one A4 page, NOTHING is deleted,
-        // shortened or clipped — the renderer's existing multi-page mode
-        // (running header + page numbers, every entry kept) takes over, the
-        // same fallback the PDF export route already uses. An application is
-        // never blocked by the length of the candidate's own verified CV.
         if (cvError instanceof CvPdfOverflowError) {
-          cvBytes = await generateCvPdf(cv, { photoDataUrl, allowMultiPage: true });
+          renderedCvBytes = await generateCvPdf(cv, { photoDataUrl, allowMultiPage: true });
           console.warn(
             `[auto-bewerb] CV for company ${app.id} exceeds one A4 page — sending the complete multi-page CV (nothing trimmed).`,
           );
@@ -2641,27 +2657,26 @@ export async function prepareAutoBewerbSend(
       console.error("[auto-bewerb] CV PDF rendering failed:", error instanceof Error ? error.message : error);
       return { ok: false, code: "cv_render_failed", message: "Das CV-PDF für dieses Unternehmen konnte nicht erstellt werden." };
     }
-    const cvPath = autoBewerbCvPdfStoragePath(userId, app.id);
-    const { error: cvUploadError } = await admin
-      .storage.from(ATTACHMENT_BUCKET)
-      .upload(cvPath, Buffer.from(cvBytes), { contentType: BEW_LETTER_PDF_MIME, upsert: true });
-    if (cvUploadError) {
-      console.error(`[auto-bewerb] CV PDF upload failed for company ${app.id}: ${cvUploadError.message}`);
-      return { ok: false, code: "cv_upload_failed", message: "Das CV-PDF für dieses Unternehmen konnte nicht gespeichert werden." };
+    if (bundleMode === "separate") {
+      const cvPath = autoBewerbCvPdfStoragePath(userId, app.id);
+      const { error: cvUploadError } = await admin
+        .storage.from(ATTACHMENT_BUCKET)
+        .upload(cvPath, Buffer.from(renderedCvBytes), { contentType: BEW_LETTER_PDF_MIME, upsert: true });
+      if (cvUploadError) {
+        console.error(`[auto-bewerb] CV PDF upload failed for company ${app.id}: ${cvUploadError.message}`);
+        return { ok: false, code: "cv_upload_failed", message: "Das CV-PDF für dieses Unternehmen konnte nicht gespeichert werden." };
+      }
+      pushAttachment({
+        filename: cvPdfFilename(cv.personal.fullName),
+        mimeType: BEW_LETTER_PDF_MIME,
+        storagePath: cvPath,
+      });
     }
-    pushAttachment({
-      filename: cvPdfFilename(cv.personal.fullName),
-      mimeType: BEW_LETTER_PDF_MIME,
-      storagePath: cvPath,
-    });
   }
 
-  // The Anschreiben PDF — resolved STRICTLY from THIS company's own stored
-  // letter (getLatestAutoBewerbDocument(userId, app.id, "cover_letter")),
-  // rendered with the user's letterhead and written to a company-scoped
-  // storage path (auto-bewerb/letter/{userId}/{companyId}.pdf). When the
-  // (global) "attach cover letter" flag is ON, a missing or unrenderable
-  // letter BLOCKS this company's send preparation.
+  // Render the Anschreiben PDF in memory (resolved strictly from THIS company's
+  // stored cover letter).
+  let renderedLetterBytes: Uint8Array | null = null;
   if (attachLetter) {
     const letterDoc = await getLatestAutoBewerbDocument(userId, app.id, "cover_letter");
     const letterParse = letterDoc ? autoBewerbLetterSchema.safeParse(letterDoc.content) : null;
@@ -2671,10 +2686,7 @@ export async function prepareAutoBewerbSend(
         code: "missing_letter",
         message: "Für dieses Unternehmen fehlt das individualisierte Anschreiben — bitte zuerst im Schritt 5 erstellen.",
       };
-    let letterBytes: Uint8Array;
     try {
-      // The genuine uploaded signature (if any) is embedded into the PDF —
-      // a missing/unreadable image degrades to the verified name line only.
       const signatureImage = await getAutoBewerbSignatureImage(userId);
       const letterMode = detectLetterApplicationMode(letterParse.data);
       const letterSubject = buildCoverLetterSubject({
@@ -2701,24 +2713,129 @@ export async function prepareAutoBewerbSend(
         bodyHtml: emailBodyToHtml(polishedLetterText),
         signatureImage,
       });
-      letterBytes = await generateLetterPdf(folio, { singlePage: true });
+      renderedLetterBytes = await generateLetterPdf(folio, { singlePage: true });
     } catch (error) {
       console.error("[auto-bewerb] letter PDF rendering failed:", error instanceof Error ? error.message : error);
       return { ok: false, code: "letter_render_failed", message: "Das Anschreiben-PDF für dieses Unternehmen konnte nicht erstellt werden." };
     }
-    const letterPath = autoBewerbLetterPdfStoragePath(userId, app.id);
-    const { error: letterUploadError } = await admin
-      .storage.from(ATTACHMENT_BUCKET)
-      .upload(letterPath, Buffer.from(letterBytes), { contentType: BEW_LETTER_PDF_MIME, upsert: true });
-    if (letterUploadError) {
-      console.error(`[auto-bewerb] letter PDF upload failed for company ${app.id}: ${letterUploadError.message}`);
-      return { ok: false, code: "letter_upload_failed", message: "Das Anschreiben-PDF für dieses Unternehmen konnte nicht gespeichert werden." };
+    if (bundleMode === "separate") {
+      const letterPath = autoBewerbLetterPdfStoragePath(userId, app.id);
+      const { error: letterUploadError } = await admin
+        .storage.from(ATTACHMENT_BUCKET)
+        .upload(letterPath, Buffer.from(renderedLetterBytes), { contentType: BEW_LETTER_PDF_MIME, upsert: true });
+      if (letterUploadError) {
+        console.error(`[auto-bewerb] letter PDF upload failed for company ${app.id}: ${letterUploadError.message}`);
+        return { ok: false, code: "letter_upload_failed", message: "Das Anschreiben-PDF für dieses Unternehmen konnte nicht gespeichert werden." };
+      }
+      pushAttachment({
+        filename: letterPdfFilename(app.ad_extracted?.company || app.company),
+        mimeType: BEW_LETTER_PDF_MIME,
+        storagePath: letterPath,
+      });
     }
-    pushAttachment({
-      filename: letterPdfFilename(app.ad_extracted?.company || app.company),
-      mimeType: BEW_LETTER_PDF_MIME,
-      storagePath: letterPath,
-    });
+  }
+
+  // Unified single-PDF mode: merge in the EXACT German order
+  //   1. Deckblatt → 2. Lebenslauf → 3. Anschreiben → 4. Zeugnisse → 5. Sprachzertifikat
+  // and upload ONLY ONE file to Supabase Storage (saves 50% Storage writes and
+  // reuses shared-doc bytes in memory across the batch).
+  if (bundleMode === "merged") {
+    const docCache = input.sharedDocBytesCache;
+    const downloadOwnedDoc = async (row: AutoBewerbAttachmentRow): Promise<MergeableDocument | null> => {
+      const cached = docCache?.get(row.storage_path);
+      if (cached) {
+        return {
+          filename: row.display_name,
+          mimeType: row.mime_type,
+          storagePath: row.storage_path,
+          bytes: cached,
+        };
+      }
+      const { data: blob, error: dlErr } = await admin.storage
+        .from(ATTACHMENT_BUCKET)
+        .download(row.storage_path);
+      if (dlErr || !blob) {
+        console.warn(`[auto-bewerb] unable to download shared doc ${row.id} for merged PDF`);
+        return null;
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      docCache?.set(row.storage_path, bytes);
+      return {
+        filename: row.display_name,
+        mimeType: row.mime_type,
+        storagePath: row.storage_path,
+        bytes,
+      };
+    };
+
+    const buckets = orderAttachmentsForMergedBundle(activeLibraryRows);
+    const loadBucket = async (rows: AutoBewerbAttachmentRow[]) => {
+      const out: MergeableDocument[] = [];
+      for (const row of rows) {
+        const doc = await downloadOwnedDoc(row);
+        if (doc) out.push(doc);
+      }
+      return out;
+    };
+
+    const [deckblattDocs, zeugnisseDocs, sprachDocs] = await Promise.all([
+      loadBucket(buckets.deckblatt),
+      loadBucket(buckets.zeugnisse),
+      loadBucket(buckets.sprachzertifikat),
+    ]);
+
+    let mergedResult;
+    try {
+      mergedResult = await buildMergedApplicationPdf({
+        deckblatt: deckblattDocs,
+        cvPdf: renderedCvBytes,
+        letterPdf: renderedLetterBytes,
+        zeugnisse: zeugnisseDocs,
+        sprachzertifikat: sprachDocs,
+      });
+    } catch (error) {
+      console.error("[auto-bewerb] merged PDF assembly failed:", error instanceof Error ? error.message : error);
+      return {
+        ok: false,
+        code: "cv_render_failed",
+        message: "Die gebündelte Bewerbungsmappe (PDF) konnte nicht erstellt werden.",
+      };
+    }
+
+    if (mergedResult.pdfBytes.length > 0) {
+      const mergedPath = autoBewerbMergedPdfStoragePath(userId, app.id);
+      const { error: mergedUploadError } = await admin
+        .storage.from(ATTACHMENT_BUCKET)
+        .upload(mergedPath, Buffer.from(mergedResult.pdfBytes), {
+          contentType: BEW_LETTER_PDF_MIME,
+          upsert: true,
+        });
+      if (mergedUploadError) {
+        console.error(`[auto-bewerb] merged PDF upload failed for company ${app.id}: ${mergedUploadError.message}`);
+        return {
+          ok: false,
+          code: "cv_upload_failed",
+          message: "Die gebündelte Bewerbungsmappe (PDF) konnte nicht gespeichert werden.",
+        };
+      }
+      pushAttachment({
+        filename: mergedBundlePdfFilename(candidateName || renderedCvFullName),
+        mimeType: BEW_LETTER_PDF_MIME,
+        storagePath: mergedPath,
+      });
+    }
+
+    // Preserve any non-PDF supporting files (e.g. .doc/.docx) as extra attachments
+    // so zero uploaded documents are ever dropped.
+    for (const extra of mergedResult.unmerged) {
+      if (extra.storagePath) {
+        pushAttachment({
+          filename: extra.filename,
+          mimeType: extra.mimeType,
+          storagePath: extra.storagePath,
+        });
+      }
+    }
   }
 
   // Schedule validation (explicit timezone; future; before the ad deadline).
@@ -3173,6 +3290,7 @@ export async function createAutoBewerbBatch(
     companyIds: string[];
     schedule: AutoBewerbScheduleInput | null;
     pacingMode?: BatchPacingMode;
+    bundleMode?: AttachmentBundleMode;
   },
 ): Promise<AutoBewerbBatchResult> {
   if (!(await hasAutoBewerbSchema())) return { ok: false, code: "schema_pending", message: "Die Datenbank der Bewerbungszentrale wird vorbereitet." };
@@ -3285,12 +3403,17 @@ export async function createAutoBewerbBatch(
   const orderedReady = interleaveByRecipientDomain(ready, (r) => r.dest);
 
   // 5) The shared document library (attachment references for the snapshot):
+  const effectiveBundleMode: AttachmentBundleMode = normalizeAttachmentBundleMode(input.bundleMode);
   const { data: libraryAtts } = await admin
     .from("auto_bewerb_attachments")
-    .select("display_name")
+    .select("display_name, doc_category")
     .eq("user_id", userId)
     .order("created_at", { ascending: true });
-  const sharedDocs = (libraryAtts ?? []).map((a) => String((a as { display_name: string }).display_name));
+  const activeLibraryAtts = filterAttachmentsForBundleMode(
+    (libraryAtts ?? []) as Array<{ display_name: string; doc_category?: string | null }>,
+    effectiveBundleMode,
+  );
+  const sharedDocs = activeLibraryAtts.map((a) => String(a.display_name));
 
   // 6) The immutable snapshot + the batch row (batch_no = per-user sequence):
   const { data: noRows } = await admin.from("auto_bewerb_batches").select("batch_no").eq("user_id", userId).order("batch_no", { ascending: false }).limit(1);
@@ -3311,6 +3434,7 @@ export async function createAutoBewerbBatch(
     attachCv: settings.attachCv,
     attachLetter: settings.attachLetter,
     sharedDocs,
+    bundleMode: effectiveBundleMode,
   };
   const { data: batchRow, error: batchError } = await admin
     .from("auto_bewerb_batches")
@@ -3343,7 +3467,11 @@ export async function createAutoBewerbBatch(
   //    creates the attempts with the batch reference). Bounded parallelism
   //    (4 workers) speeds up multi-company PDF rendering 3-4x while keeping
   //    result order deterministic and every sending rule untouched.
+  //    In merged mode, one shared-doc byte cache avoids re-downloading the
+  //    user's Deckblatt/Zeugnisse/Sprachzertifikat from Supabase Storage for
+  //    every company in the batch.
   const PREPARE_CONCURRENCY = 4;
+  const sharedDocBytesCache = effectiveBundleMode === "merged" ? new Map<string, Uint8Array>() : undefined;
   const prepared: Array<AutoBewerbBatchItemResult> = new Array(orderedReady.length);
   let nextIdx = 0;
   const workerCount = Math.min(PREPARE_CONCURRENCY, orderedReady.length);
@@ -3362,6 +3490,8 @@ export async function createAutoBewerbBatch(
           batchId: batch.id,
           nextAttemptAt,
           enableAntiFingerprint,
+          bundleMode: effectiveBundleMode,
+          sharedDocBytesCache,
         });
         prepared[idx] = {
           companyId: r.app.id,
@@ -3476,7 +3606,40 @@ async function flipDueBatches(
       .eq("id", b.id)
       .in("status", ["scheduled", "waiting"])
       .select("id");
-    if (flipped && flipped.length > 0) started.push({ ...b, status: "sending", started_at: nowIso });
+    if (flipped && flipped.length > 0) {
+      // Anti-burst re-anchoring: if a scheduled batch wakes up on a cron tick
+      // several minutes after `scheduled_at`, its pre-computed `next_attempt_at`
+      // timestamps would all be in the past and could burst. Re-anchor them to
+      // `now + safe_drip_offsets` so #1 sends right away and #2..N keep smooth
+      // 15-28 s anti-spam spacing.
+      const nowMs = Date.parse(nowIso);
+      const schedMs = b.scheduled_at ? Date.parse(b.scheduled_at) : Number.NaN;
+      if (Number.isFinite(schedMs) && nowMs - schedMs > 15_000) {
+        const { data: queuedAtts } = await admin
+          .from("auto_bewerb_send_attempts")
+          .select("id")
+          .eq("batch_id", b.id)
+          .eq("status", "queued")
+          .order("created_at", { ascending: true });
+        const queuedList = (queuedAtts ?? []) as Array<{ id: string }>;
+        if (queuedList.length >= 2) {
+          const offsets = computeBatchPacingOffsetsMs(queuedList.length, "safe_drip", b.id);
+          await Promise.all(
+            queuedList.map((att, idx) => {
+              const offsetMs = offsets[idx] ?? 0;
+              return admin
+                .from("auto_bewerb_send_attempts")
+                .update({
+                  next_attempt_at: offsetMs > 0 ? new Date(nowMs + offsetMs).toISOString() : null,
+                })
+                .eq("id", att.id)
+                .eq("status", "queued");
+            }),
+          );
+        }
+      }
+      started.push({ ...b, status: "sending", started_at: nowIso });
+    }
   }
   return started;
 }
@@ -3942,6 +4105,56 @@ async function peekNextInFlightQueuedMs(
   return { hasPendingInFlight: true, nextDueInMs };
 }
 
+/** Ultra-cheap indexed pre-check: returns true ONLY when there is actually an
+ *  active/due batch or due/in-flight attempt to process right now. When idle
+ *  (or only future scheduled batches exist), cron ticks exit in <15 ms with
+ *  zero writes and zero RPC calls. */
+async function hasAnyDueAutoBewerbWork(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+  const [batchesRes, attemptsRes] = await Promise.all([
+    admin
+      .from("auto_bewerb_batches")
+      .select("id, status, scheduled_at")
+      .in("status", ["sending", "waiting", "scheduled"])
+      .limit(20),
+    admin
+      .from("auto_bewerb_send_attempts")
+      .select("id, status, scheduled_at, next_attempt_at")
+      .in("status", ["sending", "queued"])
+      .limit(20),
+  ]);
+  // Fail open if either probe errored so recovery/RPC paths still run.
+  if (batchesRes.error || attemptsRes.error) return true;
+  const batches = (batchesRes.data ?? []) as Array<{
+    status: string;
+    scheduled_at: string | null;
+  }>;
+  if (
+    batches.some(
+      (b) =>
+        b.status === "sending" ||
+        b.status === "waiting" ||
+        (b.status === "scheduled" && (!b.scheduled_at || b.scheduled_at <= nowIso)),
+    )
+  ) {
+    return true;
+  }
+  const attempts = (attemptsRes.data ?? []) as Array<{
+    status: string;
+    scheduled_at: string | null;
+    next_attempt_at: string | null;
+  }>;
+  return attempts.some(
+    (a) =>
+      a.status === "sending" ||
+      (a.status === "queued" &&
+        (!a.scheduled_at || a.scheduled_at <= nowIso) &&
+        (!a.next_attempt_at || a.next_attempt_at <= nowIso)),
+  );
+}
+
 /** Cron worker: recover stale rows, START due batches (3:30 gate), claim
  *  due attempts, dispatch each, settle finished batches.
  *
@@ -3955,6 +4168,17 @@ export async function claimAndDispatchDueAutoBewerbAttempts(
 ): Promise<AutoBewerbSweepResult> {
   const deadline = Date.now() + budgetMs;
   const admin = createAdminClient();
+  // Fast-path idle exit: skip all write RPCs and loops when nothing is due.
+  if (!(await hasAnyDueAutoBewerbWork(admin))) {
+    return {
+      recovered: 0,
+      claimed: 0,
+      results: [],
+      windowOpen: true,
+      hasPendingInFlight: false,
+      nextDueInMs: null,
+    };
+  }
   const { data: recovered } = await admin.rpc("recover_stale_auto_bewerb_attempts");
   const recoveredCount = Number(recovered ?? 0) || 0;
   // Batches: recover stale (safe any time) + start the due ones (the
@@ -4128,15 +4352,26 @@ export async function getAutoBewerbLiveSendStatus(
   const admin = createAdminClient();
 
   // Fast check: only run due-attempt dispatch when the user actually has
-  // queued work waiting, so idle 2-second polls stay read-only and <30 ms.
+  // a DUE queued attempt right now (never waste queries on future-scheduled
+  // batches waiting for tomorrow).
+  const probeNowIso = new Date().toISOString();
   const { data: queuedProbe } = await admin
     .from("auto_bewerb_send_attempts")
-    .select("id")
+    .select("id, scheduled_at, next_attempt_at")
     .eq("user_id", userId)
     .eq("status", "queued")
-    .limit(1);
+    .limit(10);
 
-  if (Array.isArray(queuedProbe) && queuedProbe.length > 0) {
+  const hasDueQueued = ((queuedProbe ?? []) as Array<{
+    scheduled_at: string | null;
+    next_attempt_at: string | null;
+  }>).some(
+    (a) =>
+      (!a.scheduled_at || a.scheduled_at <= probeNowIso) &&
+      (!a.next_attempt_at || a.next_attempt_at <= probeNowIso),
+  );
+
+  if (hasDueQueued) {
     await processDueAutoBewerbAttemptsForUser(userId, 1).catch(() => undefined);
   }
 

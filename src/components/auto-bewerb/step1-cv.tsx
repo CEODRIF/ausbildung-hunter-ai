@@ -7,20 +7,28 @@ import {
   ArrowUpRight,
   Briefcase,
   CheckCircle2,
+  FilePlus2,
+  Files,
+  FileStack,
+  FileText,
   Globe,
   GraduationCap,
   Image as ImageIcon,
   Pencil,
   RefreshCw,
   ScanSearch,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
+import { optimizeSupportingDocument } from "@/lib/auto-bewerb/document-compress";
+import { isDeckblattAttachment } from "@/lib/auto-bewerb/pdf-bundle";
 import { SignatureUpload } from "./signature-upload";
 import { Note, SectionCard, useAutoBewerb } from "./shared";
 
 const PHOTO_ACCEPT = ".jpg,.jpeg,.png,.webp";
+const DECKBLATT_ACCEPT = ".pdf,.png,.jpg,.jpeg";
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 /** Client pre-check only — the server re-validates from magic bytes. */
 const PHOTO_CLIENT_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -88,8 +96,9 @@ function fmtDate(iso: string, locale: string): string {
 
 /**
  * Step 1 — CV profile auto-synced from the Bewerbung Scanner (`/bewerbung-scanner`),
- * application target mode (`Ausbildung` vs. `Arbeit`), optional profile photo,
- * and global signature.
+ * application target mode (`Ausbildung` vs. `Arbeit`), attachment delivery format
+ * (`separate` vs. `merged` single PDF with optional Deckblatt upload), optional
+ * profile photo, and global signature.
  *
  * Single source of truth: users fill in their detailed CV data ONCE on
  * `/bewerbung-scanner`; Step 1 loads it automatically with zero duplicate form
@@ -107,19 +116,92 @@ export function Step1Cv() {
     setApplicationMode,
     applyingFromAbroad = false,
     setApplyingFromAbroad,
+    attachmentBundleMode = "separate",
+    setAttachmentBundleMode,
   } = useAutoBewerb();
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const photoInput = useRef<HTMLInputElement>(null);
   const photoReplaceInput = useRef<HTMLInputElement>(null);
+  const deckblattInput = useRef<HTMLInputElement>(null);
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [confirmPhotoRemove, setConfirmPhotoRemove] = useState(false);
   const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [deckblattBusy, setDeckblattBusy] = useState(false);
+  const [deckblattError, setDeckblattError] = useState<string | null>(null);
 
   const profile = ws.profile;
   const extracted = profile?.extracted ?? null;
+  const deckblattAttachments = ws.attachments.filter(isDeckblattAttachment);
+  const currentDeckblatt = deckblattAttachments[deckblattAttachments.length - 1] ?? null;
+
+  // --- optional Deckblatt upload (ONLY used & visible in merged PDF mode) --
+  const onDeckblattFile = async (file: File | undefined | null) => {
+    if (!file) return;
+    setDeckblattError(null);
+    setDeckblattBusy(true);
+    try {
+      const optimized = await optimizeSupportingDocument(file);
+      const previousIds = deckblattAttachments.map((a) => a.id);
+      const fd = new FormData();
+      fd.append("file", optimized.file);
+      fd.append("category", "deckblatt");
+      const res = await fetch("/api/auto-bewerb/upload-document", { method: "POST", body: fd });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; attachment?: { id?: string } };
+      if (!res.ok) {
+        setDeckblattError(data.error ?? t("autoBewerb.uploadError"));
+        return;
+      }
+      // Replace mode: clean up any older deckblatt attachment so only the
+      // newest Deckblatt is merged as Page 1 (zero duplicate storage rows).
+      const newId = data.attachment?.id;
+      for (const oldId of previousIds) {
+        if (oldId && oldId !== newId) {
+          await fetch("/api/auto-bewerb/upload-document", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ attachmentId: oldId }),
+          }).catch(() => undefined);
+        }
+      }
+      await refresh();
+      notify("success", t("autoBewerb.saved"));
+    } catch {
+      setDeckblattError(t("autoBewerb.uploadError"));
+    } finally {
+      setDeckblattBusy(false);
+      if (deckblattInput.current) deckblattInput.current.value = "";
+    }
+  };
+
+  const onDeckblattRemove = async () => {
+    const ids = deckblattAttachments.map((a) => a.id);
+    if (ids.length === 0) return;
+    setDeckblattBusy(true);
+    setDeckblattError(null);
+    patchWs?.((prev) => ({
+      ...prev,
+      attachments: prev.attachments.filter((a) => !isDeckblattAttachment(a)),
+    }));
+    try {
+      for (const id of ids) {
+        await fetch("/api/auto-bewerb/upload-document", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ attachmentId: id }),
+        });
+      }
+      notify("success", t("autoBewerb.saved"));
+      void refresh(true);
+    } catch {
+      notify("error", t("autoBewerb.saveError"));
+      void refresh(true);
+    } finally {
+      setDeckblattBusy(false);
+    }
+  };
 
   // --- profile photo (optional — the workflow continues without one) ------
   const photo = ws.photo;
@@ -182,6 +264,7 @@ export function Step1Cv() {
     <div className="space-y-5">
       <input ref={photoInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
       <input ref={photoReplaceInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
+      <input ref={deckblattInput} type="file" accept={DECKBLATT_ACCEPT} className="hidden" onChange={(e) => void onDeckblattFile(e.target.files?.[0])} />
 
       {/* Application target switcher: Ausbildung vs. regular Job (Arbeit) */}
       <SectionCard
@@ -249,6 +332,160 @@ export function Step1Cv() {
             </span>
           </span>
         </label>
+
+        {/* Sending attachment format: Separate files vs. Single merged German Bewerbungsmappe PDF */}
+        <div className="mt-4 rounded-2xl border border-line bg-surface/90 p-3.5 sm:p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                <FileStack size={14} className="shrink-0 text-accent" />
+                {t("autoBewerb.bundleModeTitle")}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-4 text-muted">
+                {attachmentBundleMode === "merged"
+                  ? t("autoBewerb.bundleModeMergedHint")
+                  : t("autoBewerb.bundleModeSeparateHint")}
+              </p>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={t("autoBewerb.bundleModeTitle")}
+              className="inline-grid w-full shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface-2 p-1 sm:w-auto"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={attachmentBundleMode === "separate"}
+                onClick={() => setAttachmentBundleMode?.("separate")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
+                  attachmentBundleMode === "separate"
+                    ? "bg-accent text-white shadow-sm"
+                    : "text-ink-soft hover:bg-surface hover:text-ink"
+                }`}
+              >
+                <Files size={14} />
+                <span>{t("autoBewerb.bundleModeSeparate")}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={attachmentBundleMode === "merged"}
+                onClick={() => setAttachmentBundleMode?.("merged")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
+                  attachmentBundleMode === "merged"
+                    ? "bg-accent text-white shadow-sm"
+                    : "text-ink-soft hover:bg-surface hover:text-ink"
+                }`}
+              >
+                <FileStack size={14} />
+                <span>{t("autoBewerb.bundleModeMerged")}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* ONLY shown when the user selects Unified Single PDF mode */}
+          {attachmentBundleMode === "merged" && (
+            <div className="mt-3.5 space-y-3 border-t border-line pt-3.5">
+              {/* Visual German order strip */}
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                <span className="text-muted">{t("autoBewerb.bundleOrderLabel")}:</span>
+                {[
+                  `1. ${t("autoBewerb.bundleSecDeckblatt")}`,
+                  `2. ${t("autoBewerb.bundleSecCv")}`,
+                  `3. ${t("autoBewerb.bundleSecLetter")}`,
+                  `4. ${t("autoBewerb.bundleSecZeugnisse")}`,
+                  `5. ${t("autoBewerb.bundleSecSprach")}`,
+                ].map((label) => (
+                  <span
+                    key={label}
+                    className="rounded-full border border-accent/25 bg-accent-soft/45 px-2.5 py-0.5 text-ink-soft"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+
+              {/* Dedicated Deckblatt upload slot (exclusive to merged mode) */}
+              <div className="rounded-2xl border border-dashed border-accent/35 bg-accent-soft/15 p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                      <Sparkles size={13} className="shrink-0 text-accent" />
+                      {t("autoBewerb.deckblattUploadTitle")}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-4 text-muted">
+                      {t("autoBewerb.deckblattUploadHint")}
+                    </p>
+                  </div>
+                  <Link
+                    href="/dashboard/deckblatt"
+                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                  >
+                    {t("autoBewerb.deckblattStudioLink")}
+                    <ArrowUpRight size={12} />
+                  </Link>
+                </div>
+
+                {currentDeckblatt ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-surface px-3 py-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <FileText size={15} className="shrink-0 text-success" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-ink">
+                          {currentDeckblatt.display_name}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          {fmtSize(currentDeckblatt.size_bytes)} · {t("autoBewerb.deckblattReadyTag")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={deckblattBusy}
+                        onClick={() => deckblattInput.current?.click()}
+                      >
+                        <RefreshCw size={12} />
+                        {t("autoBewerb.deckblattReplaceButton")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={deckblattBusy}
+                        onClick={() => void onDeckblattRemove()}
+                        aria-label={t("autoBewerb.deckblattRemoveButton")}
+                      >
+                        <Trash2 size={13} />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={deckblattBusy}
+                      onClick={() => deckblattInput.current?.click()}
+                    >
+                      <FilePlus2 size={14} />
+                      {deckblattBusy
+                        ? t("autoBewerb.uploading")
+                        : t("autoBewerb.deckblattUploadButton")}
+                    </Button>
+                    <span className="text-[11px] text-muted">
+                      {t("autoBewerb.deckblattFormatHint")}
+                    </span>
+                  </div>
+                )}
+
+                {deckblattError && (
+                  <p className="mt-2 text-xs font-semibold text-danger">{deckblattError}</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </SectionCard>
 
       {/* CV Profile status — linked directly to /bewerbung-scanner */}

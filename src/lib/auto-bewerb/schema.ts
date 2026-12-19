@@ -235,6 +235,7 @@ export const AUTO_BEWERB_EMAIL_DEFAULT_BODY = [
 // ---------------------------------------------------------------------------
 
 export const AUTO_BEWERB_DOC_CATEGORIES = [
+  "deckblatt",
   "school_certificate",
   "professional_qualification",
   "language_certificate",
@@ -242,6 +243,7 @@ export const AUTO_BEWERB_DOC_CATEGORIES = [
   "other",
 ] as const;
 export type AutoBewerbDocCategory = (typeof AUTO_BEWERB_DOC_CATEGORIES)[number];
+export type { AttachmentBundleMode } from "./pdf-bundle";
 
 // ---------------------------------------------------------------------------
 // Row types (mirror the migration columns; the DB is the source of truth)
@@ -423,6 +425,7 @@ export interface AutoBewerbBatchSnapshot {
   attachCv: boolean;
   attachLetter: boolean;
   sharedDocs: string[];
+  bundleMode?: "separate" | "merged";
 }
 
 export interface AutoBewerbBatchRow {

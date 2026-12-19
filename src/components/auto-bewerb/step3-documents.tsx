@@ -10,6 +10,7 @@ import {
   evaluateAttachmentWeight,
   optimizeSupportingDocument,
 } from "@/lib/auto-bewerb/document-compress";
+import { isDeckblattAttachment } from "@/lib/auto-bewerb/pdf-bundle";
 import { Note, SectionCard, useAutoBewerb } from "./shared";
 
 const CATEGORY_KEYS: Record<string, string> = {
@@ -55,9 +56,15 @@ export function Step3Documents() {
   const [busy, setBusy] = useState(false);
 
   const uploading = uploadPhase !== "idle";
-  const weightStatus = useMemo(
-    () => evaluateAttachmentWeight(ws.attachments),
+  // Deckblatt files belong exclusively to the Step-1 unified-PDF uploader and
+  // are never mixed into Step 3's regular supporting-document library.
+  const regularAttachments = useMemo(
+    () => ws.attachments.filter((a) => !isDeckblattAttachment(a)),
     [ws.attachments],
+  );
+  const weightStatus = useMemo(
+    () => evaluateAttachmentWeight(regularAttachments),
+    [regularAttachments],
   );
 
   const uploadOne = async (file: File, categoryValue: string) => {
@@ -229,7 +236,7 @@ export function Step3Documents() {
           </div>
         )}
 
-        {ws.attachments.length === 0 ? (
+        {regularAttachments.length === 0 ? (
           <div className="mt-4">
             <EmptyState title={t("autoBewerb.noDocs")} body={t("autoBewerb.noDocsBody")} illustration={<Paperclip size={30} strokeWidth={1.6} />} className="py-10" />
           </div>
@@ -273,7 +280,7 @@ export function Step3Documents() {
             </div>
 
             <ul className="mt-4 divide-y divide-line">
-              {ws.attachments.map((a) => (
+              {regularAttachments.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-muted">
                     <Paperclip size={15} />

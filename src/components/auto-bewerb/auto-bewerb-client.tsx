@@ -101,6 +101,7 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       : "ausbildung",
   );
   const [applyingFromAbroad, setApplyingFromAbroadState] = useState(false);
+  const [attachmentBundleMode, setAttachmentBundleModeState] = useState<"separate" | "merged">("separate");
 
   const notify = useCallback((kind: ToastKind, text: string) => {
     setToast({ kind, text });
@@ -151,7 +152,7 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setWs((prev) => updater(prev));
   }, []);
 
-  // Restore last active step + local application mode & abroad flag.
+  // Restore last active step + local application mode, abroad flag, and PDF bundle mode.
   // Runs in a microtask callback (not synchronously in effect body) to avoid cascading renders.
   const initialStoredTarget = initial.profile?.extracted?.preferences?.target ?? null;
   useEffect(() => {
@@ -173,6 +174,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
         if (savedAbroad === "1") {
           setApplyingFromAbroadState(true);
         }
+        const savedBundleMode = window.localStorage.getItem("auto-bewerb:bundle-mode");
+        if (savedBundleMode === "merged" || savedBundleMode === "separate") {
+          setAttachmentBundleModeState(savedBundleMode);
+        }
       } catch {
         /* storage unavailable */
       }
@@ -186,6 +191,15 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     setApplyingFromAbroadState(value);
     try {
       window.localStorage.setItem("auto-bewerb:applying-from-abroad", value ? "1" : "0");
+    } catch {
+      /* localStorage unavailable */
+    }
+  }, []);
+
+  const setAttachmentBundleMode = useCallback((mode: "separate" | "merged") => {
+    setAttachmentBundleModeState(mode);
+    try {
+      window.localStorage.setItem("auto-bewerb:bundle-mode", mode);
     } catch {
       /* localStorage unavailable */
     }
@@ -315,8 +329,10 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       setApplicationMode,
       applyingFromAbroad,
       setApplyingFromAbroad,
+      attachmentBundleMode,
+      setAttachmentBundleMode,
     }),
-    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs, applicationMode, setApplicationMode, applyingFromAbroad, setApplyingFromAbroad],
+    [ws, refresh, step, goToStep, toast, notify, dismissToast, syncing, effectiveCompanyId, selectCompany, drafts, setDraft, patchWs, applicationMode, setApplicationMode, applyingFromAbroad, setApplyingFromAbroad, attachmentBundleMode, setAttachmentBundleMode],
   );
 
   // SETUP PENDING: the database is not ready. Be honest about WHY —

@@ -11,6 +11,7 @@ import {
   Circle,
   Clock,
   Download,
+  FileStack,
   FileText,
   List,
   Loader2,
@@ -42,6 +43,12 @@ import type {
 } from "@/lib/auto-bewerb/engine";
 import { windowLabel } from "@/lib/auto-bewerb/sending-window";
 import { buildSendHistoryCsv } from "@/lib/auto-bewerb/send-history-csv";
+import {
+  filterAttachmentsForBundleMode,
+  isMergeableIntoPdf,
+  mergedBundlePdfFilename,
+  orderAttachmentsForMergedBundle,
+} from "@/lib/auto-bewerb/pdf-bundle";
 import {
   estimateBatchDurationMinutes,
   evaluateDeliverabilityShield,
@@ -139,7 +146,9 @@ function StatTile({
 }
 
 export function Step7Review() {
-  const { ws, refresh, notify, goToStep, patchWs } = useAutoBewerb();
+  const { ws, refresh, notify, goToStep, patchWs, attachmentBundleMode = "separate" } = useAutoBewerb();
+  const isMergedBundle = attachmentBundleMode === "merged";
+  const activeSharedAttachments = filterAttachmentsForBundleMode(ws.attachments, attachmentBundleMode);
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -397,9 +406,35 @@ export function Step7Review() {
     return out;
   };
 
+  const mergedSectionsFor = (v: AutoBewerbCompanyView): string[] => {
+    const cfg = emailCfg(v);
+    const buckets = orderAttachmentsForMergedBundle(activeSharedAttachments);
+    const out: string[] = [];
+    if (buckets.deckblatt.some((a) => isMergeableIntoPdf(a.mime_type))) {
+      out.push(t("autoBewerb.bundleSecDeckblatt"));
+    }
+    if (cfg.attachCv && v.cv) out.push(t("autoBewerb.bundleSecCv"));
+    if (cfg.attachLetter && v.letter) out.push(t("autoBewerb.bundleSecLetter"));
+    if (buckets.zeugnisse.some((a) => isMergeableIntoPdf(a.mime_type))) {
+      out.push(t("autoBewerb.bundleSecZeugnisse"));
+    }
+    if (buckets.sprachzertifikat.some((a) => isMergeableIntoPdf(a.mime_type))) {
+      out.push(t("autoBewerb.bundleSecSprach"));
+    }
+    return out;
+  };
+
+  const mergedPdfNameFor = (v?: AutoBewerbCompanyView): string =>
+    mergedBundlePdfFilename(ws.candidateName || v?.cv?.personal.fullName);
+
   const attachmentCount = (v: AutoBewerbCompanyView): number => {
     const cfg = emailCfg(v);
-    let n = ws.attachments.length;
+    if (isMergedBundle) {
+      const hasMergedPdf = mergedSectionsFor(v).length > 0 ? 1 : 0;
+      const extraNonPdf = activeSharedAttachments.filter((a) => !isMergeableIntoPdf(a.mime_type)).length;
+      return hasMergedPdf + extraNonPdf;
+    }
+    let n = activeSharedAttachments.length;
     if (cfg.attachCv && v.cv) n += 1;
     if (cfg.attachLetter && v.letter) n += 1;
     return n;
@@ -645,7 +680,10 @@ export function Step7Review() {
   const submitBatch = (
     ids: string[],
     schedule: AutoBewerbScheduleInput | null,
-  ) => createBatchAction(ids, schedule, true);
+  ) =>
+    isMergedBundle
+      ? createBatchAction(ids, schedule, true, undefined, "merged")
+      : createBatchAction(ids, schedule, true);
 
   const doSend = async () => {
     setSending(true);
@@ -657,7 +695,9 @@ export function Step7Review() {
       else handleBatchError(res.code, "errors" in res ? res.errors : undefined);
     } else {
       const inputs = selectedViews.map((v) => ({ companyId: v.company.id, confirmed: true }));
-      const res = await sendCompaniesAction(inputs);
+      const res = isMergedBundle
+        ? await sendCompaniesAction(inputs, "merged")
+        : await sendCompaniesAction(inputs);
       setSending(false);
       if (res.ok) {
         recordImmediateSentItems(res.value);
@@ -695,7 +735,10 @@ export function Step7Review() {
       });
       return;
     }
-    void scheduleCompaniesAction(Array.from(selection), formData).then((res) => {
+    const schedulePromise = isMergedBundle
+      ? scheduleCompaniesAction(Array.from(selection), formData, "merged")
+      : scheduleCompaniesAction(Array.from(selection), formData);
+    void schedulePromise.then((res) => {
       setScheduling(false);
       if (res.ok) {
         setResults(res.value);
@@ -710,7 +753,7 @@ export function Step7Review() {
   };
 
   const shieldViews = selectedViews.length > 0 ? selectedViews : selectableViews;
-  const sharedAttachmentBytes = ws.attachments.reduce(
+  const sharedAttachmentBytes = activeSharedAttachments.reduce(
     (sum, att) => sum + (Number(att.size_bytes) || 0),
     0,
   );
@@ -1088,7 +1131,11 @@ export function Step7Review() {
                             )}
 
                             <span className="inline-flex items-center gap-1">
-                              <Paperclip size={11} aria-hidden="true" />
+                              {isMergedBundle ? (
+                                <FileStack size={11} className="text-accent" aria-hidden="true" />
+                              ) : (
+                                <Paperclip size={11} aria-hidden="true" />
+                              )}
                               {attachmentCount(v)}
                             </span>
 
@@ -1099,13 +1146,20 @@ export function Step7Review() {
                               </span>
                             </span>
 
-                            {ws.attachments.length > 0 && (
-                              <span className="min-w-0 max-w-[200px] truncate">
-                                <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
-                                <span className="text-ink-soft">
-                                  {ws.attachments.map((a) => a.display_name).join(", ")}
-                                </span>
+                            {isMergedBundle ? (
+                              <span className="inline-flex min-w-0 max-w-[240px] items-center gap-1 truncate rounded-full border border-accent/30 bg-accent-soft/40 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                                <FileStack size={10} className="shrink-0" />
+                                <span className="truncate">{mergedPdfNameFor(v)}</span>
                               </span>
+                            ) : (
+                              activeSharedAttachments.length > 0 && (
+                                <span className="min-w-0 max-w-[200px] truncate">
+                                  <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
+                                  <span className="text-ink-soft">
+                                    {activeSharedAttachments.map((a) => a.display_name).join(", ")}
+                                  </span>
+                                </span>
+                              )
                             )}
 
                             {r.scheduled_at && (
@@ -1797,12 +1851,24 @@ export function Step7Review() {
             <p className="text-ink-soft">
               {t("autoBewerb.previewAccount")}: <b>{emailCfg(selectedViews[0]).account?.email ?? t("autoBewerb.missingAccount")}</b>
             </p>
-            <p className="mt-1 flex items-center gap-1 text-muted">
-              <Paperclip size={11} />
-              {[emailCfg(selectedViews[0]).attachCv ? t("autoBewerb.attachCvPdf") : null, emailCfg(selectedViews[0]).attachLetter ? t("autoBewerb.attachLetterPdf") : null]
-                .filter(Boolean)
-                .join(", ") || t("autoBewerb.noAttachments")}
-              {ws.attachments.length > 0 && ` · ${t("autoBewerb.attachSharedDocs")} ${ws.attachments.map((a) => a.display_name).join(", ")}`}
+            <p className="mt-1 flex flex-wrap items-center gap-1 text-muted">
+              {isMergedBundle ? (
+                <>
+                  <FileStack size={11} className="shrink-0 text-accent" />
+                  <b className="text-ink-soft">{mergedPdfNameFor(selectedViews[0])}</b>
+                  {mergedSectionsFor(selectedViews[0]).length > 0 && (
+                    <span>({mergedSectionsFor(selectedViews[0]).join(" → ")})</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Paperclip size={11} />
+                  {[emailCfg(selectedViews[0]).attachCv ? t("autoBewerb.attachCvPdf") : null, emailCfg(selectedViews[0]).attachLetter ? t("autoBewerb.attachLetterPdf") : null]
+                    .filter(Boolean)
+                    .join(", ") || t("autoBewerb.noAttachments")}
+                  {activeSharedAttachments.length > 0 && ` · ${t("autoBewerb.attachSharedDocs")} ${activeSharedAttachments.map((a) => a.display_name).join(", ")}`}
+                </>
+              )}
             </p>
             <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-surface p-2 text-[11px] leading-4 text-ink-soft">
               {(() => {
@@ -1844,6 +1910,7 @@ export function Step7Review() {
           {readyViews.map((v) => {
             const { name, job } = companyLabel(v.company);
             const cfg = emailCfg(v);
+            const mergedSections = isMergedBundle ? mergedSectionsFor(v) : [];
             return (
               <div key={v.company.id} className="rounded-2xl border border-line bg-surface-2/40 p-3 text-xs">
                 <p className="font-bold text-ink">
@@ -1856,17 +1923,27 @@ export function Step7Review() {
                   {t("autoBewerb.subjectLabel")}: <b>{cfg.subject || t("autoBewerb.unavailable")}</b>
                 </p>
                 {/* This company's OWN application documents (exact filenames). */}
-                <p className="mt-0.5 flex items-center gap-1 text-muted">
-                  <Paperclip size={11} />
-                  {[cfg.attachCv && v.cv ? v.cvPdfName : null, cfg.attachLetter && v.letter ? v.letterPdfName : null]
-                    .filter(Boolean)
-                    .join(", ") || t("autoBewerb.noAttachments")}
-                </p>
-                {ws.attachments.length > 0 && (
-                  <p className="text-muted">
-                    <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
-                    {ws.attachments.map((a) => a.display_name).join(", ")}
+                {isMergedBundle ? (
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1 text-muted">
+                    <FileStack size={11} className="shrink-0 text-accent" />
+                    <b className="text-ink-soft">{mergedPdfNameFor(v)}</b>
+                    {mergedSections.length > 0 && <span>({mergedSections.join(" → ")})</span>}
                   </p>
+                ) : (
+                  <>
+                    <p className="mt-0.5 flex items-center gap-1 text-muted">
+                      <Paperclip size={11} />
+                      {[cfg.attachCv && v.cv ? v.cvPdfName : null, cfg.attachLetter && v.letter ? v.letterPdfName : null]
+                        .filter(Boolean)
+                        .join(", ") || t("autoBewerb.noAttachments")}
+                    </p>
+                    {activeSharedAttachments.length > 0 && (
+                      <p className="text-muted">
+                        <span className="text-faint">{t("autoBewerb.attachSharedDocs")} </span>
+                        {activeSharedAttachments.map((a) => a.display_name).join(", ")}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             );

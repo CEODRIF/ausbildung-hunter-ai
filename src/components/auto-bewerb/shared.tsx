@@ -77,6 +77,9 @@ export interface AutoBewerbContextValue {
   /** Optional Step-1 flag: applicant is applying from outside Germany (adds dignified relocation readiness). */
   applyingFromAbroad?: boolean;
   setApplyingFromAbroad?: (value: boolean) => void;
+  /** Step-1 sending format choice: "separate" (default individual PDFs) vs "merged" (one ordered Bewerbungsmappe PDF). */
+  attachmentBundleMode?: "separate" | "merged";
+  setAttachmentBundleMode?: (mode: "separate" | "merged") => void;
 }
 
 export const AutoBewerbContext = createContext<AutoBewerbContextValue | null>(null);

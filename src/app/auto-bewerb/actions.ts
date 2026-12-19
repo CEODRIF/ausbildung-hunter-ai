@@ -545,6 +545,7 @@ export interface SendCompanyResult {
  *  individually confirmed (the caller verifies confirmed=true for each). */
 export async function sendCompaniesAction(
   inputs: SendCompanyInput[],
+  bundleMode?: "separate" | "merged",
 ): Promise<ActionResult<SendCompanyResult[]>> {
   const user = await requireActiveUserSession();
   if (!user) return unauthorized();
@@ -557,6 +558,8 @@ export async function sendCompaniesAction(
   const gate = await checkAutomationSendGate(user.id, inputs.length);
   if (!gate.ok) return gate;
 
+  const effectiveBundleMode = bundleMode === "merged" ? "merged" : "separate";
+  const sharedDocBytesCache = effectiveBundleMode === "merged" ? new Map<string, Uint8Array>() : undefined;
   const results: SendCompanyResult[] = [];
   const multi = inputs.length >= 2;
   for (const input of inputs) {
@@ -582,6 +585,8 @@ export async function sendCompaniesAction(
       companyId: input.companyId,
       schedule: input.schedule ?? null,
       enableAntiFingerprint: multi,
+      bundleMode: effectiveBundleMode,
+      sharedDocBytesCache,
     });
     if (reservedRunId) {
       if (res.ok) {
@@ -627,6 +632,7 @@ export async function createBatchAction(
   schedule: AutoBewerbScheduleInput | null,
   confirmed: boolean,
   pacingMode?: BatchPacingMode,
+  bundleMode?: "separate" | "merged",
 ): Promise<ActionResult<AutoBewerbBatchResult> | AutoBewerbBatchActionError> {
   const user = await requireActiveUserSession();
   if (!user) return unauthorized();
@@ -668,10 +674,12 @@ export async function createBatchAction(
   // Enforced platform-wide: users always get 12–25 s randomized human pacing
   // (or 35–75 s max shield) — the robotic 6 s option is never allowed for users.
   const effectiveMode = enforceSafeUserPacingMode(pacingMode);
+  const effectiveBundleMode = bundleMode === "merged" ? "merged" : "separate";
   const res = await createAutoBewerbBatch(user.id, {
     companyIds,
     schedule,
     pacingMode: effectiveMode,
+    bundleMode: effectiveBundleMode,
   });
   if (res.ok) {
     const acceptedCount = (res.items ?? []).filter((item) => item.ok).length;
@@ -752,6 +760,7 @@ export async function cancelBatchAction(batchId: string): Promise<ActionResult<{
 export async function scheduleCompaniesAction(
   companyIds: string[],
   formData: FormData,
+  bundleMode?: "separate" | "merged",
 ): Promise<ActionResult<SendCompanyResult[]>> {
   const user = await requireActiveUserSession();
   if (!user) return unauthorized();
@@ -764,6 +773,8 @@ export async function scheduleCompaniesAction(
   const gate = await checkAutomationSendGate(user.id, companyIds.length);
   if (!gate.ok) return gate;
 
+  const effectiveBundleMode = bundleMode === "merged" ? "merged" : "separate";
+  const sharedDocBytesCache = effectiveBundleMode === "merged" ? new Map<string, Uint8Array>() : undefined;
   const num = (k: string) => Number(formData.get(k) ?? 0);
   const schedule: AutoBewerbScheduleInput = {
     timeZone: String(formData.get("scheduleTimezone") ?? "Europe/Berlin"),
@@ -818,6 +829,8 @@ export async function scheduleCompaniesAction(
       companyId: r.id,
       schedule,
       enableAntiFingerprint: multi,
+      bundleMode: effectiveBundleMode,
+      sharedDocBytesCache,
       ...(offsetMs > 0 && scheduledBaseMs !== null
         ? {
             nextAttemptAt: new Date(scheduledBaseMs + offsetMs).toISOString(),
