@@ -167,7 +167,7 @@ const COMFORTABLE: Tier = {
   spaceBetween: 8.5, bulletTop: 1.4, bulletIndent: 13, bulletDash: 3,
   gridColGap: 24, gridRowGap: 2.2, gridBulletX: 3, gridTextIndent: 13,
   iconSize: 8.25, iconTextGap: 4.5, contactItemGap: 14,
-  photoW: 92, photoH: 115, photoGap: 18, photoRadius: 9, descGap: 1.5,
+  photoW: 108, photoH: 135, photoGap: 18, photoRadius: 9, descGap: 1.5,
 };
 
 const COMPACT: Tier = {
@@ -179,7 +179,7 @@ const COMPACT: Tier = {
   spaceBetween: 6.5, bulletTop: 1, bulletIndent: 12, bulletDash: 2.5,
   gridColGap: 20, gridRowGap: 1.5, gridBulletX: 2.5, gridTextIndent: 12,
   iconSize: 7.75, iconTextGap: 4, contactItemGap: 12,
-  photoW: 88, photoH: 110, photoGap: 16, photoRadius: 8.5, descGap: 1.25,
+  photoW: 100, photoH: 125, photoGap: 16, photoRadius: 8.5, descGap: 1.25,
 };
 
 const DENSE: Tier = {
@@ -191,7 +191,7 @@ const DENSE: Tier = {
   spaceBetween: 5, bulletTop: 0.7, bulletIndent: 11, bulletDash: 2,
   gridColGap: 16, gridRowGap: 0.8, gridBulletX: 2, gridTextIndent: 11,
   iconSize: 7, iconTextGap: 3.5, contactItemGap: 10,
-  photoW: 80, photoH: 100, photoGap: 14, photoRadius: 8, descGap: 1,
+  photoW: 90, photoH: 112, photoGap: 14, photoRadius: 8, descGap: 1,
 };
 
 const TIERS: readonly Tier[] = [COMFORTABLE, COMPACT, DENSE];

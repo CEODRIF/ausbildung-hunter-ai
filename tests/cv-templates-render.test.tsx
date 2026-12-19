@@ -180,12 +180,12 @@ describe("6 new CV template renderers (SSR smoke + visual signatures)", () => {
     expect(html).toContain("border-radius:50%");
   });
 
-  it("mint-modern: square portrait top-right, mint badges & dividers, split bottom row", () => {
+  it("mint-modern: large rounded portrait top-right, mint badges & dividers, split bottom row", () => {
     const html = render("mint-modern", SAMPLE_PHOTO);
     expect(html).toContain('data-cv-template="mint-modern"');
     expect(html).toContain("#3DD598");
     expect(html).toContain(`src="${SAMPLE_PHOTO}"`);
-    expect(html).toContain("width:88px;height:88px");
+    expect(html).toContain("width:118px;height:151px");
     expect(html).toContain("English");
     expect(html).toContain("Certified Sales Leadership Professional");
   });

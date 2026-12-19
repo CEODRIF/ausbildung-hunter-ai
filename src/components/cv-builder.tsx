@@ -698,11 +698,24 @@ export function CvBuilder({
     } catch {
       /* corrupt storage — start fresh */
     }
+    const cvHasBodyContent = (doc: CvDocument | null | undefined): boolean => {
+      if (!doc) return false;
+      if (doc.summary.trim().length > 0) return true;
+      if (doc.education.length > 0) return true;
+      if (doc.experience.length > 0) return true;
+      if (doc.skills.some((v) => v.trim().length > 0)) return true;
+      if (doc.languages.some((l) => l.language.trim().length > 0 || l.level.trim().length > 0)) return true;
+      if (doc.certificates.some((c) => c.name.trim().length > 0 || c.issuer.trim().length > 0)) return true;
+      if (doc.projects.some((p) => p.name.trim().length > 0 || p.description.trim().length > 0)) return true;
+      if (doc.interests.some((v) => v.trim().length > 0)) return true;
+      return false;
+    };
+
     let initial: CvDocument;
     let initialStarted: boolean;
     let autoLoadedFromScanner = false;
 
-    if (loaded && cvHasContent(loaded)) {
+    if (loaded && cvHasBodyContent(loaded)) {
       initial = loaded;
       // If the user uploaded a Bewerbungsfoto in Auto-Bewerb and their saved
       // CV doesn't have one yet, surface it automatically.
@@ -713,9 +726,35 @@ export function CvBuilder({
         };
       }
       initialStarted = true;
-    } else if (initialScannerCv && cvHasContent(initialScannerCv)) {
+    } else if (initialScannerCv && cvHasBodyContent(initialScannerCv)) {
       // User already filled their profile in /bewerbung-scanner → pre-load ALL
-      // sections + photo automatically so they never re-type manually!
+      // sections + photo automatically even if an older empty-body draft existed!
+      const baseScanner = sanitizeCvDocument(initialScannerCv) ?? initialScannerCv;
+      initial = {
+        ...baseScanner,
+        templateId: loaded?.templateId ?? baseScanner.templateId,
+        customization: loaded?.customization ?? baseScanner.customization,
+        personal: {
+          ...baseScanner.personal,
+          photo:
+            loaded?.personal.photo ??
+            baseScanner.personal.photo ??
+            initialScannerPhoto ??
+            null,
+        },
+      };
+      initialStarted = true;
+      autoLoadedFromScanner = true;
+    } else if (loaded && cvHasContent(loaded)) {
+      initial = loaded;
+      if (!initial.personal.photo && initialScannerPhoto) {
+        initial = {
+          ...initial,
+          personal: { ...initial.personal, photo: initialScannerPhoto },
+        };
+      }
+      initialStarted = true;
+    } else if (initialScannerCv && cvHasContent(initialScannerCv)) {
       initial = sanitizeCvDocument(initialScannerCv) ?? initialScannerCv;
       if (!initial.personal.photo && initialScannerPhoto) {
         initial = {

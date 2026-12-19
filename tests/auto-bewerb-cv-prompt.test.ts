@@ -362,9 +362,9 @@ describe("cv-pdf renderer — platform-resolved photo only", () => {
     // The photo sits in a FIXED box per density tier (92×115 / 88×110 /
     // 80×100 pt, 4:5) — consistent sizing, aspect preserved, never
     // stretched: the loader fits the image into the tier's box.
-    expect(renderer).toContain("photoW: 92, photoH: 115");
-    expect(renderer).toContain("photoW: 88, photoH: 110");
-    expect(renderer).toContain("photoW: 80, photoH: 100");
+    expect(renderer).toContain("photoW: 108, photoH: 135");
+    expect(renderer).toContain("photoW: 100, photoH: 125");
+    expect(renderer).toContain("photoW: 90, photoH: 112");
     expect(renderer).toContain("if (h > tier.photoH)");
   });
 });

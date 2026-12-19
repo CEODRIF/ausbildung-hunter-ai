@@ -73,7 +73,7 @@ const T1 = {
   sectionGap: 14, sectionPadT: 6.5, ruleTh: 1.1, bulletTop: 1.4, bulletIndent: 13, bulletDash: 3,
   gridColGap: 24, gridRowGap: 2.2, gridBulletX: 3, gridTextIndent: 13,
   iconSize: 8.25, iconTextGap: 4.5, contactItemGap: 14,
-  photoW: 92, photoH: 115, photoGap: 18,
+  photoW: 108, photoH: 135, photoGap: 18,
 };
 
 /** Baseline offset inside a line box (renderer's firstBaseline, 0.72 em ascent). */

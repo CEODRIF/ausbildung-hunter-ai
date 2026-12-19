@@ -187,7 +187,8 @@ function PortraitSlot({
           borderRadius: radius,
           overflow: "hidden",
           flexShrink: 0,
-          border: `1.5px solid ${accentBorder}`,
+          border: `2px solid ${accentBorder}`,
+          boxShadow: "0 6px 18px rgba(15, 23, 42, 0.12)",
           backgroundColor: "#f3f4f6",
         }}
       >
@@ -612,9 +613,13 @@ export function ClassicSerifTemplate({ cv, labels }: TemplateProps) {
         style={{
           position: "relative",
           textAlign: "center",
-          paddingRight: hasPhoto ? 86 : 0,
-          paddingLeft: hasPhoto ? 86 : 0,
-          marginBottom: 4,
+          paddingRight: hasPhoto ? 132 : 0,
+          paddingLeft: hasPhoto ? 132 : 0,
+          minHeight: hasPhoto ? 148 : undefined,
+          display: hasPhoto ? "flex" : undefined,
+          flexDirection: hasPhoto ? "column" : undefined,
+          justifyContent: hasPhoto ? "center" : undefined,
+          marginBottom: 8,
         }}
       >
         {hasPhoto ? (
@@ -622,8 +627,8 @@ export function ClassicSerifTemplate({ cv, labels }: TemplateProps) {
             <PortraitSlot
               cv={cv}
               s={s}
-              defaultShape="rounded"
-              defaultSize={72}
+              defaultShape="rounded-portrait"
+              defaultSize={114}
               accentBorder="#d4d4d8"
               showPlaceholder={false}
               documentTitle={labels.documentTitle}
@@ -893,8 +898,8 @@ export function ExecutiveSlateTemplate({ cv, labels }: TemplateProps) {
         <PortraitSlot
           cv={cv}
           s={s}
-          defaultShape="rounded"
-          defaultSize={76}
+          defaultShape="rounded-portrait"
+          defaultSize={116}
           accentBorder="#cbd5e1"
           showPlaceholder={false}
           documentTitle={labels.documentTitle}
@@ -1116,8 +1121,8 @@ export function BandSerifTemplate({ cv, labels }: TemplateProps) {
         <PortraitSlot
           cv={cv}
           s={s}
-          defaultShape="rounded"
-          defaultSize={76}
+          defaultShape="rounded-portrait"
+          defaultSize={116}
           accentBorder="#d4d4d8"
           showPlaceholder={false}
           documentTitle={labels.documentTitle}
@@ -1348,7 +1353,7 @@ export function NavyPhotoTemplate({ cv, labels }: TemplateProps) {
           cv={cv}
           s={s}
           defaultShape="circle"
-          defaultSize={82}
+          defaultSize={124}
           accentBorder="#bfdbfe"
           showPlaceholder
           documentTitle={labels.documentTitle}
@@ -1621,7 +1626,7 @@ export function BandPhotoTemplate({ cv, labels }: TemplateProps) {
           cv={cv}
           s={s}
           defaultShape="circle"
-          defaultSize={84}
+          defaultSize={124}
           accentBorder="#e5e7eb"
           showPlaceholder
           documentTitle={labels.documentTitle}
@@ -1658,7 +1663,7 @@ const MINT_MODERN_ID: TemplateIdentity = {
   leftRightMarginMm: 16,
   topBottomMarginMm: 14,
   sectionSpacing: 15,
-  photoShape: "square",
+  photoShape: "rounded-portrait",
 };
 
 export function MintModernTemplate({ cv, labels }: TemplateProps) {
@@ -1919,8 +1924,8 @@ export function MintModernTemplate({ cv, labels }: TemplateProps) {
         <PortraitSlot
           cv={cv}
           s={s}
-          defaultShape="square"
-          defaultSize={88}
+          defaultShape="rounded-portrait"
+          defaultSize={118}
           accentBorder="#e5e7eb"
           showPlaceholder
           documentTitle={labels.documentTitle}
