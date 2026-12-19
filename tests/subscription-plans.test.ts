@@ -57,17 +57,17 @@ const SPEC_TABLE: {
   ten: number | null;
   monthly: number | null;
 }[] = [
-  { feature: "ai_assistant", trial: 5, ten: 100, monthly: 200 },
-  { feature: "cover_letter", trial: 1, ten: 25, monthly: 50 },
-  { feature: "resume_ai", trial: 1, ten: 20, monthly: 60 },
+  { feature: "ai_assistant", trial: 15, ten: 100, monthly: 200 },
+  { feature: "cover_letter", trial: 3, ten: 25, monthly: 50 },
+  { feature: "resume_ai", trial: 3, ten: 20, monthly: 60 },
   { feature: "scanner", trial: 1, ten: 20, monthly: 60 },
-  { feature: "deckblatt", trial: 1, ten: 15, monthly: 30 },
-  { feature: "email_drafts", trial: 3, ten: 60, monthly: 120 },
-  { feature: "opportunity_search", trial: 5, ten: 150, monthly: 300 },
-  { feature: "saved_opportunities", trial: 3, ten: 200, monthly: 500 },
-  { feature: "saved_applications", trial: 3, ten: 200, monthly: 500 },
+  { feature: "deckblatt", trial: 5, ten: 15, monthly: 30 },
+  { feature: "email_drafts", trial: 10, ten: 60, monthly: 120 },
+  { feature: "opportunity_search", trial: 50, ten: 150, monthly: 300 },
+  { feature: "saved_opportunities", trial: 20, ten: 200, monthly: 500 },
+  { feature: "saved_applications", trial: 20, ten: 200, monthly: 500 },
   { feature: "salary_calculator", trial: null, ten: null, monthly: null },
-  { feature: "automation", trial: 0, ten: 100, monthly: 250 },
+  { feature: "automation", trial: 5, ten: 100, monthly: 250 },
   { feature: "upload", trial: 2, ten: 15, monthly: 15 },
 ];
 
@@ -114,7 +114,7 @@ describe("plan catalog and guards", () => {
       free: "Free",
       plus: "Plus",
       pro: "Pro",
-      trial: "Trial",
+      trial: "Free unlimited",
       premium_10d: "Premium 10 Days",
       premium_monthly: "Premium Monthly",
     });
@@ -129,13 +129,13 @@ describe("plan catalog and guards", () => {
 });
 
 describe("prices, durations, and legacy counters", () => {
-  it("trial: $0, exactly 72 hours, no card, not a permanent free tier", () => {
+  it("trial (Free unlimited): $0, forever (duration none), no card, 5 emails/day", () => {
     const p = COMMERCIAL_PLANS.trial;
     expect(p.priceCents).toBe(0);
-    expect(p.duration).toEqual({ kind: "fixed_hours", hours: 72 });
+    expect(p.duration).toEqual({ kind: "none" });
     expect(p.isCommercial).toBe(false);
-    expect(p.emailsPerDay).toBe(3);
-    expect(p.aiRequestsPerDay).toBe(5);
+    expect(p.emailsPerDay).toBe(5);
+    expect(p.aiRequestsPerDay).toBe(15);
   });
 
   it("premium_10d: $10, exactly 10 days, commercial", () => {
@@ -214,12 +214,10 @@ describe("quota kinds (reset semantics per feature)", () => {
 });
 
 describe("period math (the only place start+duration becomes an end)", () => {
-  it("trial is exactly 72 hours", () => {
+  it("trial (Free unlimited) is unbounded (forever -> null)", () => {
     const start = Date.parse("2026-10-14T09:15:00.000Z");
-    expect(computePeriodEnd(start, COMMERCIAL_PLANS.trial.duration)).toBe(
-      Date.parse("2026-10-17T09:15:00.000Z"),
-    );
-    expect(periodDays(start, COMMERCIAL_PLANS.trial.duration)).toBe(3);
+    expect(computePeriodEnd(start, COMMERCIAL_PLANS.trial.duration)).toBeNull();
+    expect(periodDays(start, COMMERCIAL_PLANS.trial.duration)).toBeNull();
   });
 
   it("premium_10d is exactly 10 days", () => {
@@ -273,14 +271,13 @@ describe("period math (the only place start+duration becomes an end)", () => {
 describe("marketing copy (spec-mandated strings)", () => {
   it("trial offer", () => {
     const m = COMMERCIAL_PLANS.trial.marketing;
-    expect(m.title).toBe("Free for 3 Days");
-    expect(m.bullets).toEqual([
-      "72 hours from activation",
-      "Limited AI and document processing",
-      "No Application Automation",
-      "No card required",
-      "One trial per eligible account",
-    ]);
+    expect(m.title).toBe("Free unlimited");
+    expect(m.bullets).toContain(
+      "Auto-Bewerb Center: 5 applications & emails/day via Gmail & Outlook",
+    );
+    expect(m.bullets).toContain(
+      "No card required — connect Gmail or Outlook freely",
+    );
   });
 
   it("premium 10 days offer", () => {

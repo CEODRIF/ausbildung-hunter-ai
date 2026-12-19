@@ -786,26 +786,32 @@ describe("checkFeature — trial", () => {
     plan: commercialRow("trial"),
   };
 
-  it("active trial: AI is metered at 5/day and automation is disabled", async () => {
+  it("active trial: AI is metered at 15/day and automation is metered at 5/day", async () => {
     setup({
       ...trialBase,
-      meters: { ai_assistant: { used: 5, resets_at: null } },
+      meters: {
+        ai_assistant: { used: 15, resets_at: null },
+        automation: { used: 2, resets_at: null },
+      },
     });
     const ai = await checkFeature(USER, "ai_assistant", NOW);
     expect(ai).toMatchObject({
       allowed: false,
       reason: "quota_exhausted",
       planId: "trial",
-      limit: 5,
-      used: 5,
+      limit: 15,
+      used: 15,
       remaining: 0,
     });
 
     const auto = await checkFeature(USER, "automation", NOW);
     expect(auto).toMatchObject({
-      allowed: false,
-      reason: "feature_disabled",
-      limit: 0,
+      allowed: true,
+      reason: "ok",
+      planId: "trial",
+      limit: 5,
+      used: 2,
+      remaining: 3,
     });
   });
 
@@ -859,9 +865,9 @@ describe("checkFeature — trial", () => {
       allowed: true,
       reason: "ok",
       planId: "trial",
-      limit: 5,
+      limit: 15,
       used: 0,
-      remaining: 5,
+      remaining: 15,
     });
   });
 
@@ -1241,18 +1247,37 @@ describe("reserveFeatureOp", () => {
     expect(queryCalls(admin.calls, "subscriptions")).toHaveLength(1);
   });
 
-  it("trial: automation is 'feature_disabled' before any meter call", async () => {
+  it("trial: automation reserves quota (5/day) via RPC, while an explicit 0-limit feature returns 'feature_disabled' before any meter call", async () => {
     const { admin } = setup({
       sub: subRow({
         plan: "trial",
         start: "2026-10-14T00:00:00.000Z",
-        end: "2026-10-17T00:00:00.000Z",
+        end: null,
       }),
       plan: commercialRow("trial"),
+      rpc: {
+        reserve_feature_op: {
+          data: [{ status: "reserved", used: 1, remaining: 4 }],
+        },
+      },
     });
     const result = await reserveFeatureOp(USER, "automation", RUN, NOW);
-    expect(result).toEqual({ outcome: "feature_disabled" });
-    expect(rpcCalls(admin.calls, "reserve_feature_op")).toHaveLength(0);
+    expect(result).toEqual({ outcome: "reserved" });
+    expect(rpcCalls(admin.calls, "reserve_feature_op")).toHaveLength(1);
+
+    const zeroPlan = commercialRow("trial");
+    zeroPlan.feature_limits = { ...zeroPlan.feature_limits, automation: 0 };
+    const { admin: adminZero } = setup({
+      sub: subRow({
+        plan: "trial",
+        start: "2026-10-14T00:00:00.000Z",
+        end: null,
+      }),
+      plan: zeroPlan,
+    });
+    const blocked = await reserveFeatureOp(USER, "automation", RUN, NOW);
+    expect(blocked).toEqual({ outcome: "feature_disabled" });
+    expect(rpcCalls(adminZero.calls, "reserve_feature_op")).toHaveLength(0);
   });
 
   it("generic (monthly cover letter): 'reserved' with exact server-side args", async () => {

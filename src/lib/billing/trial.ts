@@ -35,7 +35,7 @@ export type ActivateTrialOutcome =
       ok: true;
       status: "activated";
       periodStartMs: number;
-      periodEndMs: number;
+      periodEndMs: number | null;
       trialActivatedAtMs: number | null;
     }
   | {
@@ -52,7 +52,7 @@ export type ActivateTrialOutcome =
   | { ok: false; error: "invalid_input" | "failed" };
 
 /**
- * Activate the 72-hour trial for `userId` (server-resolved identity).
+ * Activate the Free unlimited plan for `userId` (server-resolved identity).
  *
  * `userId` must come from the server session — never from form data.
  */
@@ -87,8 +87,13 @@ export async function activateTrial(
   const status = obj.status;
   if (status === "activated") {
     const startMs = parseIsoUtcMs(obj.current_period_start);
-    const endMs = parseIsoUtcMs(obj.current_period_end);
-    if (startMs === null || endMs === null || endMs <= startMs) {
+    const rawEnd = obj.current_period_end;
+    const endMs = rawEnd === null || rawEnd === undefined ? null : parseIsoUtcMs(rawEnd);
+    const endMalformed =
+      rawEnd !== null &&
+      rawEnd !== undefined &&
+      (endMs === null || (startMs !== null && endMs <= startMs));
+    if (startMs === null || endMalformed) {
       // Malformed oracle output: do NOT surface as a successful activation.
       return { ok: false, error: "failed" };
     }

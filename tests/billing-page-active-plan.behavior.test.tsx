@@ -185,7 +185,7 @@ describe("active plan — Plus (admin-granted row plan='plus')", () => {
     expect(decodeURIComponent(monthlyWa!.href)).toContain("Premium Monthly");
     expect(decodeURIComponent(monthlyWa!.href)).toContain("a@test.invalid");
 
-    const trial = offerCard("Free for 3 Days");
+    const trial = offerCard("Free unlimited");
     expect(trial.className).not.toContain("border-success");
     // Trial still unused → the activation CTA is offered (server re-checks):
     expect(trial.textContent).toContain("billing.trial.cta");
@@ -261,7 +261,7 @@ describe("active plan — commercial rows map to themselves", () => {
         trialUsed: true,
       }),
     );
-    const card = offerCard("Free for 3 Days");
+    const card = offerCard("Free unlimited");
     expect(card.className).toContain("border-success");
     expect(card.textContent).toContain(t("billing.offers.yourActivePlan"));
     expect(card.textContent).toContain("5 hours left");
@@ -288,7 +288,7 @@ describe("no false active marks", () => {
       }),
     );
     for (const title of [
-      "Free for 3 Days",
+      "Free unlimited",
       "Premium 10 Days",
       "Premium Monthly",
     ]) {

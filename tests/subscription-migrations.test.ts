@@ -212,11 +212,45 @@ describe("billing_plans seed rows mirror COMMERCIAL_PLANS", () => {
     expect([...ids].sort()).toEqual([...COMMERCIAL_PLAN_IDS].sort());
   });
 
-  it("every seeded row matches the catalogue field by field", () => {
+  it("every seeded row matches the catalogue field by field (with Free unlimited forward migration for trial)", () => {
+    const freeUnlimitedSql = readFileSync(
+      resolve(
+        process.cwd(),
+        "supabase/migrations/20261227000000_free_unlimited_plan.sql",
+      ),
+      "utf8",
+    );
     for (const fields of parseSeedFields()) {
       expect(fields.length, "seed row must have exactly 9 fields").toBe(9);
       const id = unquoteLiteral(fields[0]);
       expect(isCommercialPlanId(id)).toBe(true);
+      if (id === "trial") {
+        const def = COMMERCIAL_PLANS.trial;
+        expect(freeUnlimitedSql).toContain(`label = '${def.label}'`);
+        expect(freeUnlimitedSql).toContain(`emails_per_day = ${def.emailsPerDay}`);
+        expect(freeUnlimitedSql).toContain(
+          `ai_requests_per_day = ${def.aiRequestsPerDay}`,
+        );
+        expect(freeUnlimitedSql).toContain(`duration_kind = '${def.duration.kind}'`);
+        expect(freeUnlimitedSql).toContain("duration_value = 0");
+        const match = freeUnlimitedSql.match(
+          /feature_limits\s*=\s*'(\{[^']+\})'::jsonb/,
+        );
+        expect(match, "trial feature_limits jsonb in 20261227").not.toBeNull();
+        const parsed = JSON.parse(match![1]) as Record<string, number | null>;
+        expect(Object.keys(parsed).sort()).toEqual(
+          Object.keys(FEATURE_QUOTA_KIND).sort(),
+        );
+        for (const key of Object.keys(FEATURE_QUOTA_KIND) as FeatureId[]) {
+          expect(parsed[key], `trial.feature_limits.${key}`).toBe(
+            def.featureLimits[key] ?? null,
+          );
+        }
+        expect(freeUnlimitedSql).toContain(
+          "trial_end := public.subscription_period_end(now_ts, 'none', 0);",
+        );
+        continue;
+      }
       const def: CommercialPlanDef = COMMERCIAL_PLANS[
         isCommercialPlanId(id) ? id : "trial"
       ];
@@ -255,7 +289,7 @@ describe("billing_plans seed rows mirror COMMERCIAL_PLANS", () => {
 
   it("spec prices/durations are what the spec says (USD cents)", () => {
     expect(COMMERCIAL_PLANS.trial.priceCents).toBe(0);
-    expect(COMMERCIAL_PLANS.trial.duration).toEqual({ kind: "fixed_hours", hours: 72 });
+    expect(COMMERCIAL_PLANS.trial.duration).toEqual({ kind: "none" });
     expect(COMMERCIAL_PLANS.premium_10d.priceCents).toBe(1000);
     expect(COMMERCIAL_PLANS.premium_10d.duration).toEqual({ kind: "fixed_days", days: 10 });
     expect(COMMERCIAL_PLANS.premium_monthly.priceCents).toBe(2000);

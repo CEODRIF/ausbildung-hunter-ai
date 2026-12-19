@@ -216,12 +216,29 @@ describe("activateTrial — RPC mapping", () => {
 });
 
 describe("activateTrial — malformed payloads fail closed (no fake activation)", () => {
-  it("fails when 'activated' is missing the period end", async () => {
+  it("accepts unbounded Free unlimited activation (current_period_end = null) and rejects malformed non-null period end", async () => {
+    const startIso = "2026-11-20T12:00:00.000Z";
     holder.admin = makeRpcAdmin(() => ({
       data: {
         status: "activated",
-        current_period_start: "2026-11-20T12:00:00.000Z",
+        current_period_start: startIso,
         current_period_end: null,
+        trial_activated_at: startIso,
+      },
+    }), calls);
+    expect(await activateTrial(USER)).toEqual({
+      ok: true,
+      status: "activated",
+      periodStartMs: Date.parse(startIso),
+      periodEndMs: null,
+      trialActivatedAtMs: Date.parse(startIso),
+    });
+
+    holder.admin = makeRpcAdmin(() => ({
+      data: {
+        status: "activated",
+        current_period_start: startIso,
+        current_period_end: "not-a-date",
       },
     }), calls);
     expect(await activateTrial(USER)).toEqual({ ok: false, error: "failed" });

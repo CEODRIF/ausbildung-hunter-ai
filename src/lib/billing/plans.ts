@@ -37,7 +37,7 @@ export const PLAN_LABELS: Record<PlanId, string> = {
   free: "Free",
   plus: "Plus",
   pro: "Pro",
-  trial: "Trial",
+  trial: "Free unlimited",
   premium_10d: "Premium 10 Days",
   premium_monthly: "Premium Monthly",
 };

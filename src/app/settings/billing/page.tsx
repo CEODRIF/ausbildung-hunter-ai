@@ -105,37 +105,40 @@ function buildPlanSpecs(
       fl.upload ?? UPLOAD_PLATFORM_CAP_MB,
       UPLOAD_PLATFORM_CAP_MB,
     );
+    const automationLimit = fl.automation ?? 5;
     return [
       {
-        text: t("billing.offers.specNoAutomation"),
-        included: false,
+        text: t("billing.offers.specTrialAutomation", {
+          limit: automationLimit,
+        }),
+        included: automationLimit > 0,
       },
       {
         text: t("billing.offers.specSearch", {
-          limit: fl.opportunity_search ?? 5,
+          limit: fl.opportunity_search ?? 50,
         }),
         included: true,
       },
       {
         text: t("billing.offers.specCoverLetter", {
-          limit: fl.cover_letter ?? 1,
+          limit: fl.cover_letter ?? 3,
         }),
         included: true,
       },
       {
         text: t("billing.offers.specCvAndScan", {
-          cv: fl.resume_ai ?? 1,
+          cv: fl.resume_ai ?? 3,
           scans: fl.scanner ?? 1,
         }),
         included: true,
       },
       {
-        text: t("billing.offers.specDeckblatt", { limit: fl.deckblatt ?? 1 }),
+        text: t("billing.offers.specDeckblatt", { limit: fl.deckblatt ?? 5 }),
         included: true,
       },
       {
         text: t("billing.offers.specSaved", {
-          limit: fl.saved_opportunities ?? 3,
+          limit: fl.saved_opportunities ?? 20,
         }),
         included: true,
       },
@@ -251,6 +254,8 @@ export default async function BillingSettingsPage() {
         return t("billing.offers.durationDays", { days: duration.days });
       case "calendar_month":
         return t("billing.offers.durationCalendarMonth");
+      case "none":
+        return t("billing.offers.durationForever");
       default:
         return "—";
     }
@@ -402,10 +407,12 @@ export default async function BillingSettingsPage() {
                 <p className="text-base font-extrabold text-ink">
                   {billing.planLabel}
                 </p>
-                {billing.status === "active" && billing.periodEndMs !== null && (
+                {billing.status === "active" && (
                   <p className="text-xs font-semibold text-success">
                     {t("billing.currentPlan.remaining")}:{" "}
-                    {remainingLabel(t, billing.periodEndMs)}
+                    {billing.periodEndMs === null
+                      ? t("billing.offers.durationForever")
+                      : remainingLabel(t, billing.periodEndMs)}
                   </p>
                 )}
               </div>
@@ -428,7 +435,9 @@ export default async function BillingSettingsPage() {
                   {t("billing.currentPlan.periodEnd")}
                 </dt>
                 <dd className="mt-0.5 text-xs font-bold text-ink">
-                  {formatDate(billing.periodEndMs)}
+                  {billing.status === "active" && billing.periodEndMs === null
+                    ? t("billing.offers.durationForever")
+                    : formatDate(billing.periodEndMs)}
                 </dd>
               </div>
               <div className="rounded-xl bg-surface-2/60 px-3 py-2">
@@ -437,7 +446,9 @@ export default async function BillingSettingsPage() {
                 </dt>
                 <dd className="mt-0.5 text-xs font-bold text-ink">
                   {billing.status === "active"
-                    ? remainingLabel(t, billing.periodEndMs)
+                    ? billing.periodEndMs === null
+                      ? t("billing.offers.durationForever")
+                      : remainingLabel(t, billing.periodEndMs)
                     : "—"}
                 </dd>
               </div>
@@ -558,13 +569,17 @@ export default async function BillingSettingsPage() {
                       <p className="text-muted">
                         {t("billing.currentPlan.periodEnd")}:{" "}
                         <span className="font-semibold text-ink">
-                          {formatDate(billing.periodEndMs)}
+                          {billing.periodEndMs === null
+                            ? t("billing.offers.durationForever")
+                            : formatDate(billing.periodEndMs)}
                         </span>
                       </p>
                       <p className="text-muted">
                         {t("billing.offers.remaining")}:{" "}
                         <span className="font-bold text-success">
-                          {remainingLabel(t, billing.periodEndMs)}
+                          {billing.periodEndMs === null
+                            ? t("billing.offers.durationForever")
+                            : remainingLabel(t, billing.periodEndMs)}
                         </span>
                       </p>
                     </div>

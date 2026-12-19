@@ -289,15 +289,15 @@ const de = {
       expiresAt: "Kauf gültig bis",
     },
     trial: {
-      cta: "3-Tage-Test starten",
+      cta: "Free unlimited aktivieren",
       ctaPending: "Wird aktiviert …",
       resultActivated:
-        "Dein 72-Stunden-Test ist aktiv. Er läuft automatisch aus — kein manuelles Deaktivieren nötig.",
+        "Dein kostenloser Plan (Free unlimited) ist jetzt dauerhaft aktiv — keine Bankkarte nötig.",
       resultTrialUsed:
-        "Dein Test wurde bereits genutzt. Ein Neustart ist nicht möglich.",
+        "Dein kostenloser Plan wurde bereits aktiviert. Ein Neustart ist nicht möglich.",
       resultPaidActive:
-        "Du hast bereits ein aktives kostenpflichtiges Abonnement — ein Test ist nicht nötig.",
-      error: "Der Test konnte nicht aktiviert werden. Bitte versuche es erneut.",
+        "Du hast bereits ein aktives kostenpflichtiges Abonnement — kein kostenloser Plan nötig.",
+      error: "Der kostenlose Plan konnte nicht aktiviert werden. Bitte versuche es erneut.",
     },
     currentPlan: {
       title: "Dein Abonnement",
@@ -341,6 +341,7 @@ const de = {
       remainingDays: "{days} Tage",
       remainingHours: "{hours} Stunden",
       choose: "Diesen Plan wählen",
+      durationForever: "für immer",
       durationHours: "{hours} Stunden",
       durationDays: "{days} Tage",
       durationCalendarMonth: "1 Kalendermonat",
@@ -355,13 +356,15 @@ const de = {
         "Vergleiche die genauen Tageslimits aller Pakete und aktiviere deinen Plan sofort per WhatsApp — ohne automatische Verlängerung.",
       bestValue: "Beliebteste Wahl",
       taglineTrial:
-        "72 Stunden kostenlos testen, um die Plattform ohne Karte kennenzulernen.",
+        "Kostenloser Zugang zur Plattform — ohne Bankkarte.",
       tagline10d:
         "Intensiver 10-Tage-Zugang — ideal für hunderte Bewerbungen in kurzer Zeit.",
       taglineMonthly:
         "Das Komplettpaket mit den höchsten Kontingenten für einen ganzen Monat.",
       specAutomation:
         "Auto-Bewerb Zentrale: bis zu {limit} Bewerbungen & E-Mails/Tag (Ausbildung & Arbeit) via Gmail & Outlook/Hotmail",
+      specTrialAutomation:
+        "Auto-Bewerb Zentrale & Massenversand: {limit} pro Tag",
       specNoAutomation:
         "Bewerbungs-Automatisierung (Auto-Bewerb) im Test nicht enthalten",
       specUnlimitedSearch:
@@ -372,12 +375,13 @@ const de = {
         "Bewerbung-Scanner: bis zu {scans} Durchläufe mit automatischer Profil-Übernahme",
       specSearch: "{limit} intelligente Stellen- & Ausbildungssuchen/Tag mit KI-Match",
       specCoverLetter: "{limit} DIN-5008-Anschreiben pro Tag",
-      specCvAndScan: "{cv} deutscher Lebenslauf + {scans} Bewerbung-Scanner",
+      specCvAndScan: "{cv} deutsche Lebensläufe + {scans} Bewerbung-Scanner",
       specDeckblatt:
         "Deckblatt Studio: {limit} Designs/Tag (20 Vorlagen für 10 Branchen, A4 PDF & PNG)",
       specSaved: "Bis zu {limit} gespeicherte Stellen & Bewerbungen",
       specUpload: "Dokumenten-Upload bis {mb} MB pro Datei",
-      specTrialOnce: "Ein kostenloser Test pro Konto — keine Karte erforderlich",
+      specTrialOnce:
+        "Einmalig kostenlos pro Konto — ohne Karte, inklusive Gmail- & Outlook-Verbindung",
       specNoAutoRenew: "Einmalige Freischaltung — keine automatische Verlängerung",
       orderWhatsApp: "Jetzt über WhatsApp bestellen",
       whatsappBannerTitle: "Direkte Bestellung & Sofort-Aktivierung per WhatsApp",
@@ -3095,15 +3099,15 @@ const en: Dict = {
       expiresAt: "Checkout valid until",
     },
     trial: {
-      cta: "Start 3-day trial",
+      cta: "Activate Free unlimited",
       ctaPending: "Activating …",
       resultActivated:
-        "Your 72-hour trial is active. It expires automatically — no manual deactivation needed.",
+        "Your Free unlimited plan is now active forever — no card required.",
       resultTrialUsed:
-        "Your trial has already been used. It cannot be restarted.",
+        "Your free plan has already been activated. It cannot be restarted.",
       resultPaidActive:
-        "You already have an active paid subscription — no trial is needed.",
-      error: "The trial could not be activated. Please try again.",
+        "You already have an active paid subscription — no free plan is needed.",
+      error: "The free plan could not be activated. Please try again.",
     },
     currentPlan: {
       title: "Your subscription",
@@ -3147,6 +3151,7 @@ const en: Dict = {
       remainingDays: "{days} days left",
       remainingHours: "{hours} hours left",
       choose: "Choose this plan",
+      durationForever: "for ever",
       durationHours: "{hours} hours",
       durationDays: "{days} days",
       durationCalendarMonth: "1 calendar month",
@@ -3160,11 +3165,13 @@ const en: Dict = {
       heroSubtitle:
         "Compare exact daily quotas across every plan and activate immediately via WhatsApp with zero automatic renewal.",
       bestValue: "Best value",
-      taglineTrial: "72 hours of free access to explore the platform — no card needed.",
+      taglineTrial: "Free access to the platform — no card required.",
       tagline10d: "Intensive 10-day sprint built for sending hundreds of applications fast.",
       taglineMonthly: "Our complete monthly package with the highest limits on every tool.",
       specAutomation:
         "Auto-Bewerb Center: up to {limit} applications & emails/day (Ausbildung & Jobs) via Gmail & Outlook/Hotmail",
+      specTrialAutomation:
+        "Auto-Bewerb Center & bulk sending: {limit} per day",
       specNoAutomation: "Bulk Application Automation (Auto-Bewerb) not included in trial",
       specUnlimitedSearch:
         "Unlimited German opportunity searches with Smart AI Match & direct-email filter",
@@ -3173,13 +3180,14 @@ const en: Dict = {
       specScannerOnly:
         "Bewerbung Scanner: up to {scans} runs with automatic profile autofill across all tools",
       specSearch: "{limit} smart job & Ausbildung searches per day with AI Match",
-      specCoverLetter: "{limit} German DIN 5008 cover letter per day",
-      specCvAndScan: "{cv} tailored German CV + {scans} Bewerbung Scanner run",
+      specCoverLetter: "{limit} German DIN 5008 cover letters per day",
+      specCvAndScan: "{cv} tailored German CVs + {scans} Bewerbung Scanner run",
       specDeckblatt:
         "Deckblatt Studio: {limit} designs/day (20 templates across 10 sectors, A4 PDF & PNG)",
       specSaved: "Save up to {limit} opportunities & applications",
       specUpload: "Document uploads up to {mb} MB per file",
-      specTrialOnce: "One free trial per eligible account — no card required",
+      specTrialOnce:
+        "One free activation per account — no card required, and you can connect Gmail or Outlook",
       specNoAutoRenew: "One-time activation — no automatic renewal",
       orderWhatsApp: "Order via WhatsApp",
       whatsappBannerTitle: "Fast direct purchase & activation via WhatsApp",
@@ -5843,16 +5851,16 @@ const fr: Dict = {
       expiresAt: "Paiement valide jusqu'à",
     },
     trial: {
-      cta: "Démarrer l'essai de 3 jours",
+      cta: "Activer Free unlimited",
       ctaPending: "Activation …",
       resultActivated:
-        "Votre essai de 72 heures est actif. Il expire automatiquement — aucune désactivation manuelle nécessaire.",
+        "Votre forfait gratuit (Free unlimited) est maintenant actif à vie — sans carte bancaire.",
       resultTrialUsed:
-        "Votre essai a déjà été utilisé. Il ne peut pas être relancé.",
+        "Votre forfait gratuit a déjà été activé. Il ne peut pas être relancé.",
       resultPaidActive:
-        "Vous avez déjà un abonnement payant actif — aucun essai n'est nécessaire.",
+        "Vous avez déjà un abonnement payant actif — aucun forfait gratuit n'est nécessaire.",
       error:
-        "L'essai n'a pas pu être activé. Veuillez réessayer.",
+        "Le forfait gratuit n'a pas pu être activé. Veuillez réessayer.",
     },
     currentPlan: {
       title: "Votre abonnement",
@@ -5897,6 +5905,7 @@ const fr: Dict = {
       remainingDays: "{days} j restants",
       remainingHours: "{hours} h restantes",
       choose: "Choisir ce plan",
+      durationForever: "à vie",
       durationHours: "{hours} heures",
       durationDays: "{days} jours",
       durationCalendarMonth: "1 mois calendaire",
@@ -5911,13 +5920,15 @@ const fr: Dict = {
         "Comparez les quotas exacts de chaque formule et activez votre abonnement immédiatement via WhatsApp, sans renouvellement automatique.",
       bestValue: "Meilleur choix",
       taglineTrial:
-        "72 heures gratuites pour découvrir la plateforme, sans carte bancaire.",
+        "Accès gratuit à la plateforme — sans carte bancaire.",
       tagline10d:
         "Accès intensif de 10 jours pour envoyer des centaines de candidatures rapidement.",
       taglineMonthly:
         "La formule complète avec les quotas les plus élevés pendant tout un mois.",
       specAutomation:
         "Auto-Bewerb : jusqu'à {limit} candidatures & e-mails/jour (Ausbildung & Travail) via Gmail et Outlook/Hotmail",
+      specTrialAutomation:
+        "Centre Auto-Bewerb & envoi groupé : {limit} par jour",
       specNoAutomation:
         "L'automatisation des candidatures (Auto-Bewerb) n'est pas incluse dans l'essai",
       specUnlimitedSearch:
@@ -5927,13 +5938,14 @@ const fr: Dict = {
       specScannerOnly:
         "Bewerbung Scanner : jusqu'à {scans} analyses avec pré-remplissage automatique du profil",
       specSearch: "{limit} recherches d'offres par jour avec score AI Match",
-      specCoverLetter: "{limit} lettre de motivation DIN 5008 par jour",
-      specCvAndScan: "{cv} CV allemand + {scans} analyse Bewerbung Scanner",
+      specCoverLetter: "{limit} lettres de motivation DIN 5008 par jour",
+      specCvAndScan: "{cv} CV allemands + {scans} analyse Bewerbung Scanner",
       specDeckblatt:
         "Deckblatt Studio : {limit} créations/jour (20 modèles pour 10 secteurs, export PDF & PNG)",
       specSaved: "Jusqu'à {limit} offres et candidatures enregistrées",
       specUpload: "Téléversement jusqu'à {mb} Mo par fichier",
-      specTrialOnce: "Un seul essai gratuit par compte — sans carte",
+      specTrialOnce:
+        "Activation gratuite unique par compte — sans carte, avec connexion Gmail ou Outlook",
       specNoAutoRenew: "Paiement unique — aucun renouvellement automatique",
       orderWhatsApp: "Commander via WhatsApp",
       whatsappBannerTitle: "Activation rapide et directe via WhatsApp",
@@ -8602,15 +8614,15 @@ const ar: Dict = {
       expiresAt: "صالحية العملية حتى",
     },
     trial: {
-      cta: "بدء التجربة لمدة 3 أيام",
+      cta: "تفعيل الباقة المجانية (Free unlimited)",
       ctaPending: "جارٍ التفعيل …",
       resultActivated:
-        "تجربتك لمدة 72 ساعة مفعّلة. تنتهي تلقائيًا — لا حاجة لأي إلغاء يدوي.",
+        "باقتك المجانية (Free unlimited) مفعّلة الآن إلى الأبد — بدون بطاقة بنكية.",
       resultTrialUsed:
-        "تم استخدام تجربتك مسبقًا. لا يمكن إعادة تشغيلها.",
+        "تم تفعيل الباقة المجانية لحسابك مسبقًا. لا يمكن إعادة تفعيلها.",
       resultPaidActive:
-        "لديك اشتراك مدفوع فعّال بالفعل — لا حاجة للتجربة.",
-      error: "تعذر تفعيل التجربة. يرجى المحاولة مرة أخرى.",
+        "لديك اشتراك مدفوع فعّال بالفعل — لا حاجة لتفعيل الباقة المجانية.",
+      error: "تعذر تفعيل الباقة المجانية. يرجى المحاولة مرة أخرى.",
     },
     currentPlan: {
       title: "اشتراكك",
@@ -8655,6 +8667,7 @@ const ar: Dict = {
       remainingDays: "متبقي {days} يومًا",
       remainingHours: "متبقي {hours} ساعة",
       choose: "اختر هذه الخطة",
+      durationForever: "for ever",
       durationHours: "{hours} ساعة",
       durationDays: "{days} أيام",
       durationCalendarMonth: "شهر تقويمي واحد",
@@ -8668,11 +8681,13 @@ const ar: Dict = {
       heroSubtitle:
         "قارن جميع الميزات والحدود اليومية الدقيقة لكل باقة، ثم فعّل باقتك فوراً عبر واتساب بدون تجديد تلقائي.",
       bestValue: "الأكثر اختياراً",
-      taglineTrial: "تجربة مجانية لمدة 72 ساعة لاستكشاف المنصة بدون بطاقة بنكية.",
+      taglineTrial: "تجربة مجانية للمنصة بدون بطاقة بنكية.",
       tagline10d: "مكثفة وسريعة — مثالية لإرسال مئات الطلبات خلال 10 أيام.",
       taglineMonthly: "الباقة الشاملة بأعلى حدود يومية لفرص قبول مضاعفة طوال الشهر.",
       specAutomation:
         "مركز التقديم التلقائي (Auto-Bewerb): حتى {limit} إيميل وطلب يومياً للتكوين المهني والعمل عبر Gmail و Outlook/Hotmail",
+      specTrialAutomation:
+        "مركز التقديم التلقائي والإرسال الجماعي (Auto-Bewerb) {limit} في اليوم",
       specNoAutomation:
         "مركز التقديم التلقائي والإرسال الجماعي (Auto-Bewerb) غير مشمول في التجربة",
       specUnlimitedSearch:
@@ -8688,7 +8703,8 @@ const ar: Dict = {
         "استوديو Deckblatt الاحترافي: {limit} تصميم يومياً (20 قالباً لـ 10 مجالات مع تصدير PDF و PNG)",
       specSaved: "حفظ حتى {limit} عرض وفرصة توظيف في حسابك",
       specUpload: "رفع مستندات حتى {mb} MB للملف الواحد",
-      specTrialOnce: "تجربة مجانية لمرة واحدة لكل حساب — بدون بطاقة",
+      specTrialOnce:
+        "تجربة مجانية لمرة واحدة لكل حساب — بدون بطاقة ويمكنك ربط حسابك Gmail أو Outlook",
       specNoAutoRenew: "دفعة واحدة فقط — بدون تجديد تلقائي أو اقتطاع مفاجئ",
       orderWhatsApp: "اشتري الآن عبر واتساب",
       whatsappBannerTitle: "طلب وشراء الباقة مباشرة عبر واتساب",
