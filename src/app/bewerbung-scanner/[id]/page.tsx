@@ -19,7 +19,7 @@ export default async function BewerbungScannerResultsPage({
   const [data, t] = await Promise.all([getScan(id), getServerT()]);
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-10">
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-5xl space-y-5">
         {query.bulk_deleted && (
           <p className="mb-4 rounded-2xl border border-success/25 bg-success-soft px-4 py-3 text-sm text-success">
             {t("account.bulkDeleted", { count: query.bulk_deleted })}

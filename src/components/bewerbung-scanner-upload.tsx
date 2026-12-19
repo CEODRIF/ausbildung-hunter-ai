@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ClipboardEdit, Sparkles } from "lucide-react";
+import { CheckCircle2, ClipboardEdit } from "lucide-react";
 import type { Profile } from "@/lib/auth";
 import type { ScanGoal } from "@/lib/bewerbung-scan-request";
 import type { CandidateProfile } from "@/lib/bewerbung-schema";
@@ -263,7 +263,7 @@ export function BewerbungScannerUpload({
               disabled={status === "analyzing"}
               className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-semibold text-white shadow-[0_8px_18px_rgba(var(--glow-accent-rgb),0.22)] transition hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Sparkles size={16} />
+              <CheckCircle2 size={16} />
               {status === "analyzing"
                 ? t("account.scannerAnalyzing")
                 : t("account.scannerStart")}
@@ -1035,7 +1035,7 @@ export function BewerbungScannerUpload({
                   disabled={status === "analyzing"}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent text-sm font-semibold text-white shadow-[0_8px_18px_rgba(var(--glow-accent-rgb),0.22)] transition hover:bg-accent-deep disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Sparkles size={16} />
+                  <CheckCircle2 size={16} />
                   {status === "analyzing"
                     ? t("account.scannerAnalyzing")
                     : t("account.scannerStart")}

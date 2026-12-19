@@ -61,37 +61,34 @@ export function BewerbungResults({
     });
   const notFound = t("profile.notFound");
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-10">
-      <div className="mx-auto max-w-6xl">
-        <div className="mt-2 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-sm font-semibold text-accent">
-              {t("profile.candidate")} ·{" "}
-              {profile.goal === "ausbildung"
-                ? t("dash.goalAusbildung")
-                : t("dash.goalArbeit")}
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-[-0.04em] text-ink">
-              {t("profile.title")}
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              {t("profile.note")}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => (editing ? void save() : setEditing(true))}
-            className="h-10 shrink-0 rounded-xl bg-accent px-4 text-xs font-bold text-white"
-          >
-            {editing ? t("profile.save") : t("profile.edit")}
-          </button>
-        </div>
-        {saved && (
-          <p className="mt-5 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-sm font-medium text-success">
-            {t("profile.saved")}
+    <div className="space-y-5">
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center sm:p-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-accent">
+            {t("profile.candidate")} ·{" "}
+            {profile.goal === "ausbildung"
+              ? t("dash.goalAusbildung")
+              : t("dash.goalArbeit")}
           </p>
-        )}
-        <div className="mt-8 grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+          <h2 className="mt-1.5 text-2xl font-bold tracking-[-0.03em] text-ink">
+            {t("profile.title")}
+          </h2>
+          <p className="mt-1.5 text-sm text-muted">{t("profile.note")}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => (editing ? void save() : setEditing(true))}
+          className="h-10 shrink-0 rounded-xl bg-accent px-5 text-xs font-bold text-white transition hover:bg-accent-deep"
+        >
+          {editing ? t("profile.save") : t("profile.edit")}
+        </button>
+      </div>
+      {saved && (
+        <p className="rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-sm font-medium text-success">
+          {t("profile.saved")}
+        </p>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
           <section className="space-y-5">
             <Section title={t("profile.candidate")}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -284,33 +281,59 @@ export function BewerbungResults({
           )}
         </Section>
         <Section title={t("profile.scanHistory")}>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {history.map((item) => {
               const selectable = item.id !== scanId;
+              const isCurrent = item.id === scanId;
               const dateLabel = new Date(item.created_at).toLocaleDateString(
                 locale,
               );
+              const goalLabel =
+                item.goal === "arbeit"
+                  ? t("dash.goalArbeit")
+                  : t("dash.goalAusbildung");
               return (
-                <span
+                <div
                   key={item.id}
-                  className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2"
+                  className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition ${
+                    isCurrent
+                      ? "border-accent/40 bg-accent-soft/20"
+                      : "border-line bg-surface-2/40 hover:border-accent/30"
+                  }`}
                 >
-                  {selectable && (
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-accent"
-                      checked={selected.has(item.id)}
-                      onChange={() => toggleSelected(item.id)}
-                      aria-label={`Scan vom ${dateLabel} auswählen`}
-                    />
-                  )}
-                  <Link
-                    href={`/bewerbung-scanner/${item.id}`}
-                    className="text-xs font-semibold text-muted"
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {selectable && (
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 shrink-0 accent-accent"
+                        checked={selected.has(item.id)}
+                        onChange={() => toggleSelected(item.id)}
+                        aria-label={`Scan vom ${dateLabel} auswählen`}
+                      />
+                    )}
+                    <Link
+                      href={`/bewerbung-scanner/${item.id}`}
+                      className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold text-ink-soft hover:text-accent"
+                    >
+                      <span>{goalLabel}</span>
+                      <span
+                        dir="ltr"
+                        className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted"
+                      >
+                        {dateLabel}
+                      </span>
+                    </Link>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      item.status === "completed"
+                        ? "bg-success-soft text-success"
+                        : "bg-surface-2 text-muted"
+                    }`}
                   >
-                    {item.goal} · {item.status} · {dateLabel}
-                  </Link>
-                </span>
+                    {item.status}
+                  </span>
+                </div>
               );
             })}
           </div>
@@ -320,7 +343,7 @@ export function BewerbungResults({
              * server-side. */
             <form
               action={bulkDeleteScans}
-              className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3"
+              className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3"
             >
               <input type="hidden" name="currentScanId" value={scanId} />
               {[...selected].map((id) => (
@@ -336,7 +359,6 @@ export function BewerbungResults({
             </form>
           )}
         </Section>
-      </div>
     </div>
   );
 }
@@ -387,7 +409,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
-      <h2 className="font-bold text-ink-soft">{title}</h2>
+      <h2 className="text-sm font-bold text-ink">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -404,16 +426,17 @@ function Timeline({
       {items.map((item, index) => (
         <div
           key={`${item.text}-${index}`}
-          className="border-s-2 border-accent/25 ps-4 text-sm leading-6 text-muted"
+          className="rounded-xl border border-line bg-surface-2/30 px-4 py-3 text-sm leading-6 text-ink-soft"
         >
-          <span className="me-2 inline-block rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent">
-            {t("profile.aiExtracted")}
-          </span>
-          {item.text}
+          <p dir="auto" className="font-medium">
+            {item.text}
+          </p>
           {item.details && item.details.length > 0 && (
-            <ul className="mt-1.5 list-disc space-y-1 ps-5 text-xs leading-5">
+            <ul className="mt-1.5 list-disc space-y-1 ps-5 text-xs leading-5 text-muted">
               {item.details.map((detail, detailIndex) => (
-                <li key={`${detail}-${detailIndex}`}>{detail}</li>
+                <li key={`${detail}-${detailIndex}`} dir="auto">
+                  {detail}
+                </li>
               ))}
             </ul>
           )}
@@ -463,18 +486,39 @@ function ListSection({
   items: string[];
   tone: "success" | "neutral" | "warning";
 }) {
-  const colors = {
+  const dotColors = {
+    success: "bg-success",
+    neutral: "bg-muted",
+    warning: "bg-warning",
+  };
+  const textColors = {
     success: "text-success",
-    neutral: "text-muted",
+    neutral: "text-ink-soft",
     warning: "text-warning",
   };
   return (
     <Section title={title}>
-      <ul className={`space-y-2 text-sm leading-6 ${colors[tone]}`}>
+      <ul className="space-y-2.5 text-sm leading-6">
         {items.length ? (
-          items.map((item) => <li key={item}>• {item}</li>)
+          items.map((item) => (
+            <li
+              key={item}
+              className="flex items-start gap-2.5 rounded-xl border border-line/70 bg-surface-2/30 px-3 py-2"
+            >
+              <span
+                aria-hidden="true"
+                className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${dotColors[tone]}`}
+              />
+              <span
+                dir="auto"
+                className={`min-w-0 flex-1 text-xs leading-5 ${textColors[tone]}`}
+              >
+                {item}
+              </span>
+            </li>
+          ))
         ) : (
-          <li className="text-muted">{t("profile.noneIdentified")}</li>
+          <li className="text-xs text-muted">{t("profile.noneIdentified")}</li>
         )}
       </ul>
     </Section>
