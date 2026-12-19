@@ -133,9 +133,9 @@ describe("Ausbildung vs. Arbeit / Job mode (Steps 1, 4, 5, 6)", () => {
   it("Step 6 email templates & fallback cover both Ausbildung and Arbeit with modern cliché-free German", () => {
     const ausbPresets = getEmailTemplatesForMode("ausbildung");
     const jobPresets = getEmailTemplatesForMode("arbeit");
-    expect(ausbPresets.length).toBe(4);
-    expect(jobPresets.length).toBe(4);
-    expect(AUTO_BEWERB_EMAIL_TEMPLATES.length).toBe(8);
+    expect(ausbPresets.length).toBe(6);
+    expect(jobPresets.length).toBe(6);
+    expect(AUTO_BEWERB_EMAIL_TEMPLATES.length).toBe(12);
 
     for (const preset of AUTO_BEWERB_EMAIL_TEMPLATES) {
       expect(preset.subject).toContain("{{position}}");

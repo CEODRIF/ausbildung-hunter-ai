@@ -112,6 +112,18 @@ function fnv1a32(input: string): number {
   return h >>> 0;
 }
 
+/** Murmur3-style avalanche finalizer over FNV-1a for uniform modulo-N
+ *  distribution across similar company seeds (e.g. template & subject rotation). */
+function avalancheHash(input: string): number {
+  let h = fnv1a32(input);
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
 /** Extract normalized lowercase email domain (empty string if malformed). */
 export function extractEmailDomain(email: string | null | undefined): string {
   const s = String(email ?? "").trim().toLowerCase();
@@ -205,6 +217,13 @@ export function countSharedDomainEmails(emails: readonly string[]): number {
 // Anti-Fingerprint Natural German Micro-Variation
 // ---------------------------------------------------------------------------
 
+import {
+  detectEmailApplicationMode,
+  getEmailTemplatesForMode,
+  isBuiltInAutoEmailTemplate,
+  type ApplicationMode,
+} from "./email-templates";
+
 const CLOSING_VARIANTS = [
   "Mit freundlichen Grüßen",
   "Freundliche Grüße",
@@ -232,12 +251,93 @@ const ATTACHMENT_PHRASE_PAIRS: Array<{ pattern: RegExp; variants: readonly strin
     ],
   },
   {
+    pattern: /Im Anhang sende ich Ihnen meinen aktuellen Lebenslauf, mein Anschreiben sowie meine weiteren Unterlagen als PDF/i,
+    variants: [
+      "Im Anhang sende ich Ihnen meinen aktuellen Lebenslauf, mein Anschreiben sowie meine weiteren Unterlagen als PDF",
+      "Anbei erhalten Sie meinen aktuellen Lebenslauf, mein Anschreiben und alle weiteren Nachweise im PDF-Format",
+      "Im Anhang dieser E-Mail finden Sie meinen Lebenslauf, mein Anschreiben sowie alle relevanten Unterlagen als PDF",
+      "Beigefügt übermittle ich Ihnen meinen Lebenslauf, mein Anschreiben sowie meine weiteren Bewerbungsunterlagen im PDF-Format",
+    ],
+  },
+  {
+    pattern: /Im Anhang sende ich Ihnen meinen Lebenslauf, mein Anschreiben sowie meine weiteren Bewerbungsunterlagen im PDF-Format/i,
+    variants: [
+      "Im Anhang sende ich Ihnen meinen Lebenslauf, mein Anschreiben sowie meine weiteren Bewerbungsunterlagen im PDF-Format",
+      "Anbei übermittle ich Ihnen meinen Lebenslauf, mein Anschreiben sowie alle weiteren Unterlagen im PDF-Format",
+      "Im Anhang dieser E-Mail finden Sie meinen Lebenslauf, mein Anschreiben und meine weiteren Bewerbungsunterlagen als PDF",
+      "Beigefügt erhalten Sie meinen Lebenslauf, mein Anschreiben sowie alle dazugehörigen Nachweise im PDF-Format",
+    ],
+  },
+  {
+    pattern: /Alle vollständigen Bewerbungsunterlagen \(Lebenslauf, Anschreiben und Nachweise\) finden Sie übersichtlich im Anhang dieser E-Mail/i,
+    variants: [
+      "Alle vollständigen Bewerbungsunterlagen (Lebenslauf, Anschreiben und Nachweise) finden Sie übersichtlich im Anhang dieser E-Mail",
+      "Meine vollständigen Unterlagen (Lebenslauf, Anschreiben und Nachweise) habe ich Ihnen im Anhang zusammengestellt",
+      "Im Anhang dieser Nachricht erhalten Sie Lebenslauf, Anschreiben sowie alle dazugehörigen Nachweise übersichtlich als PDF",
+      "Lebenslauf, Anschreiben und alle relevanten Zeugnisse habe ich Ihnen gebündelt im Anhang beigefügt",
+    ],
+  },
+  {
+    pattern: /Anbei erhalten Sie meine vollständigen Bewerbungsunterlagen im PDF-Format/i,
+    variants: [
+      "Anbei erhalten Sie meine vollständigen Bewerbungsunterlagen im PDF-Format",
+      "Im Anhang dieser E-Mail sende ich Ihnen meine vollständigen Unterlagen als PDF",
+      "Meine kompletten Bewerbungsunterlagen habe ich Ihnen im PDF-Format beigefügt",
+      "Im Anhang finden Sie meine vollständigen Bewerbungsunterlagen übersichtlich als PDF",
+    ],
+  },
+  {
+    pattern: /Meine vollständigen Bewerbungsunterlagen habe ich Ihnen als PDF-Dateien beigefügt/i,
+    variants: [
+      "Meine vollständigen Bewerbungsunterlagen habe ich Ihnen als PDF-Dateien beigefügt",
+      "Alle erforderlichen Bewerbungsunterlagen finden Sie als PDF-Dateien im Anhang",
+      "Im Anhang dieser E-Mail übermittle ich Ihnen meine vollständigen Unterlagen im PDF-Format",
+      "Anbei erhalten Sie meine vollständigen Bewerbungsunterlagen übersichtlich als PDF",
+    ],
+  },
+  {
+    pattern: /Im Anhang finden Sie meinen Lebenslauf, mein (?:individuelles )?Anschreiben sowie alle (?:relevanten|weiteren) Nachweise/i,
+    variants: [
+      "Im Anhang finden Sie meinen Lebenslauf, mein Anschreiben sowie alle relevanten Nachweise",
+      "Anbei übermittle ich Ihnen meinen Lebenslauf, mein Anschreiben sowie alle dazugehörigen Nachweise",
+      "Meinen Lebenslauf, mein Anschreiben und alle wichtigen Unterlagen habe ich Ihnen im Anhang beigefügt",
+      "Im Anhang dieser E-Mail erhalten Sie meinen Lebenslauf, mein Anschreiben und alle Nachweise als PDF",
+    ],
+  },
+  {
     pattern: /Über eine Einladung zu einem persönlichen Gespräch freue ich mich sehr/i,
     variants: [
       "Über eine Einladung zu einem persönlichen Gespräch freue ich mich sehr",
       "Über die Gelegenheit zu einem persönlichen Kennenlernen freue ich mich sehr",
       "Auf eine Einladung zu einem persönlichen Gespräch freue ich mich sehr",
       "Ich freue mich sehr über die Möglichkeit eines persönlichen Gesprächs",
+    ],
+  },
+  {
+    pattern: /Ich freue mich auf Ihre Rückmeldung und auf ein persönliches (?:Gespräch|Kennenlernen)/i,
+    variants: [
+      "Ich freue mich auf Ihre Rückmeldung und auf ein persönliches Gespräch",
+      "Über Ihre Rückmeldung und die Gelegenheit zu einem persönlichen Kennenlernen freue ich mich sehr",
+      "Auf Ihre Rückmeldung sowie ein persönliches Gespräch freue ich mich sehr",
+      "Gerne stelle ich mich Ihnen persönlich vor und freue mich auf Ihre Rückmeldung",
+    ],
+  },
+  {
+    pattern: /Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Einsatzbereitschaft und freue mich auf Ihre Rückmeldung/i,
+    variants: [
+      "Gerne überzeuge ich Sie in einem persönlichen Gespräch von meiner Einsatzbereitschaft und freue mich auf Ihre Rückmeldung",
+      "In einem persönlichen Gespräch stelle ich mich Ihnen sehr gerne näher vor und freue mich auf Ihre Antwort",
+      "Über die Möglichkeit, Sie in einem persönlichen Gespräch von meiner Motivation zu überzeugen, freue ich mich sehr",
+      "Ich freue mich auf Ihre Rückmeldung und darauf, mich Ihnen persönlich vorstellen zu dürfen",
+    ],
+  },
+  {
+    pattern: /Gerne bespreche ich in einem persönlichen Gespräch, wie ich Ihr Unternehmen bestmöglich verstärken kann/i,
+    variants: [
+      "Gerne bespreche ich in einem persönlichen Gespräch, wie ich Ihr Unternehmen bestmöglich verstärken kann",
+      "Über ein persönliches Gespräch, in dem wir gemeinsam die nächsten Schritte besprechen können, freue ich mich sehr",
+      "Gerne erläutere ich Ihnen meine bisherigen Erfahrungen in einem persönlichen Gespräch",
+      "Ich freue mich auf ein persönliches Gespräch, um Ihnen meinen konkreten Beitrag für Ihr Team vorzustellen",
     ],
   },
   {
@@ -262,13 +362,8 @@ const ATTACHMENT_PHRASE_PAIRS: Array<{ pattern: RegExp; variants: readonly strin
 
 /**
  * Apply deterministic, 100% formal German micro-variations to an email's HTML
- * body so sending the same Step-6 template to 20 companies never produces
+ * body so sending the same Step-6 template to 20+ companies never produces
  * byte-identical bulk fingerprints (SimHash) across Gmail/Microsoft/Exchange.
- *
- * Guarantees:
- * - Zero invented facts, zero AI calls, zero meaning changes.
- * - Deterministic for a given `seed` (companyId + recipient), so retries
- *   produce the exact same clean text.
  */
 export function applyAntiFingerprintVariation(html: string, seed: string): string {
   if (!html || !seed) return html;
@@ -293,6 +388,144 @@ export function applyAntiFingerprintVariation(html: string, seed: string): strin
 
   return out;
 }
+
+const AUSBILDUNG_SUBJECT_PATTERNS: ReadonlyArray<
+  (ctx: { position: string; companyName: string; candidateName: string }) => string
+> = [
+  ({ position, companyName, candidateName }) =>
+    `Bewerbung um einen Ausbildungsplatz als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Ausbildung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName }) =>
+    `Bewerbung um eine Ausbildungsstelle als ${position}${companyName ? ` (${companyName})` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Ihre Stellenanzeige: Ausbildung ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` | ${companyName}` : ""}`,
+  ({ position, companyName }) =>
+    `Bewerbungsunterlagen: Ausbildungsplatz ${position}${companyName ? ` bei ${companyName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Ausbildungsstelle ${position}${candidateName ? ` – Bewerbung von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Bewerbung Ausbildung ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
+  ({ position, companyName }) =>
+    `Bewerbung um eine Ausbildung als ${position}${companyName ? ` – ${companyName}` : ""}`,
+];
+
+const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
+  (ctx: { position: string; companyName: string; candidateName: string }) => string
+> = [
+  ({ position, companyName, candidateName }) =>
+    `Bewerbung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Ihre Stellenausschreibung als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` (${companyName})` : ""}`,
+  ({ position, companyName }) =>
+    `Bewerbungsunterlagen für die Position als ${position}${companyName ? ` (${companyName})` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Bewerbung auf die Stelle als ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Position als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – Bewerbung von ${candidateName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Ihre Stelle als ${position}${candidateName ? ` – Unterlagen von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Bewerbung um die Stelle als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
+  ({ position, companyName }) =>
+    `Ihre Ausschreibung: ${position}${companyName ? ` bei ${companyName}` : ""}`,
+];
+
+const STANDARD_SUBJECT_RE = /\b(?:bewerbung\w*|ausbildung\w*|stelle\w*|position|unterlagen|ausschreibung)\b/i;
+
+/**
+ * Generate a natural, distinct German HR subject line per company for BOTH
+ * Ausbildung and Arbeit (Job) multi-company batches (0 AI calls, deterministic).
+ * Preserves custom non-standard subjects untouched.
+ */
+export function applySubjectAntiFingerprintVariation(
+  resolvedSubject: string,
+  ctx: {
+    seed: string;
+    position: string;
+    companyName: string;
+    candidateName: string;
+    mode: ApplicationMode;
+  },
+): string {
+  const base = resolvedSubject.trim();
+  const pos = ctx.position.trim();
+  const co = ctx.companyName.trim();
+  const cand = ctx.candidateName.trim();
+  if (!base || !ctx.seed || !pos) return base;
+  if (!STANDARD_SUBJECT_RE.test(base)) return base;
+
+  const patterns = ctx.mode === "arbeit" ? ARBEIT_SUBJECT_PATTERNS : AUSBILDUNG_SUBJECT_PATTERNS;
+  const idx = avalancheHash(`subj:${ctx.seed}:${ctx.mode}`) % patterns.length;
+  return patterns[idx]({ position: pos, companyName: co, candidateName: cand })
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
+function plainPresetBodyToHtml(plain: string): string {
+  const esc = (x: string) =>
+    x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return plain
+    .split(/\n{2,}/)
+    .map((p) => esc(p.trim()).replace(/\n/g, "<br>"))
+    .filter(Boolean)
+    .map((p) => `<p>${p}</p>`)
+    .join("\n");
+}
+
+/**
+ * Automatic per-company email & subject diversification engine (0 AI calls,
+ * works identically for BOTH Ausbildung and Arbeit / Job):
+ *
+ * - When `enableVariation` is true AND the user uses the automatic/default or
+ *   curated template, rotates deterministically across all 6 distinct German
+ *   templates for that mode (`ausbildung` or `arbeit`), applies 8 distinct
+ *   subject structures, and applies 14 phrase-level micro-variations.
+ * - When the user authored a custom template (or AI draft), keeps their custom
+ *   content while still diversifying the subject and natural German phrases.
+ * - When `enableVariation` is false (single send / exact-match mode), returns
+ *   the base template & subject untouched.
+ */
+export function selectAutoVariedTemplateForCompany(input: {
+  baseSubjectTemplate: string;
+  baseBodyTemplate: string;
+  seed: string;
+  mode: ApplicationMode;
+  enableVariation: boolean;
+}): { subjectTemplate: string; bodyTemplate: string; rotatedPresetId: string | null } {
+  if (!input.enableVariation || !input.seed) {
+    return {
+      subjectTemplate: input.baseSubjectTemplate,
+      bodyTemplate: input.baseBodyTemplate,
+      rotatedPresetId: null,
+    };
+  }
+  if (!isBuiltInAutoEmailTemplate(input.baseBodyTemplate)) {
+    return {
+      subjectTemplate: input.baseSubjectTemplate,
+      bodyTemplate: input.baseBodyTemplate,
+      rotatedPresetId: null,
+    };
+  }
+  const pool = getEmailTemplatesForMode(input.mode);
+  if (pool.length === 0) {
+    return {
+      subjectTemplate: input.baseSubjectTemplate,
+      bodyTemplate: input.baseBodyTemplate,
+      rotatedPresetId: null,
+    };
+  }
+  const idx = avalancheHash(`tpl:${input.seed}:${input.mode}`) % pool.length;
+  const chosen = pool[idx];
+  return {
+    subjectTemplate: chosen.subject,
+    bodyTemplate: plainPresetBodyToHtml(chosen.body),
+    rotatedPresetId: chosen.id,
+  };
+}
+
+export { detectEmailApplicationMode };
 
 // ---------------------------------------------------------------------------
 // Pre-Send Recipient Hygiene & Deliverability Shield Scoring

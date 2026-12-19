@@ -371,6 +371,50 @@ export function buildAutoBewerbEmailTemplatePrompt(input: {
   ].join("\n\n");
 }
 
+/** Compact system prompt for generating 4 distinct anti-spam German e-mail
+ *  variants (subject + body) in ONE single low-token AI call. */
+export const AUTO_BEWERB_EMAIL_VARIANTS_SYSTEM_PROMPT = `DU BIST EIN BEWERBUNGS-ASSISTENT FÜR DEUTSCHLAND.
+- Erfinde NIEMALS Fakten, Qualifikationen, Erfahrungen oder Firmennamen.
+- Gib EXAKT EIN gültiges JSON-Objekt zurück: { "variants": [ { "subject": string, "body": string } ] }. Kein Markdown, keine Code-Zäune.`;
+
+/** Build ONE compact prompt that generates 3–4 genuinely distinct German
+ *  subjects + e-mail bodies for Ausbildung OR Arbeit (Job) in a single call. */
+export function buildAutoBewerbEmailVariantsPrompt(input: {
+  sharedAttachmentNames: string[];
+  applicationMode?: "ausbildung" | "arbeit";
+  applyingFromAbroad?: boolean;
+  variantCount?: number;
+}): string {
+  const isJob = input.applicationMode === "arbeit";
+  const count = Math.min(5, Math.max(2, input.variantCount ?? 4));
+  const attachments = [
+    "Lebenslauf als PDF",
+    "Anschreiben als PDF",
+    ...input.sharedAttachmentNames.slice(0, 6),
+  ].join(", ");
+
+  const modeRule = isJob
+    ? `AUFGABE: Erstelle ${count} DEUTLICH UNTERSCHIEDLICHE deutsche Bewerbungs-E-Mails (jeweils eigener Betreff + eigener Text, max. 80 Wörter pro Text) für eine REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG (NIEMALS 'Ausbildung' oder 'Ausbildungsplatz').`
+    : `AUFGABE: Erstelle ${count} DEUTLICH UNTERSCHIEDLICHE deutsche Bewerbungs-E-Mails (jeweils eigener Betreff + eigener Text, max. 80 Wörter pro Text) für einen AUSBILDUNGSPLATZ.`;
+
+  const abroadLine = input.applyingFromAbroad
+    ? "Auslandsbewerbung: Erwähne kurz und selbstbewusst Umzugsbereitschaft nach Deutschland und Bereitschaft zu einem Videogespräch."
+    : "";
+
+  return [
+    "STRICT RULES: Erfinde NIEMALS Fakten oder Firmennamen. NUR Fakten aus KANDIDATENPROFIL.",
+    modeRule,
+    abroadLine,
+    "ANTI-SPAM-VIELFALT (wichtig): Jede Variante nutzt einen ANDEREN Betreff-Aufbau, einen ANDEREN Einstiegssatz, eine ANDERE Formulierung für die Anhänge und eine ANDERE Grußformel (z. B. 'Mit freundlichen Grüßen', 'Freundliche Grüße', 'Mit besten Grüßen').",
+    "Erlaubte Platzhalter (in jeder Variante verwenden): {{greeting}}, {{company_name}}, {{position}}, {{candidate_name}}.",
+    "Aufbau pro Variante: {{greeting}} + individueller Einstieg + kurzer Profilbezug + Anhang-Hinweis + Gesprächswunsch + Grußformel + {{candidate_name}} (Absätze durch \\n\\n getrennt).",
+    'Ausgabe: NUR JSON { "variants": [ { "subject": string, "body": string } ] }.',
+    `Anhänge: ${attachments}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 // Re-export for the letter route (keeps one import surface per feature).
 export { fenceAdText };
 

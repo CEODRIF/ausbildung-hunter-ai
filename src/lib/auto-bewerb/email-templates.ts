@@ -110,9 +110,51 @@ Ich freue mich auf Ihre Rückmeldung und auf ein persönliches Gespräch.
 Mit freundlichen Grüßen
 {{candidate_name}}`,
   },
+  {
+    id: "email-ausb-team",
+    mode: "ausbildung",
+    labels: {
+      de: "Team & Perspektive",
+      en: "Team & perspective",
+      fr: "Équipe et perspective",
+      ar: "العمل الجماعي والطموح",
+    },
+    subject: "Ihre Stellenanzeige: Ausbildung {{position}} – {{candidate_name}}",
+    body: `{{greeting}}
+
+mit großem Interesse habe ich Ihre Ausbildungsstelle als {{position}} bei {{company_name}} gesehen. Ich möchte den Beruf von Grund auf fundiert erlernen und Ihr Team von Anfang an engagiert und verlässlich unterstützen.
+
+Meinen Lebenslauf, mein Anschreiben sowie alle Nachweise habe ich Ihnen übersichtlich im Anhang beigefügt.
+
+Über eine Rückmeldung und die Chance auf ein persönliches Kennenlernen freue ich mich sehr.
+
+Mit freundlichen Grüßen
+{{candidate_name}}`,
+  },
+  {
+    id: "email-ausb-engagiert",
+    mode: "ausbildung",
+    labels: {
+      de: "Engagiert & klar",
+      en: "Engaged & clear",
+      fr: "Engagé et clair",
+      ar: "جدي وواضح",
+    },
+    subject: "Bewerbungsunterlagen: Ausbildungsplatz {{position}} bei {{company_name}}",
+    body: `{{greeting}}
+
+sehr gerne möchte ich meine Ausbildung als {{position}} bei {{company_name}} absolvieren. Zuverlässigkeit, Sorgfalt und echtes Interesse an praktischer Arbeit zeichnen mich besonders aus.
+
+Im Anhang dieser E-Mail erhalten Sie meine vollständigen Bewerbungsunterlagen im PDF-Format.
+
+Für Rückfragen stehe ich Ihnen jederzeit gerne zur Verfügung und freue mich auf ein persönliches Gespräch.
+
+Mit freundlichen Grüßen
+{{candidate_name}}`,
+  },
 
   // =========================================================================
-  // ARBEIT / FESTANSTELLUNG — 4 high-converting German e-mail + subject templates
+  // ARBEIT / FESTANSTELLUNG — 6 high-converting German e-mail + subject templates
   // =========================================================================
   {
     id: "email-job-modern",
@@ -198,6 +240,48 @@ Im Anhang finden Sie meinen Lebenslauf, mein Anschreiben sowie alle weiteren Nac
 Mit freundlichen Grüßen
 {{candidate_name}}`,
   },
+  {
+    id: "email-job-kompetenz",
+    mode: "arbeit",
+    labels: {
+      de: "Fachkompetenz & Wirkung",
+      en: "Expertise & impact",
+      fr: "Compétence et impact",
+      ar: "الكفاءة والأثر المباشر",
+    },
+    subject: "Bewerbungsunterlagen für die Stelle als {{position}} ({{company_name}})",
+    body: `{{greeting}}
+
+mit großer Überzeugung bewerbe ich mich auf die Stelle als {{position}} bei {{company_name}}. Eine strukturierte Arbeitsweise, Verantwortungsbewusstsein und Teamorientierung sind für mich selbstverständlich.
+
+Im Anhang dieser E-Mail übermittle ich Ihnen meinen Lebenslauf, mein Anschreiben sowie alle relevanten Zeugnisse im PDF-Format.
+
+Auf eine Rückmeldung und ein persönliches Gespräch freue ich mich sehr.
+
+Mit freundlichen Grüßen
+{{candidate_name}}`,
+  },
+  {
+    id: "email-job-engagiert",
+    mode: "arbeit",
+    labels: {
+      de: "Engagiert & klar",
+      en: "Engaged & clear",
+      fr: "Engagé et clair",
+      ar: "جدي وواضح",
+    },
+    subject: "Ihre Ausschreibung: {{position}} bei {{company_name}} – {{candidate_name}}",
+    body: `{{greeting}}
+
+Ihre vakante Position als {{position}} bei {{company_name}} spricht mich sehr an. Gerne bringe ich meine Einsatzbereitschaft, Sorgfalt und praktische Erfahrung gezielt in Ihren Arbeitsalltag ein.
+
+Alle vollständigen Bewerbungsunterlagen finden Sie übersichtlich als PDF im Anhang.
+
+Für Rückfragen stehe ich Ihnen jederzeit gerne zur Verfügung und freue mich über die Möglichkeit eines persönlichen Kennenlernens.
+
+Mit freundlichen Grüßen
+{{candidate_name}}`,
+  },
 ];
 
 export function getEmailTemplatesForMode(mode: ApplicationMode): EmailTemplatePreset[] {
@@ -208,4 +292,74 @@ export function normalizeApplicationMode(value: unknown, fallback: ApplicationMo
   if (value === "arbeit" || value === "job") return "arbeit";
   if (value === "ausbildung") return "ausbildung";
   return fallback;
+}
+
+const stripHtmlForMatch = (s: string): string =>
+  s
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+import { AUTO_BEWERB_EMAIL_DEFAULT_BODY, AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT } from "./schema";
+
+const DEFAULT_BODY_NORMALIZED = stripHtmlForMatch(AUTO_BEWERB_EMAIL_DEFAULT_BODY);
+const DEFAULT_SUBJECT_NORMALIZED = AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT.trim().toLowerCase();
+
+const BUILTIN_NORMALIZED_BODIES = new Set<string>([
+  ...AUTO_BEWERB_EMAIL_TEMPLATES.map((t) => stripHtmlForMatch(t.body)),
+  DEFAULT_BODY_NORMALIZED,
+  stripHtmlForMatch(
+    "{{greeting}}\n\nanbei sende ich Ihnen meine Bewerbungsunterlagen für die Stelle als {{position}} bei {{company_name}}.\n\nÜber eine Einladung zu einem persönlichen Gespräch freue ich mich sehr.\n\nMit freundlichen Grüßen\n{{candidate_name}}",
+  ),
+]);
+
+/** True when the saved template is either the platform default or one of the
+ *  built-in curated presets (eligible for automatic multi-template rotation
+ *  across companies without overriding custom user-authored emails). */
+export function isBuiltInAutoEmailTemplate(body: string): boolean {
+  const norm = stripHtmlForMatch(body);
+  if (!norm) return true;
+  return BUILTIN_NORMALIZED_BODIES.has(norm);
+}
+
+const AUSBILDUNG_SIGNAL_RE = /\b(?:ausbildung\w*|azubi|auszubildend\w*|lehrstelle)\b/i;
+const ARBEIT_TEMPLATE_SIGNAL_RE =
+  /\b(?:festanstellung|arbeitsstelle|position\s+als|stelle\s+als|vakante\s+position|praxiserfahrung|einstieg)\b/i;
+const ARBEIT_AD_SIGNAL_RE =
+  /\b(?:festanstellung|vollzeit|teilzeit|unbefristet|fachkraft|arbeitsstelle|mitarbeiter\w*|geselle\w*|berufserfahrung)\b/i;
+
+/** Detect whether an email template / job ad targets Ausbildung or Arbeit (Job). */
+export function detectEmailApplicationMode(input: {
+  explicitMode?: ApplicationMode | null;
+  subject?: string | null;
+  body?: string | null;
+  adText?: string | null;
+}): ApplicationMode {
+  if (input.explicitMode === "ausbildung" || input.explicitMode === "arbeit") {
+    return input.explicitMode;
+  }
+
+  const normBody = stripHtmlForMatch(input.body ?? "");
+  const normSubj = (input.subject ?? "").trim().toLowerCase();
+  const isUntouchedDefault =
+    (!normBody || normBody === DEFAULT_BODY_NORMALIZED) &&
+    (!normSubj || normSubj === DEFAULT_SUBJECT_NORMALIZED);
+
+  // If the user has not customized Step 6 (automatic mode), let the company's
+  // job ad determine Ausbildung vs Arbeit per company automatically!
+  if (isUntouchedDefault && input.adText) {
+    if (AUSBILDUNG_SIGNAL_RE.test(input.adText)) return "ausbildung";
+    if (ARBEIT_AD_SIGNAL_RE.test(input.adText)) return "arbeit";
+  }
+
+  const combined = `${input.subject ?? ""} ${input.body ?? ""}`.toLowerCase();
+  if (AUSBILDUNG_SIGNAL_RE.test(combined)) return "ausbildung";
+  if (ARBEIT_TEMPLATE_SIGNAL_RE.test(combined)) return "arbeit";
+  if (input.adText) {
+    if (AUSBILDUNG_SIGNAL_RE.test(input.adText)) return "ausbildung";
+    if (ARBEIT_AD_SIGNAL_RE.test(input.adText)) return "arbeit";
+  }
+  return "ausbildung";
 }

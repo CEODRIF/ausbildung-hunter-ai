@@ -14,9 +14,12 @@ import { AIProviderError } from "@/lib/ai-provider";
 import { sanitizePublicError } from "@/lib/ai-security";
 import {
   AUTO_BEWERB_EMAIL_SYSTEM_PROMPT,
+  AUTO_BEWERB_EMAIL_VARIANTS_SYSTEM_PROMPT,
   buildAutoBewerbEmailTemplatePrompt,
+  buildAutoBewerbEmailVariantsPrompt,
 } from "@/lib/auto-bewerb/prompts";
 import { buildDeterministicEmailDraft } from "@/lib/auto-bewerb/email-fallback";
+import { getEmailTemplatesForMode } from "@/lib/auto-bewerb/email-templates";
 import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
@@ -26,6 +29,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const EMAIL_MAX_TOKENS = 350;
+const EMAIL_VARIANTS_MAX_TOKENS = 850;
 const EMAIL_RETRY_DELAY_MS = 600;
 
 function isRetryableProviderError(error: unknown): boolean {
@@ -34,23 +38,10 @@ function isRetryableProviderError(error: unknown): boolean {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * AUTO BEWERB — Step 6: AI draft for the SHARED application e-mail template.
- *
- * ONE reusable, tokenized ({{company_name}} / {{position}} / {{contact_person}})
- * German e-mail template per user — the result is a SUGGESTION for the global
- * template, applied to EVERY company (incl. newly added ones). This route
- * therefore takes NO company input: the template must stay company-neutral,
- * and the per-company facts are substituted by the send engine at send time
- * (missing values stay empty — nothing is invented).
- *
- * The server never persists — the UI puts the draft into the template
- * editor and the user saves it explicitly. Metered on the existing
- * `email_drafts` quota. On transient AI outages, falls back seamlessly to a
- * grounded deterministic German template (releasing the AI quota).
- */
-
 const attachmentNamesSchema = z.array(z.string().trim().max(255)).max(10);
+const emailVariantsSchema = z.object({
+  variants: z.array(studioEmailDraftSchema).min(1).max(6),
+});
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -64,10 +55,11 @@ export async function POST(request: Request) {
   if (!limited.allowed) return tooManyRequests(limited);
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  // One parse, fallback [] — a missing/invalid field is simply "no shared
-  // documents", never a crash (the template prompt degrades gracefully).
   const parsedNames = attachmentNamesSchema.safeParse(body.attachmentNames ?? []);
   const sharedAttachmentNames = parsedNames.success ? parsedNames.data : [];
+  const rawVariantCount = Number(body.variantCount ?? 1);
+  const multiVariantMode = Number.isFinite(rawVariantCount) && rawVariantCount >= 2;
+  const variantCount = multiVariantMode ? Math.min(5, Math.max(2, Math.floor(rawVariantCount))) : 1;
 
   const runId = crypto.randomUUID();
   const reserved = await reserveFeatureOp(user.id, "email_drafts", runId);
@@ -90,8 +82,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // The verified candidate profile grounds the motivation — never invented
-  // facts (a missing profile yields an explicit "no data" marker).
   const profile = await getAutoBewerbProfile(user.id);
   const applicationMode: "ausbildung" | "arbeit" =
     body.applicationMode === "arbeit" || body.applicationMode === "job"
@@ -103,15 +93,27 @@ export async function POST(request: Request) {
           : "ausbildung";
 
   const applyingFromAbroad = body.applyingFromAbroad === true;
+  const profileBlock = formatProfileForPrompt(profile?.extracted ?? null);
 
-  const prompt =
-    buildAutoBewerbEmailTemplatePrompt({ sharedAttachmentNames, applicationMode, applyingFromAbroad }) +
-    `\n\n${formatProfileForPrompt(profile?.extracted ?? null)}`;
+  const prompt = multiVariantMode
+    ? buildAutoBewerbEmailVariantsPrompt({
+        sharedAttachmentNames,
+        applicationMode,
+        applyingFromAbroad,
+        variantCount,
+      }) + `\n\n${profileBlock}`
+    : buildAutoBewerbEmailTemplatePrompt({
+        sharedAttachmentNames,
+        applicationMode,
+        applyingFromAbroad,
+      }) + `\n\n${profileBlock}`;
 
   const genOpts = {
-    temperature: 0.3,
-    maxTokens: EMAIL_MAX_TOKENS,
-    systemPrompt: AUTO_BEWERB_EMAIL_SYSTEM_PROMPT,
+    temperature: multiVariantMode ? 0.45 : 0.3,
+    maxTokens: multiVariantMode ? EMAIL_VARIANTS_MAX_TOKENS : EMAIL_MAX_TOKENS,
+    systemPrompt: multiVariantMode
+      ? AUTO_BEWERB_EMAIL_VARIANTS_SYSTEM_PROMPT
+      : AUTO_BEWERB_EMAIL_SYSTEM_PROMPT,
   };
 
   try {
@@ -131,7 +133,41 @@ export async function POST(request: Request) {
         genOpts,
       );
     }
-    const parsed = studioEmailDraftSchema.safeParse(parseJsonObject(raw));
+
+    const parsedJson = parseJsonObject(raw);
+    if (multiVariantMode) {
+      const parsedMulti = emailVariantsSchema.safeParse(parsedJson);
+      if (parsedMulti.success) {
+        await completeFeatureOp(user.id, "email_drafts", runId);
+        const first = parsedMulti.data.variants[0];
+        return NextResponse.json(
+          { subject: first.subject, body: first.body, variants: parsedMulti.data.variants },
+          { headers: rateLimitHeaders(limited) },
+        );
+      }
+      // Graceful fallback if the model returned a single { subject, body } object:
+      const parsedSingleFallback = studioEmailDraftSchema.safeParse(parsedJson);
+      if (parsedSingleFallback.success) {
+        await completeFeatureOp(user.id, "email_drafts", runId);
+        const curated = getEmailTemplatesForMode(applicationMode)
+          .slice(0, variantCount - 1)
+          .map((t) => ({ subject: t.subject, body: t.body }));
+        return NextResponse.json(
+          {
+            ...parsedSingleFallback.data,
+            variants: [parsedSingleFallback.data, ...curated],
+          },
+          { headers: rateLimitHeaders(limited) },
+        );
+      }
+      await releaseFeatureOp(user.id, "email_drafts", runId);
+      return NextResponse.json(
+        { error: "E-Mail-Vorlage konnte nicht ausgewertet werden. Bitte erneut versuchen.", code: "invalid_ai_output" },
+        { status: 502 },
+      );
+    }
+
+    const parsed = studioEmailDraftSchema.safeParse(parsedJson);
     if (!parsed.success) {
       await releaseFeatureOp(user.id, "email_drafts", runId);
       return NextResponse.json(
@@ -150,11 +186,19 @@ export async function POST(request: Request) {
         applicationMode,
         applyingFromAbroad,
       });
+      const curatedVariants = multiVariantMode
+        ? [
+            fallback,
+            ...getEmailTemplatesForMode(applicationMode)
+              .slice(0, variantCount - 1)
+              .map((t) => ({ subject: t.subject, body: t.body })),
+          ]
+        : undefined;
       console.warn("[auto-bewerb-email] transient AI outage — served deterministic template fallback", {
         code: (error as AIProviderError).code,
       });
       return NextResponse.json(
-        { ...fallback, source: "template" },
+        { ...fallback, ...(curatedVariants ? { variants: curatedVariants } : {}), source: "template" },
         { headers: rateLimitHeaders(limited) },
       );
     }

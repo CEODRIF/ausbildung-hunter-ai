@@ -66,8 +66,11 @@ import {
 } from "./pdf-bundle";
 import {
   applyAntiFingerprintVariation,
+  applySubjectAntiFingerprintVariation,
   computeBatchPacingOffsetsMs,
+  detectEmailApplicationMode,
   interleaveByRecipientDomain,
+  selectAutoVariedTemplateForCompany,
   type BatchPacingMode,
 } from "./deliverability";
 import { CvPdfOverflowError, cvPdfFilename, generateCvPdf } from "./cv-pdf";
@@ -2663,11 +2666,34 @@ export async function prepareAutoBewerbSend(
     greeting,
     position,
   };
-  // Subject is plain text → substitute as-is.
-  subject = substituteEmailTokens(subject, tokenValues).slice(0, 200);
-  // Body is HTML → substitute HTML-ESCAPED values, apply subtle formal German
+  const variationSeed = `${app.id}:${recipient}`;
+  const detectedMode = detectEmailApplicationMode({
+    subject,
+    body: bodyText,
+    adText: app.ad_raw,
+  });
+  const variedTemplate = selectAutoVariedTemplateForCompany({
+    baseSubjectTemplate: subject,
+    baseBodyTemplate: bodyText,
+    seed: variationSeed,
+    mode: detectedMode,
+    enableVariation: Boolean(input.enableAntiFingerprint),
+  });
+  // Subject is plain text → substitute tokens, then diversify across German
+  // HR subject patterns for multi-company batches (Ausbildung & Arbeit).
+  const rawResolvedSubject = substituteEmailTokens(variedTemplate.subjectTemplate, tokenValues).slice(0, 200);
+  subject = input.enableAntiFingerprint
+    ? applySubjectAntiFingerprintVariation(rawResolvedSubject, {
+        seed: variationSeed,
+        position,
+        companyName,
+        candidateName,
+        mode: detectedMode,
+      })
+    : rawResolvedSubject;
+  // Body is HTML → substitute HTML-ESCAPED values, apply natural German
   // anti-fingerprint variation for multi-company batches, then sanitize.
-  const substitutedHtml = substituteEmailTokens(bodyText, {
+  const substitutedHtml = substituteEmailTokens(variedTemplate.bodyTemplate, {
     candidate_name: escapeHtml(candidateName),
     contact_person: escapeHtml(contactPerson),
     company_name: escapeHtml(companyName),
@@ -2675,7 +2701,7 @@ export async function prepareAutoBewerbSend(
     position: escapeHtml(position),
   });
   const variedHtml = input.enableAntiFingerprint
-    ? applyAntiFingerprintVariation(substitutedHtml, `${app.id}:${recipient}`)
+    ? applyAntiFingerprintVariation(substitutedHtml, variationSeed)
     : substitutedHtml;
   const payloadHtml = sanitizeEmailHtml(variedHtml);
   const payloadText = htmlToText(payloadHtml);
