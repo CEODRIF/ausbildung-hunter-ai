@@ -579,60 +579,34 @@ export function DeckblattStudioClient({
     };
   }, [payload]);
 
-  const handleAiDesign = async () => {
+  const handleAiDesign = () => {
     setDesignError(null);
-    setDesigning(true);
-    try {
-      const res = await fetch("/api/dashboard/deckblatt/design", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fieldId,
-          customProfession,
-          applicationMode,
-          templateId: autoSelectTemplate ? "auto" : selectedTemplateId,
-          targetCompany,
-          skills: initialProfile.skills,
-          useAiBackdrop: true,
-        }),
-      });
-      if (!res.ok) {
-        if (res.status === 429) {
-          setDesignError(t("deckblattStudio.errorRateLimit"));
-        } else {
-          setDesignError(t("deckblattStudio.errorGeneric"));
-        }
-        return;
-      }
-      const data = (await res.json()) as {
-        templateId: string;
-        headline: string;
-        tagline: string;
-        highlights: string[];
-        anlagen: string[];
-        backdropDataUrl: string | null;
-        aiEnhanced: { image: boolean; copy: boolean };
-      };
-      if (data.templateId) setSelectedTemplateId(data.templateId);
-      if (data.headline) setHeadline(data.headline);
-      if (data.tagline) setTagline(data.tagline);
-      if (Array.isArray(data.highlights) && data.highlights.length > 0) {
-        setHighlights(data.highlights.slice(0, 3));
-      }
-      if (Array.isArray(data.anlagen) && data.anlagen.length > 0) {
-        setAnlagen(data.anlagen);
-      }
-      setBackdropDataUrl(data.backdropDataUrl ?? null);
-      setAiStatus({
-        done: true,
-        image: Boolean(data.aiEnhanced?.image),
-        copy: Boolean(data.aiEnhanced?.copy),
-      });
-    } catch {
-      setDesignError(t("deckblattStudio.errorGeneric"));
-    } finally {
-      setDesigning(false);
+    const field = getDeckblattField(fieldId);
+    const prof =
+      field.id === "custom" ? customProfession.trim() : field.germanTitle;
+    if (autoSelectTemplate) {
+      setSelectedTemplateId(field.recommendedTemplates[0]);
     }
+    setHeadline(buildDefaultHeadline(prof, applicationMode));
+    const co = targetCompany.trim();
+    setTagline(
+      applicationMode === "ausbildung"
+        ? co
+          ? `Engagierte Bewerbung für den Ausbildungsstart bei ${co}`
+          : "Motiviert, zuverlässig und bereit für einen starken Ausbildungsstart"
+        : co
+          ? `Qualifizierte Bewerbung zur Verstärkung Ihres Teams bei ${co}`
+          : "Engagiert, strukturiert und bereit für neue berufliche Verantwortung",
+    );
+    const skills = initialProfile.skills.filter(Boolean);
+    setHighlights([
+      skills[0] || field.defaultHighlights[0],
+      skills[1] || field.defaultHighlights[1],
+      skills[2] || field.defaultHighlights[2],
+    ]);
+    setAnlagen(defaultAnlagenList(applicationMode));
+    setBackdropDataUrl(null);
+    setAiStatus({ done: true, image: false, copy: false });
   };
 
   const safeFileSlug = (fullName.trim() || "Bewerbung")

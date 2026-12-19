@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Deckblatt Studio",
   description:
-    "Create a professional German application cover page (Deckblatt) from 20 curated templates enhanced by AI using your profile data.",
+    "Create a professional German application cover page (Deckblatt) from 20 curated templates using your profile data — instant PDF & PNG export.",
 };
 
 function matchFieldFromProfile(targetRole: string | null | undefined): {

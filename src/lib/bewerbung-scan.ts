@@ -310,35 +310,6 @@ export async function runScan(scanId: string) {
   }
 }
 
-const MANUAL_ENRICH_TIMEOUT_MS = 25_000;
-
-function parseManualEnrichmentJson(raw: string): Record<string, unknown> | null {
-  const cleaned = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-  try {
-    const parsed = JSON.parse(cleaned.slice(start, end + 1));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function cleanStringList(value: unknown, max: number): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0 && s.length <= 200)
-    .slice(0, max);
-}
 
 /**
  * Runs a full Bewerbung Scanner evaluation directly from the candidate's
@@ -354,7 +325,6 @@ export async function runManualScan(
 ): Promise<{ scanId: string; profile: CandidateProfile }> {
   const {
     buildDeterministicManualScanEnrichment,
-    formatManualProfileForScan,
     normalizeManualProfile,
     validateManualProfile,
   } = await import("@/lib/auto-bewerb/manual-profile");
@@ -392,95 +362,10 @@ export async function runManualScan(
   scannerReserved = true;
 
   try {
-    const baseline = buildDeterministicManualScanEnrichment(normalized, goal);
-    let enrichment = baseline;
-
-    // Lightweight AI enrichment (optional): strictly derives analytical
-    // commentary (target roles, strengths, gaps, concerns, keywords) from
-    // the verified manual facts — never mutates candidate/education/experience.
-    let aiReservedManual = false;
-    try {
-      const entitlements = await getEntitlements(user.id);
-      const aiQuotaRes =
-        entitlements.aiPerDay === null
-          ? { error: null }
-          : await admin.rpc("reserve_ai_request", {
-              target_user_id: user.id,
-              max_requests: entitlements.aiPerDay,
-            });
-      if (!aiQuotaRes.error) {
-        aiReservedManual = entitlements.aiPerDay !== null;
-        const provider = createAIProvider();
-        const summaryText = formatManualProfileForScan(normalized, goal);
-        const prompt = [
-          "You are a concise German career & Ausbildung advisor.",
-          "Analyze ONLY the verified candidate facts below (never invent facts, companies, degrees, or languages).",
-          "Write all German prose fields clearly and concretely based on the evidence provided.",
-          `Return ONLY valid JSON with these exact keys:`,
-          `{"target_roles":[{"role":"...","reason":"..."}],"strengths":["..."],"missing_information":["..."],"potential_concerns":["..."],"keywords":["..."]}`,
-          "- target_roles: 2-4 realistic German job/Ausbildung roles matching the candidate's facts.",
-          "- strengths: 3-5 concrete evidence-based strengths in German.",
-          "- missing_information: only genuine gaps for a German Bewerbung (or []).",
-          "- potential_concerns: only evidenced concerns (or []).",
-          "- keywords: 8-16 relevant German/industry keywords.",
-          "",
-          "Verified candidate profile:",
-          summaryText,
-        ].join("\n");
-        const rawAi = await provider.generateText(
-          [{ role: "user", content: prompt }],
-          MANUAL_ENRICH_TIMEOUT_MS,
-        );
-        const parsedAi = parseManualEnrichmentJson(rawAi);
-        if (parsedAi) {
-          const aiRolesRaw = Array.isArray(parsedAi["target_roles"])
-            ? parsedAi["target_roles"]
-            : [];
-          const mergedRoles = [...baseline.target_roles];
-          const seen = new Set(mergedRoles.map((r) => r.role.toLowerCase()));
-          for (const item of aiRolesRaw) {
-            if (!item || typeof item !== "object") continue;
-            const rec = item as Record<string, unknown>;
-            const role = typeof rec["role"] === "string" ? rec["role"].trim() : "";
-            const reason =
-              typeof rec["reason"] === "string" ? rec["reason"].trim() : "";
-            if (role && reason && !seen.has(role.toLowerCase())) {
-              seen.add(role.toLowerCase());
-              mergedRoles.push({
-                role: role.slice(0, 200),
-                reason: reason.slice(0, 500),
-                source: "ai_extracted",
-              });
-            }
-          }
-          const aiStrengths = cleanStringList(parsedAi["strengths"], 6);
-          const aiMissing = cleanStringList(parsedAi["missing_information"], 6);
-          const aiConcerns = cleanStringList(parsedAi["potential_concerns"], 5);
-          const aiKeywords = cleanStringList(parsedAi["keywords"], 20);
-          enrichment = {
-            target_roles: mergedRoles.slice(0, 5),
-            strengths: aiStrengths.length > 0 ? aiStrengths : baseline.strengths,
-            missing_information: aiMissing,
-            potential_concerns: aiConcerns,
-            keywords:
-              aiKeywords.length >= 4
-                ? Array.from(new Set([...aiKeywords, ...baseline.keywords])).slice(0, 20)
-                : baseline.keywords,
-            preferences: baseline.preferences,
-          };
-        }
-      }
-    } catch (aiError) {
-      if (aiReservedManual) {
-        await Promise.resolve(
-          admin.rpc("release_ai_request", { target_user_id: user.id }),
-        ).catch(() => undefined);
-      }
-      console.warn(
-        "[bewerbung-scanner] manual scan AI enrichment skipped (using deterministic fallback):",
-        aiError instanceof Error ? aiError.message : aiError,
-      );
-    }
+    // 100% deterministic zero-AI analysis: derives German target roles,
+    // strengths, gaps, and keywords directly from the verified manual profile
+    // with zero AI API calls, zero AI quota usage, and instant response.
+    const enrichment = buildDeterministicManualScanEnrichment(normalized, goal);
 
     const finalProfile = candidateProfileSchema.parse({
       ...normalized,
