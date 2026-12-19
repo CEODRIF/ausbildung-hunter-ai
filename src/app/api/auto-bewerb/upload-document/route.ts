@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import {
   checkRateLimit,
   rateLimitHeaders,
@@ -16,6 +17,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024;
+const renameAttachmentSchema = z
+  .object({
+    attachmentId: z.string().uuid(),
+    name: z.string().trim().min(1).max(160),
+  })
+  .strict();
+const deleteAttachmentSchema = z
+  .object({
+    attachmentId: z.string().uuid(),
+  })
+  .strict();
 
 /**
  * AUTO BEWERB — Step 3: supporting-document library (user-level, reusable).
@@ -90,17 +102,27 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const user = await authedUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  if (typeof body.attachmentId !== "string" || typeof body.name !== "string")
+  const body = await request.json().catch(() => null);
+  const parsed = renameAttachmentSchema.safeParse(body);
+  if (!parsed.success)
     return NextResponse.json({ error: "attachmentId and name are required." }, { status: 400 });
-  return opResponse(await renameAutoBewerbAttachment(user.id, body.attachmentId, body.name));
+  return opResponse(
+    await renameAutoBewerbAttachment(
+      user.id,
+      parsed.data.attachmentId,
+      parsed.data.name,
+    ),
+  );
 }
 
 export async function DELETE(request: Request) {
   const user = await authedUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-  if (typeof body.attachmentId !== "string" || !body.attachmentId)
+  const body = await request.json().catch(() => null);
+  const parsed = deleteAttachmentSchema.safeParse(body);
+  if (!parsed.success)
     return NextResponse.json({ error: "attachmentId is required." }, { status: 400 });
-  return opResponse(await deleteAutoBewerbAttachment(user.id, body.attachmentId));
+  return opResponse(
+    await deleteAutoBewerbAttachment(user.id, parsed.data.attachmentId),
+  );
 }

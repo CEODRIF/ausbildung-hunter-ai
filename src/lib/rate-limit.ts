@@ -78,7 +78,9 @@ export type RateLimitScope =
   | "landing_search_count"
   | "pdf_export"
   | "ai_conversations"
-  | "scanner_manage";
+  | "scanner_manage"
+  | "dashboard_recommendations"
+  | "auto_bewerb_status";
 
 /**
  * Per-scope budgets. Rationale:
@@ -164,6 +166,11 @@ export const RATE_LIMITS: Record<
   ai_conversations: { max: 60, windowSeconds: 60 },
   // Bewerbung-scanner item PATCH/DELETE: 30/min.
   scanner_manage: { max: 30, windowSeconds: 60 },
+  // Dashboard deferred vacancy recommendations loader: 20/min.
+  dashboard_recommendations: { max: 20, windowSeconds: 60 },
+  // AUTO-Bewerb Step 7 live send-status poll (every 2s = 30/min max): 60/min
+  // leaves headroom for two open tabs while capping automated polling abuse.
+  auto_bewerb_status: { max: 60, windowSeconds: 60 },
 };
 
 export function rateLimitKey(scope: RateLimitScope, userId: string): string {

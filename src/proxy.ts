@@ -1,8 +1,22 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { validateApiCsrfRequest } from "@/lib/security/csrf";
 import { needsSupabaseTokenRefresh } from "@/lib/supabase/session-freshness";
 
 export async function proxy(request: NextRequest) {
+  const csrf = validateApiCsrfRequest({
+    method: request.method,
+    pathname: request.nextUrl.pathname,
+    requestOrigin: request.nextUrl.origin,
+    headers: request.headers,
+  });
+  if (!csrf.ok) {
+    return NextResponse.json(
+      { error: "Forbidden", code: "csrf_origin_mismatch" },
+      { status: 403 },
+    );
+  }
+
   let response = NextResponse.next({ request });
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

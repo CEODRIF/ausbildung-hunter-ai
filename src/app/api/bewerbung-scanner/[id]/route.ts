@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { deleteScan, updateCandidateProfile } from "@/lib/bewerbung-scanner";
 import { candidateProfileSchema } from "@/lib/bewerbung-schema";
@@ -6,6 +7,11 @@ import { sanitizePublicError } from "@/lib/ai-security";
 import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const patchProfileBodySchema = z
+  .object({
+    profile: candidateProfileSchema,
+  })
+  .strict();
 
 export async function PATCH(
   request: Request,
@@ -21,17 +27,23 @@ export async function PATCH(
   if (!UUID_RE.test(id))
     return NextResponse.json({ error: "Scan not found." }, { status: 404 });
 
-  const body = (await request.json().catch(() => ({}))) as {
-    profile?: unknown;
-  };
-  const parsed = candidateProfileSchema.safeParse(body.profile);
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid candidate profile." },
+      { status: 400 },
+    );
+  }
+  const parsed = patchProfileBodySchema.safeParse(body);
   if (!parsed.success)
     return NextResponse.json(
       { error: "Invalid candidate profile." },
       { status: 400 },
     );
   try {
-    const updated = await updateCandidateProfile(id, parsed.data);
+    const updated = await updateCandidateProfile(id, parsed.data.profile);
     return NextResponse.json(updated);
   } catch (error) {
     return NextResponse.json(

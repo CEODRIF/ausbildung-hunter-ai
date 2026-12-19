@@ -20,6 +20,12 @@ export async function POST(request: Request) {
   const file = formData.get("file");
   if (!(file instanceof File))
     return NextResponse.json({ error: "File is required." }, { status: 400 });
+  if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+    return NextResponse.json(
+      { error: "Files must be 10 MB or smaller." },
+      { status: 400 },
+    );
+  }
   try {
     const result = await uploadAIFile(file);
     return NextResponse.json(result);

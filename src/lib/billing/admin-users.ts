@@ -1,5 +1,6 @@
 import "server-only";
 
+import { sanitizePostgrestOrTerm } from "@/lib/security/postgrest";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type AdminBanType = "none" | "temporary" | "permanent";
@@ -82,8 +83,8 @@ export async function listAdminUsers(
 
   const trimmedFilter = emailFilter?.trim() ?? "";
   if (trimmedFilter.length >= 2) {
-    // Strip PostgREST logic delimiters so user search input can never alter filter syntax.
-    const safeTerm = trimmedFilter.replace(/[,()]/g, "").trim();
+    // Strip PostgREST delimiters and escape LIKE wildcards so search input can never alter filter syntax.
+    const safeTerm = sanitizePostgrestOrTerm(trimmedFilter);
     if (safeTerm.length >= 2) {
       query = query.or(
         `email.ilike.%${safeTerm}%,full_name.ilike.%${safeTerm}%`,

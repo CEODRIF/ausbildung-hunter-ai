@@ -349,6 +349,9 @@ export async function getConversation(conversationId: string) {
 
 export async function uploadAIFile(file: File) {
   const user = await currentUser();
+  if (file.size <= 0 || file.size > MAX_FILE_SIZE) {
+    throw new Error("Files must be 10 MB or smaller.");
+  }
   // Read the bytes once: they are validated (content sniffing) and the same
   // buffer is what gets stored — never the client-provided metadata.
   const buffer = Buffer.from(await file.arrayBuffer());

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUserAndProfile } from "@/lib/auth";
 import { getAutoBewerbLiveSendStatus } from "@/lib/auto-bewerb/engine";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,10 @@ export async function GET() {
   const { user, profile } = await getCurrentUserAndProfile();
   if (!user || !profile || profile.account_status !== "active") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const limited = await checkRateLimit("auto_bewerb_status", user.id);
+  if (!limited.allowed) {
+    return tooManyRequests(limited);
   }
   try {
     const status = await getAutoBewerbLiveSendStatus(user.id);

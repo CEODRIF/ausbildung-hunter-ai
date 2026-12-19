@@ -1,6 +1,7 @@
 import "server-only";
 
 import { decryptEmailToken, encryptEmailToken } from "@/lib/email-crypto";
+import { escapeLikePattern } from "@/lib/security/postgrest";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type EmailProvider = "gmail" | "outlook";
@@ -226,7 +227,7 @@ export async function saveEmailAccount(input: {
     .from("email_accounts")
     .select("id")
     .eq("provider", input.provider)
-    .ilike("email", normalizedEmail)
+    .ilike("email", escapeLikePattern(normalizedEmail))
     .neq("user_id", input.userId)
     .limit(1)
     .maybeSingle<{ id: string }>();

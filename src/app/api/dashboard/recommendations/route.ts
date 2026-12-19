@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/auth";
 import { getDashboardRecommendationsForUser } from "@/lib/dashboard";
+import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,13 @@ export async function GET() {
   const current = await requireActiveUser();
   if (!current) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const limited = await checkRateLimit(
+    "dashboard_recommendations",
+    current.user.id,
+  );
+  if (!limited.allowed) {
+    return tooManyRequests(limited);
   }
 
   try {

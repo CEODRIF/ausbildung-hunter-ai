@@ -36,6 +36,11 @@ const OTHER_HEADERS = [
     key: "permissions-policy",
     value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   },
+  // Cross-origin isolation hardening: prevents cross-origin resource reads
+  // (Spectre/XS-Leaks) while `same-origin-allow-popups` preserves OAuth
+  // redirects and external target="_blank" links (e.g. WhatsApp/Instagram).
+  { key: "cross-origin-opener-policy", value: "same-origin-allow-popups" },
+  { key: "cross-origin-resource-policy", value: "same-origin" },
   // HSTS: only meaningful over HTTPS (browsers ignore it on plain HTTP, so
   // local development is unaffected). No `preload` — that is an irreversible
   // commitment to the preload list and belongs to an explicit ops decision.

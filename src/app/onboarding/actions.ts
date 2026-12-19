@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function saveGoal(
@@ -14,7 +15,8 @@ export async function saveGoal(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: "Your session expired. Please sign in again." };
+  if (!user || !(await isSessionProfileActive(supabase, user.id)))
+    return { error: "Your session expired. Please sign in again." };
   const { error } = await supabase
     .from("profiles")
     .update({ selected_goal: goal })

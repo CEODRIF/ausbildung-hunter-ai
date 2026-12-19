@@ -14,15 +14,17 @@ import { generateDeckblattStudioDesign } from "@/lib/deckblatt-studio/ai-engine"
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
-const requestSchema = z.object({
-  fieldId: z.string().trim().min(1).max(64),
-  customProfession: z.string().trim().max(120).optional().default(""),
-  applicationMode: z.enum(["ausbildung", "arbeit"]).default("ausbildung"),
-  templateId: z.string().trim().min(1).max(32).default("auto"),
-  targetCompany: z.string().trim().max(120).optional().default(""),
-  skills: z.array(z.string().trim().max(80)).max(12).optional().default([]),
-  useAiBackdrop: z.boolean().optional().default(true),
-});
+const requestSchema = z
+  .object({
+    fieldId: z.string().trim().min(1).max(64),
+    customProfession: z.string().trim().max(120).optional().default(""),
+    applicationMode: z.enum(["ausbildung", "arbeit"]).default("ausbildung"),
+    templateId: z.string().trim().min(1).max(32).default("auto"),
+    targetCompany: z.string().trim().max(120).optional().default(""),
+    skills: z.array(z.string().trim().max(80)).max(12).optional().default([]),
+    useAiBackdrop: z.boolean().optional().default(true),
+  })
+  .strict();
 
 /**
  * POST /api/dashboard/deckblatt/design

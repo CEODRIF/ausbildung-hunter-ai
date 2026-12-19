@@ -1,9 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { checkRateLimit, clientIpKey, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 
 export const runtime = "nodejs";
+
+const recoveryPostSchema = z
+  .object({
+    accessToken: z.string().trim().min(1).max(8192),
+    refreshToken: z.string().trim().min(1).max(4096),
+  })
+  .strict();
 
 type PendingCookie = {
   name: string;
@@ -160,21 +168,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
 
-  const record =
-    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const accessToken =
-    typeof record.accessToken === "string" ? record.accessToken.trim() : "";
-  const refreshToken =
-    typeof record.refreshToken === "string" ? record.refreshToken.trim() : "";
-
-  if (
-    !accessToken ||
-    !refreshToken ||
-    accessToken.length > 8192 ||
-    refreshToken.length > 4096
-  ) {
+  const parsed = recoveryPostSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
+  const { accessToken, refreshToken } = parsed.data;
 
   const { supabase, pendingCookies } = createCookieCollectingClient(request);
 

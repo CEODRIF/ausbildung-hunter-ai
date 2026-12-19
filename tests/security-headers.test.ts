@@ -125,15 +125,19 @@ describe("companion headers (Phase 12 baseline preserved)", () => {
     expect(byKey["permissions-policy"]).toContain("geolocation=()");
   });
 
-  it("emits exactly the six hardened headers", () => {
+  it("emits exactly the eight hardened headers including COOP and CORP", () => {
     expect(Object.keys(byKey).sort()).toEqual([
       "content-security-policy",
+      "cross-origin-opener-policy",
+      "cross-origin-resource-policy",
       "permissions-policy",
       "referrer-policy",
       "strict-transport-security",
       "x-content-type-options",
       "x-frame-options",
     ]);
+    expect(byKey["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
+    expect(byKey["cross-origin-resource-policy"]).toBe("same-origin");
   });
 
   it("enforces HSTS without commit-to-preload", () => {
