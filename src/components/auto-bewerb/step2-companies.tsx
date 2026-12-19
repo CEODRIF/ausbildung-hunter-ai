@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Building2, CalendarClock, CheckCheck, CheckSquare, ChevronRight, Pencil, RefreshCw, Search, Square, Trash2, X } from "lucide-react";
+import { Building2, CalendarClock, CheckCheck, CheckSquare, ChevronRight, Pencil, RefreshCw, Search, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
 import { Button, Input, Modal, Textarea } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
@@ -11,6 +11,7 @@ import {
   deleteCompanyAction,
   updateCompanyAction,
 } from "@/app/auto-bewerb/actions";
+import { buildQuickAddPayload, normalizeAdTextForCache } from "@/lib/auto-bewerb/ad-preprocess";
 import {
   AUTO_BEWERB_COMPANY_LIMIT,
   isValidEmail,
@@ -18,6 +19,7 @@ import {
   type AdAnalysis,
   type AdExtract,
   type AutoBewerbCompanyRow,
+  type AutoBewerbCompanyView,
 } from "@/lib/auto-bewerb/schema";
 import { Note, SectionCard, companyLabel, statusPill, useAutoBewerb } from "./shared";
 
@@ -55,22 +57,14 @@ interface PendingAnalysis {
   analysis: AdAnalysis;
   profileHash: string | null;
   reused: boolean;
+  /** Normalized source text fingerprint — prevents accidental double AI calls
+   *  for the exact same already-analyzed ad text. */
+  sourceKey: string;
 }
 
 /** localStorage key for the in-progress vacancy draft (Step 2 only). */
 const AD_DRAFT_KEY = "auto-bewerb:step2-ad-draft";
 
-/**
- * Map a server failure `code` to a LOCALIZED, actionable message. The browser
- * never sees the raw provider wording (status / body / model) — only the
- * stable code, which selects the right category:
- *  - transient (outage / network / timeout / rate limit / bad response) →
- *    "retry shortly", the Analyze button is the retry and the draft is kept;
- *  - configuration (auth / not-configured / provider quota) → "contact
- *    the provider", a user retry would not help.
- * Unknown codes fall back to the server's safe English `error` string, then
- * to the generic message — so a NEW code can never render a blank.
- */
 function analyzeErrorFor(code: string | undefined, serverError: string | undefined, t: (k: string) => string): string {
   switch (code) {
     case "provider_timeout":
@@ -90,8 +84,6 @@ function analyzeErrorFor(code: string | undefined, serverError: string | undefin
       return t("autoBewerb.analyzeErrResponse");
     case "invalid_ai_output":
       return t("autoBewerb.analyzeErrOutput");
-    // Quota / feature / slot / …: the server already returns a safe,
-    // user-facing message for these — pass it through unchanged.
     default:
       return serverError ?? t("autoBewerb.analyzeError");
   }
@@ -103,22 +95,25 @@ function analyzeErrorFor(code: string | undefined, serverError: string | undefin
 import { mergeAutoAnalysis } from "@/lib/auto-bewerb/schema";
 export { mergeAutoAnalysis };
 
-/**
- * Step 2 — job-ad input with TWO distinct actions:
- *  "Analyze" (POST /api/auto-bewerb/analyze-ad → local preview only) and
- *  "Add company" (server action; the company is shown as saved ONLY after the
- *  server confirms). A failed add never clears the text or the preview
- *  (nothing is silently discarded).
- *
- * Companies render as COMPACT, collapsed cards (name / job / status /
- * actions) — the full analysis details are revealed on demand per card
- * (independent expand state). Every successfully saved company is
- * AUTO-CONFIRMED server-side (ad_confirmed_at stamped inside the insert),
- * so there is no manual "Ad confirmed" step.
- */
+function toInitialCompanyView(row: AutoBewerbCompanyRow): AutoBewerbCompanyView {
+  return {
+    company: row,
+    cv: null,
+    cvVersion: null,
+    cvPdfName: null,
+    letter: null,
+    letterVersion: null,
+    letterPdfName: null,
+    latestAttempt: null,
+    letterTemplate: null,
+    suggestedTemplate: null,
+  };
+}
+
 export function Step2Companies() {
   const { ws, refresh, notify, companyId, selectCompany, goToStep, patchWs } = useAutoBewerb();
   const { t } = useI18n();
+  const [inputMode, setInputMode] = useState<"ai" | "quick">("ai");
   // Draft persistence: a failed analysis (provider outage, timeout, …) must
   // never cost the user the vacancy text — the draft survives the in-session
   // error AND a page refresh, so a retry re-uses the stored text instead of
@@ -134,8 +129,18 @@ export function Step2Companies() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAnalysis | null>(null);
+  const [editingPreview, setEditingPreview] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
+
+  // Quick-Add (zero-AI direct entry when user already has company + email + role)
+  const [quickCompany, setQuickCompany] = useState("");
+  const [quickJob, setQuickJob] = useState("");
+  const [quickEmail, setQuickEmail] = useState("");
+  const [quickLocation, setQuickLocation] = useState("");
+  const [quickContact, setQuickContact] = useState("");
+  const [quickStart, setQuickStart] = useState("");
+
   const [editing, setEditing] = useState<AutoBewerbCompanyRow | null>(null);
   const [deleting, setDeleting] = useState<AutoBewerbCompanyRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -143,30 +148,11 @@ export function Step2Companies() {
   const [selectedForDelete, setSelectedForDelete] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
-  // GLOBAL capacity — PERSISTED server counters (the active list is the same
-  // reserved set; the server value is the truth for the "X / 100" display and
-  // survives concurrent sessions). HONEST states:
-  //   - `ws.capacity` object  → the server's persisted counter (the truth);
-  //   - `ws.capacity === null`→ the counter could NOT be read → show "—" +
-  //     the unavailable note, NEVER a fake "0 / 100 · 100 places available"
-  //     (a failed read must not look like an empty workflow — the server
-  //     still enforces the limit on the real rows);
-  //   - `ws.capacity === undefined` → pre-feature snapshot → the active
-  //     list length is the fallback (same reserved set, same user).
   const capacity = ws.capacity?.capacity ?? AUTO_BEWERB_COMPANY_LIMIT;
   const capacityUnknown = ws.capacity === null;
   const listCount = ws.companies.length;
-  // CROSS-CHECK INVARIANT: the counter and the active list count the SAME
-  // persisted reserved set (same user, same reserved statuses, list capped at
-  // the same 100), so the counter can never legitimately be BELOW the list
-  // length. When the workspace response is internally inconsistent (a
-  // degraded read served a stale/zero counter next to the full list — the
-  // production symptom "0 / 100" while the add is refused), the LIST is the
-  // server-confirmed truth: show the maximum, never a fake "0 / 100".
   const reserved = ws.capacity ? Math.max(ws.capacity.reserved, listCount) : listCount;
   if (ws.capacity && ws.capacity.reserved < listCount) {
-    // Safe client-side signal (counts only — no names or ad text); the
-    // server logs the same divergence with source + build id.
     console.warn(
       `[auto-bewerb][capacity] UI cross-check: server counter ${ws.capacity.reserved} < active list ${listCount} — showing the list length (stale/degraded counter in the workspace response)`,
     );
@@ -187,26 +173,12 @@ export function Step2Companies() {
     return () => window.clearTimeout(id);
   }, [adText]);
 
-  // AUTO-ANALYSIS for offers transferred from the job search ("إضافة إلى
-  // التقديم"): the search page redirects here as ?auto_analyze=<companyId>.
-  // The row already carries EVERY source-documented field (the bridge); this
-  // completes the picture with the same AI analysis the Analyze button runs —
-  // same route, same daily quota, same localized errors — so the whole offer
-  // lands "in its place" without another manual step. One-shot per company:
-  // the param is stripped immediately, so a refresh never re-charges quota.
-  // A failure keeps the company (with its source fields) and shows the same
-  // accurate, localized note the manual flow uses — the user can retry via
-  // Analyze as usual.
-  // Claim the hand-off during the FIRST client render (reading the URL is not
-  // a side effect — no effect needed to read it).
   const [autoAnalyzeId, setAutoAnalyzeId] = useState<string | null>(() =>
     typeof window === "undefined"
       ? null
       : new URLSearchParams(window.location.search).get("auto_analyze"),
   );
   const [autoAnalyzing, setAutoAnalyzing] = useState(false);
-  // Strip the param right away: a page refresh must never re-trigger the
-  // hand-off (the analysis is charged to the daily AI quota when it runs).
   useEffect(() => {
     if (autoAnalyzeId && typeof window !== "undefined") {
       window.history.replaceState(null, "", window.location.pathname);
@@ -216,13 +188,8 @@ export function Step2Companies() {
     if (!autoAnalyzeId || autoAnalyzing) return;
     const row = ws.companies.find((c) => c.company.id === autoAnalyzeId)?.company;
     if (!row || row.ad_analysis || !row.ad_raw?.trim()) {
-      // Unknown / already-deleted row, already analyzed, or no ad text to
-      // analyze — inert (the claim stays but never fetches: the guards above
-      // hold for every later render too). Never an error for the user.
       return;
     }
-    // One-shot hand-off: the claim (autoAnalyzeId) is cleared in the run's
-    // finally, so this synchronous start state can never loop.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAutoAnalyzing(true);
     setAnalyzeError(null);
@@ -248,7 +215,16 @@ export function Step2Companies() {
           analysis: data.analysis,
         });
         if (saved.ok) {
-          await refresh();
+          if (patchWs && saved.value) {
+            patchWs((prev) => ({
+              ...prev,
+              companies: prev.companies.map((c) =>
+                c.company.id === row.id ? { ...c, company: saved.value } : c,
+              ),
+            }));
+          } else {
+            await refresh();
+          }
           notify("success", t("autoBewerb.saved"));
         } else {
           setAnalyzeError(t("autoBewerb.saveError"));
@@ -260,12 +236,16 @@ export function Step2Companies() {
         setAutoAnalyzeId(null);
       }
     })();
-  }, [autoAnalyzeId, autoAnalyzing, ws.companies, refresh, notify, t]);
+  }, [autoAnalyzeId, autoAnalyzing, ws.companies, refresh, patchWs, notify, t]);
+
+  const currentSourceKey = useMemo(() => normalizeAdTextForCache(adText), [adText]);
+  const alreadyAnalyzedCurrent = Boolean(pending && pending.sourceKey === currentSourceKey);
 
   const analyze = async () => {
     setAnalyzing(true);
     setAnalyzeError(null);
     setPending(null);
+    setEditingPreview(false);
     try {
       const res = await fetch("/api/auto-bewerb/analyze-ad", {
         method: "POST",
@@ -282,32 +262,82 @@ export function Step2Companies() {
         profileHash?: string | null;
       };
       if (!res.ok || !data.extract || !data.analysis) {
-        // Accurate + localized by code; the vacancy text is intentionally
-        // KEPT (adText is untouched) so the retry needs no re-entry.
         setAnalyzeError(analyzeErrorFor(data.code, data.error, t));
       } else {
-        setPending({ extract: data.extract, analysis: data.analysis, profileHash: data.profileHash ?? null, reused: Boolean(data.reused) });
+        setPending({
+          extract: data.extract,
+          analysis: data.analysis,
+          profileHash: data.profileHash ?? null,
+          reused: Boolean(data.reused),
+          sourceKey: normalizeAdTextForCache(adText),
+        });
       }
     } catch {
-      // Network-level fetch failure (app itself unreachable) — generic safe
-      // message; the draft is preserved for the retry.
       setAnalyzeError(t("autoBewerb.analyzeError"));
     } finally {
       setAnalyzing(false);
     }
   };
 
-  // Mirror of the SERVER's dedupe (createAutoBewerbCompany): a KNOWN company
-  // name is matched against the stored dedupe key (company_key); an UNKNOWN
-  // company (the ad names no employer) is a duplicate only when the
-  // IDENTICAL ad text was already added — different ads that share a common
-  // job title are NOT duplicates.
+  const updatePendingField = <K extends keyof AdExtract>(field: K, value: AdExtract[K]) => {
+    setPending((prev) => (prev ? { ...prev, extract: { ...prev.extract, [field]: value } } : prev));
+    setAddError(null);
+  };
+
   const pendingKey = pending ? normalizeCompanyKey(pending.extract.company ?? "") : "";
   const duplicateOf = pending
     ? pendingKey
       ? ws.companies.find((c) => normalizeCompanyKey(c.company.company_key) === pendingKey)
       : ws.companies.find((c) => c.company.ad_raw === adText.trim().slice(0, 30_000))
     : undefined;
+
+  const quickCompanyKey = normalizeCompanyKey(quickCompany);
+  const quickDuplicateOf = quickCompanyKey
+    ? ws.companies.find((c) => normalizeCompanyKey(c.company.company_key) === quickCompanyKey)
+    : undefined;
+  const quickEmailInvalid = quickEmail.trim().length > 0 && !isValidEmail(quickEmail.trim());
+  const quickCanSubmit =
+    quickCompany.trim().length >= 2 &&
+    quickJob.trim().length >= 2 &&
+    isValidEmail(quickEmail.trim()) &&
+    !quickDuplicateOf;
+
+  const applySavedCompanyLocally = async (savedRow?: AutoBewerbCompanyRow) => {
+    if (patchWs && savedRow) {
+      patchWs((prev) => {
+        if (prev.companies.some((c) => c.company.id === savedRow.id)) return prev;
+        const nextCompanies = [...prev.companies, toInitialCompanyView(savedRow)].sort(
+          (a, b) => (a.company.slot_no ?? 0) - (b.company.slot_no ?? 0),
+        );
+        return {
+          ...prev,
+          companies: nextCompanies,
+          capacity: prev.capacity
+            ? {
+                ...prev.capacity,
+                reserved: Math.min(prev.capacity.capacity, Math.max(prev.capacity.reserved + 1, nextCompanies.length)),
+                available: Math.max(0, prev.capacity.capacity - Math.max(prev.capacity.reserved + 1, nextCompanies.length)),
+              }
+            : prev.capacity,
+        };
+      });
+      return;
+    }
+    await refresh();
+  };
+
+  const handleAddError = async (code?: string) => {
+    setAddError(
+      code === "workflow_full"
+        ? t("autoBewerb.companyLimitNote")
+        : code === "company_duplicate"
+          ? t("autoBewerb.companyDuplicateNote")
+          : code === "slot_conflict"
+            ? t("autoBewerb.slotConflictNote")
+            : t("autoBewerb.saveError"),
+    );
+    if (code === "workflow_full") await refresh();
+  };
 
   const addCompany = async () => {
     if (!pending) return;
@@ -324,30 +354,50 @@ export function Step2Companies() {
     if (res.ok) {
       setAdText("");
       setPending(null);
-      // The saved company is the draft's destination — drop the stored copy.
+      setEditingPreview(false);
       try {
         window.localStorage.removeItem(AD_DRAFT_KEY);
       } catch {
         /* ignore */
       }
       notify("success", t("autoBewerb.saved"));
-      await refresh();
+      await applySavedCompanyLocally(res.value);
     } else {
-      // Keep the text + preview — the user decides what to do next.
-      setAddError(
-        res.code === "workflow_full"
-          ? t("autoBewerb.companyLimitNote")
-          : res.code === "company_duplicate"
-            ? t("autoBewerb.companyDuplicateNote")
-            : res.code === "slot_conflict"
-              ? t("autoBewerb.slotConflictNote")
-              : t("autoBewerb.saveError"),
-      );
-      // A rejected add proves the server sees state this UI does not (the
-      // counter is stale or was an unreadable fake) — re-read the workspace
-      // immediately so the counter shows the persisted truth next to the
-      // error, instead of the old false "0 / 100".
-      if (res.code === "workflow_full") await refresh();
+      await handleAddError(res.code);
+    }
+  };
+
+  const addQuickCompany = async () => {
+    if (!quickCanSubmit) return;
+    setAdding(true);
+    setAddError(null);
+    const { adRaw, extract } = buildQuickAddPayload({
+      company: quickCompany,
+      jobTitle: quickJob,
+      applicationEmail: quickEmail,
+      location: quickLocation,
+      contactPerson: quickContact,
+      startDate: quickStart,
+    });
+    const res = await addCompanyAction({
+      adRaw,
+      company: extract.company,
+      extract,
+      analysis: null,
+      profileHash: ws.profile?.cvHash ?? null,
+    });
+    setAdding(false);
+    if (res.ok) {
+      setQuickCompany("");
+      setQuickJob("");
+      setQuickEmail("");
+      setQuickLocation("");
+      setQuickContact("");
+      setQuickStart("");
+      notify("success", t("autoBewerb.saved"));
+      await applySavedCompanyLocally(res.value);
+    } else {
+      await handleAddError(res.code);
     }
   };
 
@@ -363,8 +413,6 @@ export function Step2Companies() {
     [ws.companies],
   );
 
-  // Intersect user selection with currently deletable rows so stale or newly
-  // locked (scheduled/sending) rows can never remain selected.
   const effectiveSelectedIds = useMemo(() => {
     const next = new Set<string>();
     for (const id of selectedForDelete) {
@@ -413,8 +461,6 @@ export function Step2Companies() {
     if (!deleting) return;
     const id = deleting.id;
     const wasSelected = id === companyId;
-    // INSTANT feedback: close the dialog and hide the card right away; the
-    // server call runs behind it and a failure restores the real list.
     setDeleting(null);
     setSelectedForDelete((prev) => {
       if (!prev.has(id)) return prev;
@@ -454,8 +500,6 @@ export function Step2Companies() {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const wasActiveSelected = companyId !== null && idSet.has(companyId);
-    // INSTANT feedback: close dialog, clear selection, and remove rows right
-    // away; server confirmation reconciles via background refresh.
     setConfirmBulkDelete(false);
     setSelectedForDelete(new Set());
     patchWs?.((prev) => ({
@@ -488,6 +532,14 @@ export function Step2Companies() {
     }
   };
 
+  const pendingReqCount = pending
+    ? (pending.extract.requiredQualifications?.length ?? 0) + (pending.extract.preferredQualifications?.length ?? 0)
+    : 0;
+  const pendingSkillCount = pending
+    ? (pending.extract.technicalSkills?.length ?? 0) + (pending.extract.softSkills?.length ?? 0)
+    : 0;
+  const pendingLangCount = pending ? (pending.extract.languageRequirements?.length ?? 0) : 0;
+
   return (
     <div className="space-y-5">
       {/* Ad input */}
@@ -505,53 +557,236 @@ export function Step2Companies() {
           </div>
         }
       >
-        <div className="space-y-3">
-          <Textarea
-            label={t("autoBewerb.adInputLabel")}
-            hint={t("autoBewerb.adInputHint")}
-            rows={7}
-            value={adText}
-            disabled={atLimit}
-            onChange={(e) => {
-              setAdText(e.target.value);
-              setAddError(null);
-            }}
-            placeholder={t("autoBewerb.adPlaceholder")}
-          />
-          {atLimit ? (
-            <Note kind="info">{t("autoBewerb.companyLimitNote")}</Note>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button variant="secondary" onClick={() => void analyze()} disabled={analyzing || adText.trim().length < 40}>
-                {analyzing ? <RefreshCw size={15} className="animate-spin" /> : <Search size={15} />}
-                {analyzing ? t("autoBewerb.analyzingButton") : t("autoBewerb.analyzeButton")}
-              </Button>
-              <Button variant="primary" onClick={() => void addCompany()} disabled={adding || !pending || Boolean(duplicateOf)}>
-                {adding ? <RefreshCw size={15} className="animate-spin" /> : <Building2 size={15} />}
-                {adding ? t("autoBewerb.addingButton") : t("autoBewerb.addCompanyButton")}
-              </Button>
-              {adText.trim().length > 0 && adText.trim().length < 40 && (
-                <span className="text-xs text-muted">{t("autoBewerb.adTooShort")}</span>
-              )}
+        <div className="space-y-4">
+          {/* Compact 2-mode toggle: Full AI Ad Analysis vs Zero-AI Quick Add */}
+          {!atLimit && (
+            <div
+              role="tablist"
+              aria-label={t("autoBewerb.adInputTitle")}
+              className="inline-flex w-full flex-wrap gap-1.5 rounded-2xl border border-line bg-surface-2/60 p-1 sm:w-auto"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputMode === "ai"}
+                onClick={() => {
+                  setInputMode("ai");
+                  setAddError(null);
+                }}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:flex-initial ${
+                  inputMode === "ai"
+                    ? "bg-surface text-ink shadow-sm ring-1 ring-line"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Sparkles size={14} className={inputMode === "ai" ? "text-accent" : ""} />
+                {t("autoBewerb.adTabAi")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputMode === "quick"}
+                onClick={() => {
+                  setInputMode("quick");
+                  setAddError(null);
+                }}
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:flex-initial ${
+                  inputMode === "quick"
+                    ? "bg-surface text-ink shadow-sm ring-1 ring-line"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Zap size={14} className={inputMode === "quick" ? "text-accent" : ""} />
+                {t("autoBewerb.adTabQuick")}
+              </button>
             </div>
           )}
-          {analyzeError && <Note kind="error">{analyzeError}</Note>}
-          {addError && <Note kind="error">{addError}</Note>}
-          {pending && (
-            <div className="space-y-3 rounded-2xl border border-accent/25 bg-accent-soft/30 p-4">
-              <p className="text-xs font-semibold text-accent">
-                {t("autoBewerb.analysisPreviewTitle")}
-                {pending.reused ? ` · ${t("autoBewerb.reusedNote")}` : ""}
-              </p>
-              <div className="grid gap-x-4 gap-y-1 text-xs text-ink-soft sm:grid-cols-2">
-                <span>{t("autoBewerb.fCompany")}: <b>{pending.extract.company || t("autoBewerb.unavailable")}</b></span>
-                <span>{t("autoBewerb.fJobTitle")}: <b>{pending.extract.jobTitle || t("autoBewerb.unavailable")}</b></span>
-                <span>{t("autoBewerb.fOccupation")}: <b>{pending.extract.occupation || t("autoBewerb.unavailable")}</b></span>
-                <span>{t("autoBewerb.fContact")}: <b>{pending.extract.contactPerson || t("autoBewerb.unavailable")}</b></span>
-                <span>{t("autoBewerb.fEmail")}: <b>{pending.extract.applicationEmail || t("autoBewerb.unavailable")}</b></span>
-                <span>{t("autoBewerb.fDeadline")}: <b>{pending.extract.applicationDeadline || t("autoBewerb.unavailable")}</b></span>
+
+          {atLimit ? (
+            <Note kind="info">{t("autoBewerb.companyLimitNote")}</Note>
+          ) : inputMode === "ai" ? (
+            <div className="space-y-3">
+              <Textarea
+                label={t("autoBewerb.adInputLabel")}
+                hint={t("autoBewerb.adInputHint")}
+                rows={6}
+                value={adText}
+                disabled={atLimit}
+                onChange={(e) => {
+                  setAdText(e.target.value);
+                  setAddError(null);
+                  setAnalyzeError(null);
+                }}
+                placeholder={t("autoBewerb.adPlaceholder")}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    variant="secondary"
+                    onClick={() => void analyze()}
+                    disabled={analyzing || adText.trim().length < 40 || alreadyAnalyzedCurrent}
+                  >
+                    {analyzing ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                    {analyzing ? t("autoBewerb.analyzingButton") : t("autoBewerb.analyzeButton")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    onClick={() => void addCompany()}
+                    disabled={adding || !pending || Boolean(duplicateOf)}
+                  >
+                    {adding ? <RefreshCw size={15} className="animate-spin" /> : <Building2 size={15} />}
+                    {adding ? t("autoBewerb.addingButton") : t("autoBewerb.addCompanyButton")}
+                  </Button>
+                </div>
+                {adText.trim().length > 0 && adText.trim().length < 40 ? (
+                  <span className="text-xs text-muted">{t("autoBewerb.adTooShort")}</span>
+                ) : alreadyAnalyzedCurrent ? (
+                  <span className="text-xs font-medium text-accent">{t("autoBewerb.adAlreadyAnalyzedHint")}</span>
+                ) : null}
               </div>
-              {duplicateOf && <Note kind="error">{t("autoBewerb.companyDuplicateNote")}</Note>}
+
+              {analyzeError && <Note kind="error">{analyzeError}</Note>}
+              {addError && <Note kind="error">{addError}</Note>}
+
+              {pending && (
+                <div className="space-y-3 rounded-2xl border border-accent/25 bg-accent-soft/25 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-accent">
+                        {t("autoBewerb.analysisPreviewTitle")}
+                        {pending.reused ? ` · ${t("autoBewerb.reusedNote")}` : ""}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {t("autoBewerb.extractedFieldsSummary", {
+                          skills: pendingSkillCount,
+                          reqs: pendingReqCount,
+                          langs: pendingLangCount,
+                        })}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditingPreview((v) => !v)}
+                    >
+                      <Pencil size={13} />
+                      {editingPreview ? t("autoBewerb.doneEditingPreview") : t("autoBewerb.editPreviewBeforeSave")}
+                    </Button>
+                  </div>
+
+                  <div className="grid gap-x-4 gap-y-1.5 text-xs text-ink-soft sm:grid-cols-2">
+                    <span>{t("autoBewerb.fCompany")}: <b>{pending.extract.company || t("autoBewerb.unavailable")}</b></span>
+                    <span>{t("autoBewerb.fJobTitle")}: <b>{pending.extract.jobTitle || t("autoBewerb.unavailable")}</b></span>
+                    <span>{t("autoBewerb.fOccupation")}: <b>{pending.extract.occupation || t("autoBewerb.unavailable")}</b></span>
+                    <span>{t("autoBewerb.fContact")}: <b>{pending.extract.contactPerson || t("autoBewerb.unavailable")}</b></span>
+                    <span>{t("autoBewerb.fEmail")}: <b>{pending.extract.applicationEmail || t("autoBewerb.unavailable")}</b></span>
+                    <span>{t("autoBewerb.fDeadline")}: <b>{pending.extract.applicationDeadline || t("autoBewerb.unavailable")}</b></span>
+                  </div>
+
+                  {editingPreview && (
+                    <div className="grid gap-3 border-t border-accent/20 pt-3 sm:grid-cols-2">
+                      <Input
+                        label={t("autoBewerb.fCompany")}
+                        value={pending.extract.company}
+                        onChange={(e) => updatePendingField("company", e.target.value)}
+                      />
+                      <Input
+                        label={t("autoBewerb.fJobTitle")}
+                        value={pending.extract.jobTitle}
+                        onChange={(e) => updatePendingField("jobTitle", e.target.value)}
+                      />
+                      <Input
+                        label={t("autoBewerb.fEmail")}
+                        type="email"
+                        value={pending.extract.applicationEmail}
+                        onChange={(e) => updatePendingField("applicationEmail", e.target.value)}
+                      />
+                      <Input
+                        label={t("autoBewerb.fContact")}
+                        value={pending.extract.contactPerson}
+                        onChange={(e) => updatePendingField("contactPerson", e.target.value)}
+                      />
+                      <Input
+                        label={t("autoBewerb.fLocation")}
+                        value={pending.extract.location}
+                        onChange={(e) => updatePendingField("location", e.target.value)}
+                      />
+                      <Input
+                        label={t("autoBewerb.fDeadline")}
+                        value={pending.extract.applicationDeadline}
+                        onChange={(e) => updatePendingField("applicationDeadline", e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  {duplicateOf && <Note kind="error">{t("autoBewerb.companyDuplicateNote")}</Note>}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted">{t("autoBewerb.quickAddHint")}</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label={t("autoBewerb.quickAddCompanyLabel")}
+                  value={quickCompany}
+                  onChange={(e) => {
+                    setQuickCompany(e.target.value);
+                    setAddError(null);
+                  }}
+                  placeholder="z. B. Mustermann GmbH"
+                />
+                <Input
+                  label={t("autoBewerb.quickAddJobLabel")}
+                  value={quickJob}
+                  onChange={(e) => {
+                    setQuickJob(e.target.value);
+                    setAddError(null);
+                  }}
+                  placeholder="z. B. Ausbildung Pflegefachmann (m/w/d)"
+                />
+                <Input
+                  label={t("autoBewerb.quickAddEmailLabel")}
+                  type="email"
+                  value={quickEmail}
+                  onChange={(e) => {
+                    setQuickEmail(e.target.value);
+                    setAddError(null);
+                  }}
+                  placeholder="bewerbung@firma.de"
+                />
+                <Input
+                  label={t("autoBewerb.quickAddLocationLabel")}
+                  value={quickLocation}
+                  onChange={(e) => setQuickLocation(e.target.value)}
+                  placeholder="z. B. Berlin"
+                />
+                <Input
+                  label={t("autoBewerb.quickAddContactLabel")}
+                  value={quickContact}
+                  onChange={(e) => setQuickContact(e.target.value)}
+                  placeholder="z. B. Frau Müller"
+                />
+                <Input
+                  label={t("autoBewerb.quickAddStartLabel")}
+                  value={quickStart}
+                  onChange={(e) => setQuickStart(e.target.value)}
+                  placeholder="z. B. 01.08.2027"
+                />
+              </div>
+              {quickEmailInvalid && <Note kind="error">{t("autoBewerb.quickAddInvalidEmail")}</Note>}
+              {quickDuplicateOf && <Note kind="error">{t("autoBewerb.companyDuplicateNote")}</Note>}
+              {addError && <Note kind="error">{addError}</Note>}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  variant="primary"
+                  onClick={() => void addQuickCompany()}
+                  disabled={adding || !quickCanSubmit}
+                >
+                  {adding ? <RefreshCw size={15} className="animate-spin" /> : <Building2 size={15} />}
+                  {adding ? t("autoBewerb.addingButton") : t("autoBewerb.addCompanyButton")}
+                </Button>
+              </div>
             </div>
           )}
         </div>

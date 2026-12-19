@@ -108,7 +108,8 @@ export function buildAdAnalysisPrompt(input: AdAnalysisPromptInput): string {
       "- max. 20 Einträge: languageRequirements, requestedDocuments, companyNotes, missingOrAmbiguous.",
       "- max. 50 Einträge: matched, missing, transferable.",
       "- max. 5 Einträge in weaknesses, recommendations und questions.",
-      "- notes: max. 120 Zeichen, präzise und ohne Füllwörter.",
+      "- notes: max. 80 Zeichen, präzise Stichworte ohne Füllwörter.",
+      "- Kompaktes JSON ohne unnötige Leerzeilen oder Wiederholungen.",
     input.prefillText
       ? `MANUELL VOM NUTZER VORGEGEBENE WERTE (vertrauenswürdig — bei Konflikt mit der Anzeige: Anzeige gewinnt, Konflikte in missingOrAmbiguous vermerken):\n${input.prefillText}`
       : "",
@@ -122,8 +123,10 @@ export function buildAdAnalysisPrompt(input: AdAnalysisPromptInput): string {
     task,
     fenceAdText(input.adText),
     input.profileText,
-    input.cvText,
-  ].join("\n\n");
+    input.cvText && !/nicht verfügbar\s*$/i.test(input.cvText.trim()) ? input.cvText : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 // ---------------------------------------------------------------------------
