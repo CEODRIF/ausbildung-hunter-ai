@@ -55,6 +55,19 @@ export async function GET(request: Request) {
     );
   }
 
+  const rawOffset = raw.get("offset");
+  let offset = 0;
+  if (rawOffset !== null && rawOffset.trim() !== "") {
+    const parsedOffset = Number(rawOffset);
+    if (!Number.isInteger(parsedOffset) || parsedOffset < 0 || parsedOffset >= 10_000) {
+      return NextResponse.json(
+        { error: "Invalid offset parameter." },
+        { status: 400 },
+      );
+    }
+    offset = parsedOffset;
+  }
+
   const runId = crypto.randomUUID();
   const reserved = await reserveFeatureOp(
     user.id,
@@ -87,19 +100,6 @@ export async function GET(request: Request) {
       },
       { status: 503 },
     );
-  }
-
-  const rawOffset = raw.get("offset");
-  let offset = 0;
-  if (rawOffset !== null && rawOffset.trim() !== "") {
-    const parsedOffset = Number(rawOffset);
-    if (!Number.isInteger(parsedOffset) || parsedOffset < 0 || parsedOffset >= 10_000) {
-      return NextResponse.json(
-        { error: "Invalid offset parameter." },
-        { status: 400 },
-      );
-    }
-    offset = parsedOffset;
   }
 
   try {

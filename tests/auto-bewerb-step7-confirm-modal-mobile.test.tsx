@@ -69,7 +69,15 @@ if (typeof window !== "undefined" && !window.matchMedia) {
   });
 }
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/dashboard" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/dashboard",
+  useRouter: () => ({
+    prefetch: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
 vi.mock("@/app/auto-bewerb/actions", () => ({
   cancelSendAction: vi.fn(),
   createBatchAction: vi.fn(),

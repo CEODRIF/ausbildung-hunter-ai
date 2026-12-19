@@ -17,6 +17,7 @@ import {
   buildAutoBewerbEmailTemplatePrompt,
 } from "@/lib/auto-bewerb/prompts";
 import { buildDeterministicEmailDraft } from "@/lib/auto-bewerb/email-fallback";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
 
@@ -56,7 +57,9 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const limited = await checkRateLimit("auto_bewerb_ai", user.id);
   if (!limited.allowed) return tooManyRequests(limited);
 

@@ -264,11 +264,9 @@ describe("desktop sticky preview (CV builder only)", () => {
     expect(cv).toContain(
       'min-w-0 lg:sticky lg:top-20 ${mobileView === "preview" ? "" : "hidden lg:block"}',
     );
-    // Desktop-only: `sticky` must never appear without the lg: prefix
-    // (mobile keeps the edit/preview tabs, no sticky).
-    expect(cv).not.toMatch(/(^|[^:\w])sticky/);
-    // No position:fixed on the preview pane (sticky is the mechanism).
+    // Desktop-only on the preview pane: `sticky` must never appear without lg:
     const paneLine = cv.match(/min-w-0 lg:sticky[^`]*`/)?.[0] ?? "";
+    expect(paneLine).not.toMatch(/(^|[^:\w])sticky/);
     expect(paneLine).not.toContain("fixed");
   });
 

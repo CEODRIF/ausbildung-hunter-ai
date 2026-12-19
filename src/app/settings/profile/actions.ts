@@ -1,5 +1,6 @@
 "use server";
 
+import { isSessionProfileActive } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { createRecoveryEmailClient } from "@/lib/supabase/recovery";
@@ -71,7 +72,9 @@ export async function updateProfileIdentity(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "unauthorized" };
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return { ok: false, error: "unauthorized" };
+  }
 
   // ---- display name (always available: full_name has existed forever)
   const name = validateDisplayName(formData.get("fullName"));
@@ -144,7 +147,9 @@ export async function updateApplicantProfile(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "unauthorized" };
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return { ok: false, error: "unauthorized" };
+  }
 
   const supported = await hasApplicantProfileColumns();
   if (!supported) return { ok: false, error: "columns_pending" };
@@ -232,7 +237,9 @@ export async function updateProfileAvatar(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { ok: false, error: "unauthorized" };
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return { ok: false, error: "unauthorized" };
+  }
 
   const mode = typeof formData.get("mode") === "string" ? formData.get("mode") : null;
   const urlSupported = await hasProfileAvatarUrlColumn();
@@ -365,7 +372,9 @@ export async function changeAccountPassword(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || !user.email) return { ok: false, error: "unauthorized" };
+  if (!user || !user.email || !(await isSessionProfileActive(supabase, user.id))) {
+    return { ok: false, error: "unauthorized" };
+  }
 
   try {
     const limited = await checkRateLimit("login", `pwd_change:${user.id}`);
@@ -434,7 +443,9 @@ export async function sendProfilePasswordResetEmail(): Promise<ProfilePasswordRe
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user || !user.email) return { ok: false, error: "unauthorized" };
+  if (!user || !user.email || !(await isSessionProfileActive(supabase, user.id))) {
+    return { ok: false, error: "unauthorized" };
+  }
 
   try {
     const limited = await checkRateLimit(

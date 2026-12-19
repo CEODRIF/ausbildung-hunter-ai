@@ -3,7 +3,12 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUserAndProfile } from "@/lib/auth";
-import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
+import {
+  completeFeatureOp,
+  releaseFeatureOp,
+  reserveFeatureOp,
+} from "@/lib/billing/entitlement-service";
+import { checkRateLimit, rateLimitHeaders, tooManyRequests } from "@/lib/rate-limit";
 import { generateDeckblattStudioDesign } from "@/lib/deckblatt-studio/ai-engine";
 
 export const runtime = "nodejs";
@@ -22,10 +27,11 @@ const requestSchema = z.object({
 /**
  * POST /api/dashboard/deckblatt/design
  *
- * Auth-guarded, rate-limited hybrid AI design endpoint for /dashboard/deckblatt.
- * Combines 20 built-in German Deckblatt templates with economical cached AI
- * backdrop textures (canonical Pollinations image provider) and concise German
- * cover highlights (secondary Gemini keys). Never accepts or forwards PII/photos.
+ * Auth-guarded, rate-limited, quota-enforced hybrid AI design endpoint for
+ * /dashboard/deckblatt. Combines 20 built-in German Deckblatt templates with
+ * economical cached AI backdrop textures (canonical Pollinations image
+ * provider) and concise German cover highlights (secondary Gemini keys).
+ * Never accepts or forwards PII/photos.
  */
 export async function POST(request: Request) {
   const { user, profile } = await getCurrentUserAndProfile();
@@ -50,10 +56,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: "validation" }, { status: 400 });
   }
 
+  const runId = crypto.randomUUID();
+  const reserved = await reserveFeatureOp(user.id, "deckblatt", runId);
+  if (reserved.outcome === "quota_exhausted") {
+    return NextResponse.json(
+      { code: "quota_exhausted" },
+      { status: 429, headers: rateLimitHeaders(limited) },
+    );
+  }
+  if (reserved.outcome === "feature_disabled") {
+    return NextResponse.json({ code: "feature_disabled" }, { status: 403 });
+  }
+  if (reserved.outcome === "error") {
+    return NextResponse.json({ code: "quota_unavailable" }, { status: 503 });
+  }
+
   try {
     const result = await generateDeckblattStudioDesign(parsed.data);
-    return NextResponse.json(result, { status: 200 });
+    if (reserved.outcome === "reserved") {
+      await completeFeatureOp(user.id, "deckblatt", runId);
+    }
+    return NextResponse.json(result, {
+      status: 200,
+      headers: rateLimitHeaders(limited),
+    });
   } catch {
+    if (reserved.outcome === "reserved") {
+      await releaseFeatureOp(user.id, "deckblatt", runId).catch(() => undefined);
+    }
     return NextResponse.json({ code: "design_failed" }, { status: 500 });
   }
 }

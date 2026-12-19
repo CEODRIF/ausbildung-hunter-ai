@@ -637,6 +637,7 @@ describe("HTML sanitization (save + send + pure)", () => {
 
   it("the SAVE actions persist sanitized HTML (template + settings saves)", async () => {
     seed(globalTemplate());
+    db.tables.profiles.push({ id: USER, account_status: "active", email: "mail@example.de", full_name: "Test User" });
     (createClient as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => ({
       ...db.admin,
       auth: { getUser: async () => ({ data: { user: { id: USER } } }) },
@@ -851,7 +852,7 @@ describe("single global configuration (source contracts)", () => {
 
   it("Step 7: inputs are company ids + confirmation only; the modal shows the exact shared config + per-company destination", () => {
     expect(STEP7).toContain("selectedViews.map((v) => ({ companyId: v.company.id, confirmed: true }))");
-    expect(STEP7).not.toContain("recipientEmail");
+    expect(STEP7).not.toMatch(/\brecipientEmail\b/);
     expect(STEP7).not.toContain("emailAccountId");
     expect(STEP7).not.toContain("renderAutoBewerbEmailBody");
     // The confirmation shows the shared body VERBATIM + the resolved

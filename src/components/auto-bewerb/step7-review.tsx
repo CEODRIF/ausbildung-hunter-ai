@@ -48,6 +48,7 @@ import {
   type RecipientDeliverabilityResult,
 } from "@/lib/auto-bewerb/deliverability";
 import {
+  cancelBatchAction,
   cancelSendAction,
   checkStep7RecipientsMxAction,
   createBatchAction,
@@ -172,16 +173,69 @@ export function Step7Review() {
     }
   }, [ws.companies]);
 
+  const [nowForPollMs, setNowForPollMs] = useState(() => Date.now());
+  const isDueSoon = (iso: string | null | undefined) => {
+    if (!iso) return false;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) && ms <= nowForPollMs + 60_000;
+  };
+
+  // Poll every 2s ONLY while emails are actively sending/waiting OR a scheduled
+  // batch is within 60 seconds of starting. Future-scheduled batches (e.g.
+  // hours away or tomorrow) trigger 0 requests/min until their scheduled time!
   const hasActiveBackgroundSending =
     ws.sendStats.processing > 0 ||
-    ws.sendStats.scheduled > 0 ||
-    ws.companies.some((c) => c.company.status === "sending" || c.company.status === "scheduled") ||
-    ws.batches.some((b) => b.status === "sending" || b.status === "waiting" || b.status === "scheduled");
+    ws.companies.some(
+      (c) =>
+        c.company.status === "sending" ||
+        (c.company.status === "scheduled" && isDueSoon(c.company.scheduled_at)),
+    ) ||
+    ws.batches.some(
+      (b) =>
+        b.status === "sending" ||
+        b.status === "waiting" ||
+        (b.status === "scheduled" && isDueSoon(b.scheduled_at)),
+    );
+
+  // Earliest future scheduled instant (> 60s away): schedule ONE silent browser
+  // timer to refresh Step 7 right when that batch is due (zero polling in between).
+  const nextFutureScheduleMs = (() => {
+    let earliest = Number.POSITIVE_INFINITY;
+    for (const b of ws.batches) {
+      if (b.status === "scheduled" && b.scheduled_at) {
+        const ms = Date.parse(b.scheduled_at);
+        if (Number.isFinite(ms) && ms > nowForPollMs + 60_000 && ms < earliest) {
+          earliest = ms;
+        }
+      }
+    }
+    for (const c of ws.companies) {
+      if (c.company.status === "scheduled" && c.company.scheduled_at) {
+        const ms = Date.parse(c.company.scheduled_at);
+        if (Number.isFinite(ms) && ms > nowForPollMs + 60_000 && ms < earliest) {
+          earliest = ms;
+        }
+      }
+    }
+    return Number.isFinite(earliest) ? earliest : null;
+  })();
+
+  useEffect(() => {
+    if (nextFutureScheduleMs === null || hasActiveBackgroundSending || typeof window === "undefined") {
+      return;
+    }
+    const delayMs = Math.max(5_000, Math.min(nextFutureScheduleMs - Date.now(), 2_147_000_000));
+    const timer = window.setTimeout(() => {
+      setNowForPollMs(Date.now());
+      void refresh(true);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [nextFutureScheduleMs, hasActiveBackgroundSending, refresh]);
 
   // Adaptive live background polling: runs ONLY while the user actually has an
-  // active sending or scheduled batch (0 requests/min when idle — zero server
-  // bloat). Actual delivery runs independently on the server even if the user
-  // closes the browser or navigates to another page.
+  // active sending batch (0 requests/min when idle or waiting for a future
+  // schedule — zero server/DB waste). Actual delivery runs independently on the
+  // server even if the user closes the browser or navigates to another page.
   const pollInFlightRef = useRef(false);
   useEffect(() => {
     if (
@@ -519,6 +573,9 @@ export function Step7Review() {
       case "sending_unavailable": return t("autoBewerb.sendingUnavailableNote");
       case "batch_too_large": return t("autoBewerb.currentBatchMaxHint");
       case "schema_pending": return t("autoBewerb.batchesPendingNote");
+      case "feature_disabled": return t("autoBewerb.resultFailed", { code: "plan_upgrade_required" });
+      case "quota_exhausted": return t("autoBewerb.resultFailed", { code: "daily_limit_reached" });
+      case "rate_limited": return t("autoBewerb.resultFailed", { code: "too_many_requests" });
       default: return t("autoBewerb.resultFailed", { code });
     }
   };
@@ -704,6 +761,14 @@ export function Step7Review() {
 
   const cancelScheduled = async (attemptId: string) => {
     const res = await cancelSendAction(attemptId);
+    if (res.ok) {
+      await refresh(true);
+      notify("success", t("autoBewerb.cancelledNote"));
+    } else notify("error", t("autoBewerb.saveError"));
+  };
+
+  const cancelScheduledBatch = async (batchId: string) => {
+    const res = await cancelBatchAction(batchId);
     if (res.ok) {
       await refresh(true);
       notify("success", t("autoBewerb.cancelledNote"));
@@ -1053,17 +1118,43 @@ export function Step7Review() {
                               </span>
                             )}
 
-                            {!batchMode && r.status === "scheduled" && v.latestAttempt && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 px-2 text-[11px]"
-                                onClick={() => void cancelScheduled(v.latestAttempt!.id)}
-                              >
-                                <XCircle size={12} />
-                                {t("autoBewerb.cancelSchedule")}
-                              </Button>
-                            )}
+                            {r.status === "scheduled" &&
+                              (() => {
+                                const scheduledBatch = batchMode
+                                  ? ws.batches.find(
+                                      (b) =>
+                                        (b.status === "scheduled" || b.status === "waiting") &&
+                                        b.snapshot.items.some((item) => item.companyId === r.id),
+                                    )
+                                  : null;
+                                if (batchMode && scheduledBatch) {
+                                  return (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 px-2 text-[11px]"
+                                      onClick={() => void cancelScheduledBatch(scheduledBatch.id)}
+                                    >
+                                      <XCircle size={12} />
+                                      {t("autoBewerb.cancelSchedule")}
+                                    </Button>
+                                  );
+                                }
+                                if (!batchMode && v.latestAttempt) {
+                                  return (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-6 px-2 text-[11px]"
+                                      onClick={() => void cancelScheduled(v.latestAttempt!.id)}
+                                    >
+                                      <XCircle size={12} />
+                                      {t("autoBewerb.cancelSchedule")}
+                                    </Button>
+                                  );
+                                }
+                                return null;
+                              })()}
                           </div>
 
                           {/* Failure cause + reconnect CTA (persisted across refreshes) */}

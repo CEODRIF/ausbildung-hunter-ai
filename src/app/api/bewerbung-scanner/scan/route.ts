@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 import {
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user)
+  if (!user || !(await isSessionProfileActive(supabase, user.id)))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // One scan = up to 10 documents or one full manual profile analyzed in a
   // single synchronous run. The scanner quota is the primary gate; this caps bursts.

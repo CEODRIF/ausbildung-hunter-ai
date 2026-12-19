@@ -240,25 +240,20 @@ describe("individual campaign start times", () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("before 07:30 (window closed) NOTHING starts — even a batch that is already due", async () => {
+  it("at 07:00 Berlin (user-chosen morning time): due batch starts immediately under 24/7 sending", async () => {
     seed(1);
     vi.useFakeTimers();
-    pushBatch("batch-due", ACCT, B(15, 6, 0)); // due since 07:00 Berlin
+    pushBatch("batch-due", ACCT, B(15, 6, 0)); // due since 06:00 Berlin
     pushAttempt("batch-due", "c1", B(15, 6, 0));
-    vi.setSystemTime(B(15, 7, 0)); // 07:00 Berlin — window still closed
+    vi.setSystemTime(B(15, 7, 0));
 
     await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
-    expect(tBatches()[0].status).toBe("scheduled");
-    expect(tBatches()[0].started_at).toBeNull();
-    expect(sendEmail).not.toHaveBeenCalled();
-
-    // 07:31 (window open): it starts.
-    vi.setSystemTime(B(15, 7, 31));
-    await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
-    expect(tBatches()[0].started_at).toBe(B(15, 7, 31));
+    expect(tBatches()[0].status).toBe("completed");
+    expect(tBatches()[0].started_at).toBe(B(15, 7, 0));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("a delayed tick starts the campaign at the FIRST safe execution after its time (while the window is open)", async () => {
+  it("a delayed tick starts the campaign at the FIRST safe execution after its time", async () => {
     seed(1);
     vi.useFakeTimers();
     pushBatch("batch-0800", ACCT, B(15, 8, 0));
@@ -340,23 +335,23 @@ describe("account isolation + 3:30 inter-batch gate", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Server-side validation: out-of-window times are REJECTED (never moved)
+// Server-side validation: 24/7 user-chosen times are accepted and preserved
 // ---------------------------------------------------------------------------
 
 describe("server-side schedule validation (createAutoBewerbBatch)", () => {
   it.each([
-    ["07:29", 7, 29],
-    ["10:31", 10, 31],
-    ["11:00", 11, 0],
-    ["20:00", 20, 0],
-  ])("scheduling for %s Berlin is rejected with schedule_outside_window", async (_label, h, mi) => {
+    ["07:29", 7, 29, B(15, 7, 29)],
+    ["10:31", 10, 31, B(15, 10, 31)],
+    ["11:00", 11, 0, B(15, 11, 0)],
+    ["20:00", 20, 0, B(15, 20, 0)],
+  ])("scheduling for %s Berlin is accepted under 24/7 sending", async (_label, h, mi, expectedUtc) => {
     seed(1);
     vi.useFakeTimers();
-    vi.setSystemTime(B(14, 21, 0)); // 2026-01-14 22:00 Berlin — tomorrow is future
+    vi.setSystemTime(B(14, 21, 0)); // 2026-01-14 21:00 Berlin — tomorrow is future
     const res = await createAutoBewerbBatch(USER, { companyIds: ["c1"], schedule: scheduleFor(15, h, mi) });
-    expect(res.ok).toBe(false);
-    expect((res as { code?: string }).code).toBe("schedule_outside_window");
-    expect(tBatches().length).toBe(0); // nothing created, nothing moved
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(res.status).toBe("scheduled");
+    expect(res.scheduledAt).toBe(expectedUtc);
   });
 
   it.each([
@@ -378,24 +373,24 @@ describe("server-side schedule validation (createAutoBewerbBatch)", () => {
 });
 
 describe("server-side schedule validation (legacy prepareAutoBewerbSend)", () => {
-  it("a legacy schedule for 20:00 Berlin is rejected with schedule_outside_window", async () => {
+  it("a legacy schedule for 20:00 Berlin is accepted and queued for the exact requested time", async () => {
     seed(1);
     vi.useFakeTimers();
     vi.setSystemTime(B(14, 21, 0));
     const res = await prepareAutoBewerbSend(USER, { companyId: "c1", schedule: scheduleFor(15, 20, 0) });
-    expect(res.ok).toBe(false);
-    expect(res.code).toBe("schedule_outside_window");
-    expect(tAttempts().length).toBe(0);
-    expect(tCompanies()[0].status).toBe("ready"); // untouched
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(res.scheduledAt).toBe(B(15, 20, 0));
+    expect(tCompanies()[0].status).toBe("scheduled");
+    expect(tAttempts().length).toBe(1);
   });
 });
 
 // ---------------------------------------------------------------------------
-// Legacy "send now" + the sending window
+// Legacy "send now" — unrestricted 24/7 dispatch
 // ---------------------------------------------------------------------------
 
-describe("legacy send-now + sending window", () => {
-  it("inside the window (08:00 Berlin): dispatches inline exactly as before", async () => {
+describe("legacy send-now (24/7 unrestricted)", () => {
+  it("at 08:00 Berlin: dispatches inline immediately", async () => {
     seed(1);
     vi.useFakeTimers();
     vi.setSystemTime(B(15, 8, 0));
@@ -406,18 +401,14 @@ describe("legacy send-now + sending window", () => {
     expect(tCompanies()[0].status).toBe("sent");
   });
 
-  it("outside the window (12:00 Berlin): NO e-mail is initiated — the send is held at the NEXT window start (honest 'scheduled')", async () => {
+  it("at 12:00 Berlin: dispatches inline immediately (no artificial time lock)", async () => {
     seed(1);
     vi.useFakeTimers();
-    vi.setSystemTime(B(15, 12, 0)); // 11:00 UTC — window closed
+    vi.setSystemTime(B(15, 12, 0));
     const res = await prepareAutoBewerbSend(USER, { companyId: "c1", schedule: null });
     expect(res.ok, JSON.stringify(res)).toBe(true);
-    expect(res.dispatchStatus).toBe("queued"); // held — NOT sent
-    // Next window start = tomorrow 07:30 Berlin (CET) = 2026-01-16 06:30 UTC:
-    expect(res.scheduledAt).toBe("2026-01-16T06:30:00.000Z");
-    expect(tCompanies()[0].status).toBe("scheduled");
-    expect(tCompanies()[0].scheduled_at).toBe("2026-01-16T06:30:00.000Z");
-    expect(tAttempts()[0].scheduled_at).toBe("2026-01-16T06:30:00.000Z");
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(res.dispatchStatus).toBe("sent");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tCompanies()[0].status).toBe("sent");
   });
 });

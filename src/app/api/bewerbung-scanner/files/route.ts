@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { uploadAIFile } from "@/lib/ai-service";
+import { sanitizePublicError } from "@/lib/ai-security";
 
 export const runtime = "nodejs";
 export async function POST(request: Request) {
@@ -9,7 +11,7 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user)
+  if (!user || !(await isSessionProfileActive(supabase, user.id)))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Shares the ai_upload budget with /api/ai/files (same user, same cost).
   const limited = await checkRateLimit("ai_upload", user.id);
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Upload failed." },
+      { error: sanitizePublicError(error, "Upload failed.") },
       { status: 400 },
     );
   }

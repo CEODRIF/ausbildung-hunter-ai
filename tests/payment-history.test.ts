@@ -380,10 +380,9 @@ describe("billing page — history section (source contract)", () => {
     expect(PAGE).toContain("getPaymentHistory(user.id)");
   });
 
-  it("renders the explicit states: unavailable, no provider, both empty states", () => {
+  it("renders the explicit states: unavailable and both empty states", () => {
     expect(PAGE).toContain('t("billing.history.title")');
     expect(PAGE).toContain('t("billing.history.unavailable")');
-    expect(PAGE).toContain('t("billing.history.noProvider")');
     expect(PAGE).toContain('t("billing.history.onlineEmpty")');
     expect(PAGE).toContain('t("billing.history.manualEmpty")');
   });

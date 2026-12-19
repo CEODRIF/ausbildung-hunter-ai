@@ -288,7 +288,7 @@ describe("save route contract", () => {
 
   type AuthResult = Awaited<ReturnType<typeof getCurrentUserAndProfile>>;
   const authed = (userId: string): AuthResult =>
-    ({ user: { id: userId }, profile: null }) as unknown as AuthResult;
+    ({ user: { id: userId }, profile: { account_status: "active" } }) as unknown as AuthResult;
   const unauthenticated = (): AuthResult =>
     ({ user: null, profile: null }) as unknown as AuthResult;
 

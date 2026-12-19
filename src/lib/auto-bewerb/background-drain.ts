@@ -29,8 +29,7 @@ export const MAX_BACKGROUND_CHAIN_HOPS = 60;
 export const MAX_CHAIN_WAIT_WINDOW_MS = 120_000;
 
 export function resolveAppOrigin(requestOrigin?: string | null): string | null {
-  const candidates = [
-    requestOrigin,
+  const trustedCandidates = [
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.SITE_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -38,6 +37,15 @@ export function resolveAppOrigin(requestOrigin?: string | null): string | null {
       : null,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
   ];
+
+  // Only fall back to caller-supplied requestOrigin in non-production
+  // (localhost dev/tests) or when no server-configured origin exists, so a
+  // spoofed Host / X-Forwarded-Host header can never redirect CRON_SECRET to
+  // an untrusted host.
+  const candidates =
+    process.env.NODE_ENV === "production"
+      ? trustedCandidates
+      : [...trustedCandidates, requestOrigin];
 
   for (const raw of candidates) {
     const trimmed = String(raw ?? "").trim().replace(/\/+$/, "");

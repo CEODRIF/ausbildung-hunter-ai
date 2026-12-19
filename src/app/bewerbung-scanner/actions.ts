@@ -7,6 +7,7 @@ import {
   BULK_DELETE_MAX_SCANS,
   deleteScan,
 } from "@/lib/bewerbung-scanner";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID_RE =
@@ -56,7 +57,9 @@ export async function bulkDeleteScans(formData: FormData): Promise<void> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    redirect("/login");
+  }
 
   // ---- Phase 1: verify ownership of the ENTIRE selection first ----
   try {

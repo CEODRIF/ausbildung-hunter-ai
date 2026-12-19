@@ -8,6 +8,7 @@ import {
 import { checkRateLimit, rateLimitHeaders, tooManyRequests } from "@/lib/rate-limit";
 import { parseJsonObject } from "@/lib/studio/prompts";
 import { formatProfileForPrompt } from "@/lib/templates/cover-letter";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { importCandidateProfileToCv, resolveCvTemplateId } from "@/lib/templates/cv";
 import { AIProviderError } from "@/lib/ai-provider";
@@ -83,7 +84,9 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   // PAGE-LEVEL daily ceiling — enforced for EVERY plan, including the
   // unlimited ones: the plan grants no cap, the page still guards its own
   // 100 generations per day (owner decision 2026-12-01).

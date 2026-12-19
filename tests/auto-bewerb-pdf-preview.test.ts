@@ -72,7 +72,7 @@ function seedWorkspace(cv: CvDocument) {
     activity_logs: [],
     auto_bewerb_companies: [
       {
-        id: "comp-a",
+        id: "aaaa1111-1111-4111-8111-111111111111",
         user_id: USER_A,
         slot_no: 1,
         company: "Kältebau Nord GmbH",
@@ -96,7 +96,7 @@ function seedWorkspace(cv: CvDocument) {
       {
         id: "doc-cv",
         user_id: USER_A,
-        company_id: "comp-a",
+        company_id: "aaaa1111-1111-4111-8111-111111111111",
         doc_type: "cv",
         version: 1,
         content: cv,
@@ -170,7 +170,7 @@ const isPdfBytes = (b: Buffer) => b.length > 5 && b.subarray(0, 5).toString("lat
 
 describe("export-pdf route — disposition separates preview from export", () => {
   it("preview (?preview=1) returns application/pdf with Content-Disposition: INLINE", async () => {
-    const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=cv&preview=1`));
+    const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv&preview=1`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/pdf");
     const disp = res.headers.get("content-disposition") ?? "";
@@ -186,7 +186,7 @@ describe("export-pdf route — disposition separates preview from export", () =>
   });
 
   it("export (default, no preview param) returns Content-Disposition: ATTACHMENT (explicit download only)", async () => {
-    const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=cv`));
+    const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/pdf");
     const disp = res.headers.get("content-disposition") ?? "";
@@ -195,8 +195,8 @@ describe("export-pdf route — disposition separates preview from export", () =>
   });
 
   it("preview and export return the SAME bytes for the same saved CV version", async () => {
-    const preview = await pdfBody(await GET(new Request(`${BASE}?companyId=comp-a&doc=cv&preview=1`)));
-    const exportRes = await pdfBody(await GET(new Request(`${BASE}?companyId=comp-a&doc=cv`)));
+    const preview = await pdfBody(await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv&preview=1`)));
+    const exportRes = await pdfBody(await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv`)));
     expect(preview.equals(exportRes)).toBe(true);
   });
 });
@@ -233,7 +233,7 @@ describe("export-pdf route — the letter carries the owner's CURRENT signature 
     db.tables.auto_bewerb_documents.push({
       id: "doc-letter",
       user_id: USER_A,
-      company_id: "comp-a",
+      company_id: "aaaa1111-1111-4111-8111-111111111111",
       doc_type: "cover_letter",
       version: 1,
       content: {
@@ -256,7 +256,7 @@ describe("export-pdf route — the letter carries the owner's CURRENT signature 
     (createAdminClient as unknown as ReturnType<typeof vi.fn>).mockReturnValue(db.admin);
 
     const getLetter = async () => {
-      const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=letter&preview=1`));
+      const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=letter&preview=1`));
       expect(res.status).toBe(200);
       return new Uint8Array(await res.arrayBuffer());
     };
@@ -306,7 +306,7 @@ describe("export-pdf route — the LETTER PREVIEW shows the signature at the enl
     db.tables.auto_bewerb_documents.push({
       id: "doc-letter",
       user_id: USER_A,
-      company_id: "comp-a",
+      company_id: "aaaa1111-1111-4111-8111-111111111111",
       doc_type: "cover_letter",
       version: 1,
       content: { text: LETTER_TEXT, tone: "professional" },
@@ -324,7 +324,7 @@ describe("export-pdf route — the LETTER PREVIEW shows the signature at the enl
       });
     expect(upErr).toBeNull();
 
-    const previewRes = await GET(new Request(`${BASE}?companyId=comp-a&doc=letter&preview=1`));
+    const previewRes = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=letter&preview=1`));
     expect(previewRes.status).toBe(200);
     expect(previewRes.headers.get("content-type")).toBe("application/pdf");
     expect((previewRes.headers.get("content-disposition") ?? "").startsWith("inline;")).toBe(true);
@@ -354,7 +354,7 @@ describe("export-pdf route — the LETTER PREVIEW shows the signature at the enl
 
     // The preview and the explicit export are the SAME document (only the
     // disposition differs) — the employer's PDF shows the same size.
-    const exportRes = await GET(new Request(`${BASE}?companyId=comp-a&doc=letter`));
+    const exportRes = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=letter`));
     expect(exportRes.status).toBe(200);
     expect((exportRes.headers.get("content-disposition") ?? "").startsWith("attachment;")).toBe(true);
     const exportBytes = new Uint8Array(await exportRes.arrayBuffer());
@@ -365,14 +365,14 @@ describe("export-pdf route — the LETTER PREVIEW shows the signature at the enl
 describe("export-pdf route — authentication + ownership stay enforced", () => {
   it("unauthenticated → 401 JSON (never a PDF)", async () => {
     mockAuth(null);
-    const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=cv&preview=1`));
+    const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv&preview=1`));
     expect(res.status).toBe(401);
     expect(res.headers.get("content-type") ?? "").toContain("application/json");
   });
 
   it("another user's company → 404 JSON (owner-scoped read)", async () => {
     mockAuth(USER_B);
-    const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=cv&preview=1`));
+    const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv&preview=1`));
     expect(res.status).toBe(404);
     expect(res.headers.get("content-type") ?? "").toContain("application/json");
   });
@@ -380,7 +380,7 @@ describe("export-pdf route — authentication + ownership stay enforced", () => 
   it("missing/invalid parameters → 400 JSON", async () => {
     const res = await GET(new Request(`${BASE}?doc=cv&preview=1`));
     expect(res.status).toBe(400);
-    const res2 = await GET(new Request(`${BASE}?companyId=comp-a&doc=letter2`));
+    const res2 = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=letter2`));
     expect(res2.status).toBe(400);
   });
 });
@@ -388,7 +388,7 @@ describe("export-pdf route — authentication + ownership stay enforced", () => 
 describe("export-pdf route — failures are JSON errors the UI can surface", () => {
   it("company without a saved CV → 404 with code no_document (no blank frame, no fake PDF)", async () => {
     db.tables.auto_bewerb_documents = [];
-    const res = await GET(new Request(`${BASE}?companyId=comp-a&doc=cv&preview=1`));
+    const res = await GET(new Request(`${BASE}?companyId=aaaa1111-1111-4111-8111-111111111111&doc=cv&preview=1`));
     expect(res.status).toBe(404);
     const body = (await res.json()) as { code?: string; error?: string };
     expect(body.code).toBe("no_document");

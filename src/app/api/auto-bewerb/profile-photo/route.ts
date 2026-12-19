@@ -10,10 +10,13 @@ import {
   resolveAutoBewerbPhotoDataUrl,
   uploadAutoBewerbProfilePhoto,
 } from "@/lib/auto-bewerb/engine";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_PHOTO_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 /**
  * AUTO BEWERB — Step 1: the professional profile photo (Bewerbungsfoto).
@@ -41,6 +44,7 @@ async function authedUser() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) return null;
   return user;
 }
 
@@ -104,6 +108,12 @@ export async function POST(request: Request) {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size < 1) {
     return NextResponse.json({ error: "Bitte ein Foto hochladen." }, { status: 400 });
+  }
+  if (file.size > MAX_PHOTO_UPLOAD_BYTES) {
+    return NextResponse.json(
+      { error: "Foto darf maximal 5 MB groß sein.", code: "file_too_large" },
+      { status: 413 },
+    );
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   const op = await uploadAutoBewerbProfilePhoto(user.id, buffer);

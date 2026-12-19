@@ -243,7 +243,7 @@ describe("Step 4 generate-cv — low tokens, automatic retry, and zero-AI-cost d
       verification?: unknown;
     };
     expect(json.source).toBe("template");
-    expect(json.cv.templateId).toBe("classic");
+    expect(json.cv.templateId).toBe("classic-serif");
     expect(json.cv.personal.photo).toBe("abphoto:u1/p.jpg");
     // Prioritized matched skill appears first, and ad requirement is covered:
     expect(json.cv.skills[0]).toBe("Schaltpläne lesen");

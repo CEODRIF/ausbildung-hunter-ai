@@ -43,13 +43,19 @@ function errorResponse(error: unknown) {
   if (error instanceof OpportunityProviderError)
     return NextResponse.json({ error: error.message }, { status: 502 });
   return NextResponse.json(
-    { error: error instanceof Error ? error.message : "Request failed." },
+    { error: "Request failed." },
     { status: 500 },
   );
 }
 
+async function activeSessionUser() {
+  const { user, profile } = await getCurrentUserAndProfile();
+  if (!user || !profile || profile.account_status !== "active") return null;
+  return user;
+}
+
 export async function GET() {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await activeSessionUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
@@ -61,7 +67,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await activeSessionUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Every save re-resolves the offer from the shared BA upstream.
@@ -89,7 +95,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await activeSessionUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   let body;
@@ -110,7 +116,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await activeSessionUser();
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   let body;

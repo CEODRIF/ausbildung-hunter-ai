@@ -24,7 +24,10 @@ const schema = z.object({
     .trim()
     .email("Enter a valid email address.")
     .refine(isAllowedRegistrationEmail, ALLOWED_REGISTRATION_EMAIL_MESSAGE),
-  password: z.string().min(8, "Use at least 8 characters."),
+  password: z
+    .string()
+    .min(8, "Use at least 8 characters.")
+    .max(128, "Use at most 128 characters."),
   // Registration is OPEN (2026-10-25): the invitation code is optional.
   // When present it must still be well-formed — a code that exists in the
   // table matches this shape (A-Z0-9, 6..32). An empty/absent value is the

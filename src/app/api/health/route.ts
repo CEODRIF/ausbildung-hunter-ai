@@ -38,7 +38,6 @@ export async function GET() {
     status: database ? ("ok" as const) : ("degraded" as const),
     checks: {
       database,
-      workerSecretConfigured: Boolean(process.env.EMAIL_WORKER_SECRET),
       // True iff the runtime's bundled IANA tzdata is current (every
       // probe label matches its current-tzdb expectation). A `false`
       // here means scheduled-send timezone conversions may use stale

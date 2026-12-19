@@ -70,6 +70,8 @@ export type RateLimitScope =
   | "register"
   | "login"
   | "verify_resend"
+  | "auth_recovery"
+  | "auto_bewerb_send"
   // Public landing-page result-count lookup: anonymous (hashed client IP).
   // One request per keystroke-burst against the shared BA client id — 20/min
   // is far above interactive typing (the client debounces) yet caps scraping.
@@ -149,6 +151,10 @@ export const RATE_LIMITS: Record<
   register: { max: 8, windowSeconds: 600 },
   login: { max: 15, windowSeconds: 600 },
   verify_resend: { max: 5, windowSeconds: 600 },
+  auth_recovery: { max: 15, windowSeconds: 600 },
+  // Application batch / company send actions: caps rapid duplicate clicks and
+  // scripted dispatch floods (per-day automation quota is the primary gate).
+  auto_bewerb_send: { max: 20, windowSeconds: 60 },
   // Anonymous landing count lookups: generous for debounced typing, tight
   // enough to stop a script walking the BA source through the public page.
   landing_search_count: { max: 20, windowSeconds: 60 },

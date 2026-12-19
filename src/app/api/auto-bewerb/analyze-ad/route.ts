@@ -8,6 +8,7 @@ import {
   releaseFeatureOp,
   reserveFeatureOp,
 } from "@/lib/billing/entitlement-service";
+import { isSessionProfileActive } from "@/lib/auth";
 import { checkRateLimit, rateLimitHeaders, tooManyRequests } from "@/lib/rate-limit";
 import { formatCvForPrompt, formatProfileForPrompt } from "@/lib/templates/cover-letter";
 import {
@@ -156,7 +157,9 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const limited = await checkRateLimit("auto_bewerb_ai", user.id);
   if (!limited.allowed) return tooManyRequests(limited);
 

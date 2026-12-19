@@ -12,6 +12,7 @@ import {
   revokeEmailAuthorization,
   type DisconnectBlockers,
 } from "@/lib/email-oauth";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,7 +25,9 @@ export async function disconnectEmailAccount(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    redirect("/login");
+  }
   // Phase 15 — deterministic, server-derived usage guards BEFORE any
   // destructive step (no partial revoke on a blocked disconnect).
   // (redirect() throws — the catch must cover only the count query.)
@@ -77,7 +80,9 @@ export async function reassignDraftSender(formData: FormData): Promise<void> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    redirect("/login");
+  }
   try {
     await assertDraftOwnership(user.id, draftId);
     const destination = await assertSenderOwnership(user.id, emailAccountId);

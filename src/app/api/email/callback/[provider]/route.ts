@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { consumeOAuthState } from "@/lib/oauth-state";
 import {
@@ -43,7 +44,7 @@ export async function GET(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
     destination.searchParams.set("error", "session_expired");
     return NextResponse.redirect(destination);
   }

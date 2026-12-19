@@ -45,6 +45,7 @@ vi.mock("@/lib/auth", () => ({
     },
     profile: { account_status: "active" },
   }),
+  isSessionProfileActive: async () => true,
 }));
 vi.mock("@/lib/billing/admin", () => ({
   requireAdmin: async () => holder.requireAdminResult,

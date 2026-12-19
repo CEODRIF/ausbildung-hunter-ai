@@ -49,6 +49,7 @@ import {
 } from "@/lib/auto-bewerb/deliverability";
 import { scheduleAutoBewerbBackgroundDrain } from "@/lib/auto-bewerb/background-drain";
 import { verifyRecipientsDeliverability } from "@/lib/auto-bewerb/mx-check";
+import { zonedTimeToUtc } from "@/lib/studio/timezone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeEmailHtml } from "@/lib/application-drafts";
 import {
@@ -59,14 +60,19 @@ import {
 } from "@/lib/opportunities/search";
 import { hasRealContactEmail } from "@/lib/opportunities/providers/arbeitsagentur";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { checkFeature } from "@/lib/billing/entitlement-service";
+import {
+  checkFeature,
+  completeFeatureOp,
+  releaseFeatureOp,
+  reserveFeatureOp,
+} from "@/lib/billing/entitlement-service";
 
 /**
  * AUTO BEWERB — server actions.
  *
- * Every action re-resolves the authenticated user from the session (never
- * from arguments) and works through the ownership-checked engine. Paid AI
- * operations live in the /api/auto-bewerb/* routes (client fetch + quota /
+ * Every action re-resolves the authenticated ACTIVE user from the session
+ * (never from arguments) and works through the ownership-checked engine. Paid
+ * AI operations live in the /api/auto-bewerb/* routes (client fetch + quota /
  * rate-limit responses); these actions cover the durable state transitions:
  * profile, companies, documents, template,
  * send, cancel — plus the page-load catch-up for due scheduled sends.
@@ -80,6 +86,41 @@ type ActionResult<T> =
 
 function unauthorized(): ActionResult<never> {
   return { ok: false, code: "unauthorized", message: "unauthorized" };
+}
+
+async function requireActiveUserSession() {
+  const { user, profile } = await getCurrentUserAndProfile();
+  if (!user || !profile || profile.account_status !== "active") {
+    return null;
+  }
+  return user;
+}
+
+async function checkAutomationSendGate(
+  userId: string,
+  requestedCount: number,
+): Promise<
+  | { ok: true; metered: boolean }
+  | { ok: false; code: string; message: string }
+> {
+  const limited = await checkRateLimit("auto_bewerb_send", userId);
+  if (!limited.allowed) {
+    return { ok: false, code: "rate_limited", message: "rate_limited" };
+  }
+  const ent = await checkFeature(userId, "automation");
+  if (!ent.allowed) {
+    if (ent.reason === "quota_exhausted") {
+      return { ok: false, code: "quota_exhausted", message: "quota_exhausted" };
+    }
+    if (ent.reason === "lookup_error") {
+      return { ok: false, code: "quota_unavailable", message: ent.reason };
+    }
+    return { ok: false, code: "feature_disabled", message: ent.reason };
+  }
+  if (ent.remaining !== null && requestedCount > ent.remaining) {
+    return { ok: false, code: "quota_exhausted", message: "quota_exhausted" };
+  }
+  return { ok: true, metered: ent.limit !== null };
 }
 
 function toResult(
@@ -106,7 +147,7 @@ export async function refreshWorkspaceAction(options?: { catchUp?: boolean }): P
   | { ok: true; value: Awaited<ReturnType<typeof getAutoBewerbWorkspace>> }
   | { ok: false; code: string; message: string }
 > {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   // Server-side catch-up: start the user's due batches (3:30 gate included)
   // and advance their due attempts — the browser only triggers; the schedule
@@ -124,7 +165,7 @@ export async function refreshWorkspaceAction(options?: { catchUp?: boolean }): P
 export async function saveProfileExtractAction(
   extracted: CandidateProfile,
 ): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const res = await upsertManualAutoBewerbProfile(user.id, extracted);
   return toResult(res) as ActionResult<{ ok: true }>;
@@ -132,7 +173,7 @@ export async function saveProfileExtractAction(
 
 /** Remove the CV profile entirely (the user starts step 1 over). */
 export async function deleteProfileAction(): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   return toResult(await deleteAutoBewerbProfile(user.id)) as ActionResult<{ ok: true }>;
 }
@@ -148,7 +189,7 @@ export async function replaceProfileAction(input: {
   cvHash: string;
   extracted: CandidateProfile;
 }): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   return toResult(
     await saveAutoBewerbProfile(user.id, {
@@ -173,7 +214,7 @@ export async function addCompanyAction(input: {
   analysis?: AdAnalysis | null;
   profileHash?: string | null;
 }): Promise<ActionResult<AutoBewerbCompanyRow>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!input.adRaw || input.adRaw.trim().length < 40) {
     return { ok: false, code: "invalid_ad_text", message: "invalid_ad_text" };
@@ -211,7 +252,7 @@ export async function addCompanyAction(input: {
 export async function addOpportunityToApplicationCenterAction(
   opportunityId: string,
 ): Promise<ActionResult<AutoBewerbCompanyRow>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   // Each call re-resolves the offer from the source (cached) — the same
   // budget as saving an opportunity protects the shared BA client id.
@@ -297,7 +338,7 @@ const MAX_OPPORTUNITY_BATCH_IMPORT = 100;
 export async function addOpportunitiesToApplicationCenterBatchAction(
   opportunityIds: readonly string[],
 ): Promise<ActionResult<AutoBewerbBatchImportResult>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const limited = await checkRateLimit("opportunity_save", user.id);
   if (!limited.allowed) {
@@ -350,7 +391,7 @@ export async function updateCompanyAction(
     analysis?: AdAnalysis | null;
   },
 ): Promise<ActionResult<AutoBewerbCompanyRow>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const dbPatch: AutoBewerbCompanyPatch = {};
   if (patch.company !== undefined) dbPatch.company = patch.company;
@@ -361,7 +402,7 @@ export async function updateCompanyAction(
 }
 
 export async function deleteCompanyAction(companyId: string): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   return toResult(await deleteAutoBewerbCompany(user.id, companyId)) as ActionResult<{ ok: true }>;
 }
@@ -371,7 +412,7 @@ export async function deleteCompanyAction(companyId: string): Promise<ActionResu
 export async function deleteCompaniesBatchAction(
   companyIds: readonly string[],
 ): Promise<ActionResult<AutoBewerbBatchDeleteResult>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!Array.isArray(companyIds) || companyIds.length === 0) {
     return { ok: true, value: { deletedIds: [], protectedIds: [], sendingIds: [] } };
@@ -398,7 +439,7 @@ export async function saveCompanyDocumentAction(
   docType: AutoBewerbDocType,
   content: unknown,
 ): Promise<ActionResult<{ version: number }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const res = await saveAutoBewerbDocument(user.id, companyId, docType, content);
   if (!ok(res) || !res.value) return toResult(res) as ActionResult<{ version: number }>;
@@ -412,7 +453,7 @@ export async function saveCompanyDocumentsBatchAction(
   docType: AutoBewerbDocType,
   entries: ReadonlyArray<{ companyId: string; content: unknown }>,
 ): Promise<ActionResult<AutoBewerbBatchSaveDocsResult>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!Array.isArray(entries) || entries.length === 0) {
     return { ok: true, value: { saved: {}, failed: {} } };
@@ -432,7 +473,7 @@ export async function markDocumentReviewedAction(
   companyId: string,
   docType: AutoBewerbDocType,
 ): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const res = await updateAutoBewerbCompany(user.id, companyId, {
     cv_reviewed_at: docType === "cv" ? new Date().toISOString() : undefined,
@@ -446,7 +487,7 @@ export async function markDocumentReviewedAction(
 // ---------------------------------------------------------------------------
 
 export async function saveEmailTemplateAction(body: string): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   // Sanitize the rich-text HTML before persisting (the engine re-sanitizes at
   // send time as defense in depth).
@@ -459,7 +500,7 @@ export async function saveEmailTemplateAction(body: string): Promise<ActionResul
 export async function saveEmailSettingsAction(
   input: unknown,
 ): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const parsed = autoBewerbEmailSettingsSchema.safeParse(input);
   if (!parsed.success) return { ok: false, code: "invalid_document", message: parsed.error.issues[0]?.message ?? "invalid" };
@@ -505,11 +546,17 @@ export interface SendCompanyResult {
 export async function sendCompaniesAction(
   inputs: SendCompanyInput[],
 ): Promise<ActionResult<SendCompanyResult[]>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!Array.isArray(inputs) || inputs.length === 0) {
     return { ok: false, code: "empty_selection", message: "empty_selection" };
   }
+  if (inputs.length > AUTO_BEWERB_COMPANY_LIMIT) {
+    return { ok: false, code: "batch_too_large", message: "batch_too_large" };
+  }
+  const gate = await checkAutomationSendGate(user.id, inputs.length);
+  if (!gate.ok) return gate;
+
   const results: SendCompanyResult[] = [];
   const multi = inputs.length >= 2;
   for (const input of inputs) {
@@ -517,11 +564,32 @@ export async function sendCompaniesAction(
       results.push({ companyId: input.companyId, ok: false, code: "not_confirmed", message: "not_confirmed" });
       continue;
     }
+    let reservedRunId: string | null = null;
+    if (gate.metered) {
+      const runId = crypto.randomUUID();
+      const reserved = await reserveFeatureOp(user.id, "automation", runId);
+      if (reserved.outcome === "quota_exhausted" || reserved.outcome === "feature_disabled") {
+        results.push({ companyId: input.companyId, ok: false, code: reserved.outcome, message: reserved.outcome });
+        continue;
+      }
+      if (reserved.outcome === "error") {
+        results.push({ companyId: input.companyId, ok: false, code: "quota_unavailable", message: "quota_unavailable" });
+        continue;
+      }
+      if (reserved.outcome === "reserved") reservedRunId = runId;
+    }
     const res = await prepareAutoBewerbSend(user.id, {
       companyId: input.companyId,
       schedule: input.schedule ?? null,
       enableAntiFingerprint: multi,
     });
+    if (reservedRunId) {
+      if (res.ok) {
+        await completeFeatureOp(user.id, "automation", reservedRunId);
+      } else {
+        await releaseFeatureOp(user.id, "automation", reservedRunId).catch(() => undefined);
+      }
+    }
     results.push({
       companyId: input.companyId,
       ok: res.ok,
@@ -536,7 +604,7 @@ export async function sendCompaniesAction(
 }
 
 export async function cancelSendAction(attemptId: string): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   return toResult(await cancelAutoBewerbSend(user.id, attemptId)) as ActionResult<{ ok: true }>;
 }
@@ -560,7 +628,7 @@ export async function createBatchAction(
   confirmed: boolean,
   pacingMode?: BatchPacingMode,
 ): Promise<ActionResult<AutoBewerbBatchResult> | AutoBewerbBatchActionError> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!Array.isArray(companyIds) || companyIds.length === 0) {
     return { ok: false, code: "empty_selection", message: "empty_selection" };
@@ -568,6 +636,35 @@ export async function createBatchAction(
   if (!schedule && !confirmed) {
     return { ok: false, code: "not_confirmed", message: "not_confirmed" };
   }
+  if (companyIds.length > AUTO_BEWERB_COMPANY_LIMIT) {
+    return { ok: false, code: "batch_too_large", message: "batch_too_large" };
+  }
+  const gate = await checkAutomationSendGate(user.id, companyIds.length);
+  if (!gate.ok) return gate;
+
+  // Atomically reserve daily automation quota up front (race-safe) and refund
+  // any companies excluded or failed during batch creation.
+  const reservedRunIds: string[] = [];
+  if (gate.metered) {
+    for (let i = 0; i < companyIds.length; i += 1) {
+      const runId = crypto.randomUUID();
+      const reserved = await reserveFeatureOp(user.id, "automation", runId);
+      if (reserved.outcome === "reserved") {
+        reservedRunIds.push(runId);
+      } else if (reserved.outcome === "unmetered" || reserved.outcome === "already_reserved") {
+        // No additional reservation needed.
+      } else {
+        await Promise.all(
+          reservedRunIds.map((id) =>
+            releaseFeatureOp(user.id, "automation", id).catch(() => undefined),
+          ),
+        );
+        const code = reserved.outcome === "error" ? "quota_unavailable" : reserved.outcome;
+        return { ok: false, code, message: code };
+      }
+    }
+  }
+
   // Enforced platform-wide: users always get 12–25 s randomized human pacing
   // (or 35–75 s max shield) — the robotic 6 s option is never allowed for users.
   const effectiveMode = enforceSafeUserPacingMode(pacingMode);
@@ -577,6 +674,15 @@ export async function createBatchAction(
     pacingMode: effectiveMode,
   });
   if (res.ok) {
+    const acceptedCount = (res.items ?? []).filter((item) => item.ok).length;
+    if (reservedRunIds.length > 0) {
+      const toComplete = reservedRunIds.slice(0, acceptedCount);
+      const toRelease = reservedRunIds.slice(acceptedCount);
+      await Promise.all([
+        ...toComplete.map((id) => completeFeatureOp(user.id, "automation", id)),
+        ...toRelease.map((id) => releaseFeatureOp(user.id, "automation", id).catch(() => undefined)),
+      ]);
+    }
     const hasRemainingQueued =
       res.status === "sending" &&
       (res.items ?? []).some((item) => item.ok && item.dispatchStatus !== "sent");
@@ -584,6 +690,11 @@ export async function createBatchAction(
       scheduleAutoBewerbBackgroundDrain({ hop: 0 });
     }
     return { ok: true, value: res };
+  }
+  if (reservedRunIds.length > 0) {
+    await Promise.all(
+      reservedRunIds.map((id) => releaseFeatureOp(user.id, "automation", id).catch(() => undefined)),
+    );
   }
   return {
     ok: false,
@@ -599,7 +710,7 @@ export async function createBatchAction(
 export async function checkStep7RecipientsMxAction(
   companyIds: string[],
 ): Promise<ActionResult<RecipientDeliverabilityResult[]>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   const ids = Array.from(new Set((companyIds ?? []).filter(Boolean))).slice(
     0,
@@ -629,7 +740,7 @@ export async function checkStep7RecipientsMxAction(
 /** Step 7 — cancel a batch that has NOT started (releases only the queue
  *  reservations; applications, documents and the batch record are kept). */
 export async function cancelBatchAction(batchId: string): Promise<ActionResult<{ ok: true }>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   return toResult(await cancelAutoBewerbBatch(user.id, batchId)) as ActionResult<{ ok: true }>;
 }
@@ -642,11 +753,17 @@ export async function scheduleCompaniesAction(
   companyIds: string[],
   formData: FormData,
 ): Promise<ActionResult<SendCompanyResult[]>> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) return unauthorized();
   if (!Array.isArray(companyIds) || companyIds.length === 0) {
     return { ok: false, code: "empty_selection", message: "empty_selection" };
   }
+  if (companyIds.length > AUTO_BEWERB_COMPANY_LIMIT) {
+    return { ok: false, code: "batch_too_large", message: "batch_too_large" };
+  }
+  const gate = await checkAutomationSendGate(user.id, companyIds.length);
+  if (!gate.ok) return gate;
+
   const num = (k: string) => Number(formData.get(k) ?? 0);
   const schedule: AutoBewerbScheduleInput = {
     timeZone: String(formData.get("scheduleTimezone") ?? "Europe/Berlin"),
@@ -664,12 +781,34 @@ export async function scheduleCompaniesAction(
     `${user.id}:${schedule.year}-${schedule.month}-${schedule.day}:${schedule.hour}:${schedule.minute}`,
   );
   const multi = companyIds.length >= 2;
+  const scheduledBaseMs = zonedTimeToUtc(
+    schedule.year,
+    schedule.month,
+    schedule.day,
+    schedule.hour,
+    schedule.minute,
+    schedule.timeZone,
+  );
   for (let i = 0; i < companyIds.length; i += 1) {
     const companyId = companyIds[i];
     const view = workspace.companies.find((c) => c.company.id === companyId);
     if (!view) {
       results.push({ companyId, ok: false, code: "not_found", message: "not_found" });
       continue;
+    }
+    let reservedRunId: string | null = null;
+    if (gate.metered) {
+      const runId = crypto.randomUUID();
+      const reserved = await reserveFeatureOp(user.id, "automation", runId);
+      if (reserved.outcome === "quota_exhausted" || reserved.outcome === "feature_disabled") {
+        results.push({ companyId, ok: false, code: reserved.outcome, message: reserved.outcome });
+        continue;
+      }
+      if (reserved.outcome === "error") {
+        results.push({ companyId, ok: false, code: "quota_unavailable", message: "quota_unavailable" });
+        continue;
+      }
+      if (reserved.outcome === "reserved") reservedRunId = runId;
     }
     const r = view.company;
     const offsetMs = offsetsMs[i] ?? 0;
@@ -679,20 +818,19 @@ export async function scheduleCompaniesAction(
       companyId: r.id,
       schedule,
       enableAntiFingerprint: multi,
-      ...(offsetMs > 0
+      ...(offsetMs > 0 && scheduledBaseMs !== null
         ? {
-            nextAttemptAt: new Date(
-              Date.UTC(
-                schedule.year,
-                schedule.month - 1,
-                schedule.day,
-                schedule.hour,
-                schedule.minute,
-              ) + offsetMs,
-            ).toISOString(),
+            nextAttemptAt: new Date(scheduledBaseMs + offsetMs).toISOString(),
           }
         : {}),
     });
+    if (reservedRunId) {
+      if (res.ok) {
+        await completeFeatureOp(user.id, "automation", reservedRunId);
+      } else {
+        await releaseFeatureOp(user.id, "automation", reservedRunId).catch(() => undefined);
+      }
+    }
     results.push({
       companyId: r.id,
       ok: res.ok,
@@ -721,7 +859,7 @@ export async function getGenerationAllowanceAction(): Promise<{
   cv: GenerationAllowance;
   letter: GenerationAllowance;
 }> {
-  const { user } = await getCurrentUserAndProfile();
+  const user = await requireActiveUserSession();
   if (!user) {
     const empty: GenerationAllowance = {
       limit: 0,

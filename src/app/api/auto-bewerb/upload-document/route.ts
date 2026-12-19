@@ -9,10 +9,13 @@ import {
   renameAutoBewerbAttachment,
   uploadAutoBewerbAttachment,
 } from "@/lib/auto-bewerb/engine";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_DOCUMENT_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 /**
  * AUTO BEWERB — Step 3: supporting-document library (user-level, reusable).
@@ -34,6 +37,7 @@ async function authedUser() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) return null;
   return user;
 }
 
@@ -66,6 +70,12 @@ export async function POST(request: Request) {
   const category = typeof rawCategory === "string" ? rawCategory : "other";
   if (!(file instanceof File) || file.size < 1) {
     return NextResponse.json({ error: "Bitte eine Datei hochladen." }, { status: 400 });
+  }
+  if (file.size > MAX_DOCUMENT_UPLOAD_BYTES) {
+    return NextResponse.json(
+      { error: "Datei ist zu groß.", code: "file_too_large" },
+      { status: 413 },
+    );
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());

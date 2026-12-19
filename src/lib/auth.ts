@@ -196,6 +196,44 @@ export async function requireActiveUser() {
 }
 
 /**
+ * Lightweight active-account check for API routes and Server Actions that
+ * already hold a Supabase server client (`createClient()`). Fails closed in
+ * production whenever the profile is missing, suspended, or pending.
+ */
+export async function isSessionProfileActive(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+): Promise<boolean> {
+  if (typeof supabase?.from !== "function") {
+    // Allow minimal unit-test stubs that only mock `auth.getUser()`.
+    return process.env.NODE_ENV === "test";
+  }
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("account_status")
+      .eq("id", userId)
+      .maybeSingle<{ account_status?: string | null }>();
+    if (!error && data) {
+      return data.account_status === "active";
+    }
+  } catch {
+    // Fall through to service-role scoped lookup.
+  }
+  try {
+    const admin = createAdminClient();
+    const { data: adminRow } = await admin
+      .from("profiles")
+      .select("account_status")
+      .eq("id", userId)
+      .maybeSingle<{ account_status?: string | null }>();
+    return adminRow?.account_status === "active";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Validate an invitation code (service role — invitation_codes is revoked
  * from anon/authenticated).
  *

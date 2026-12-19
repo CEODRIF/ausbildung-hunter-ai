@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
  *    policies, privileged RPCs revoked from client roles, and every
  *    SECURITY DEFINER function pinned to `set search_path = public`.
  */
-const root = fileURLToPath(new URL("../..", import.meta.url));
+const root = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/+$/, "");
 const apiDir = join(root, "src/app/api");
 const read = (file: string) => readFileSync(file, "utf8");
 const rel = (file: string) => file.replace(`${root}/`, "");
@@ -37,6 +37,7 @@ const routeFiles = walk(apiDir, (file) => file.endsWith("route.ts")).sort();
 /** Recognized proof of authentication inside a route module. */
 const AUTH_TOKENS = [
   "getCurrentUserAndProfile",
+  "requireActiveUser",
   "requireAdmin",
   "isPlatformAdmin",
   "auth.getUser",
@@ -52,12 +53,18 @@ const AUTH_TOKENS = [
  */
 const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/health/route.ts": "unauthenticated liveness/readiness probe",
+  "src/app/api/i18n/[lang]/route.ts": "public static UI dictionary bundle",
   "src/app/api/billing/webhook/route.ts": "provider webhook (signature-verified)",
   "src/app/api/email/callback/[provider]/route.ts":
     "OAuth redirect target (state-verified, session-scoped)",
   "src/app/api/internal/storage-reconcile/route.ts":
     "shared-secret maintenance endpoint",
 };
+
+const UNAUTHENTICATED_PUBLIC_ENDPOINTS = new Set([
+  "src/app/api/health/route.ts",
+  "src/app/api/i18n/[lang]/route.ts",
+]);
 
 const migrationDir = join(root, "supabase/migrations");
 const migrations = readdirSync(migrationDir)
@@ -85,6 +92,7 @@ describe("every API route authenticates the caller", () => {
 
   it("every allowlisted public route still carries its own gate", () => {
     for (const file of Object.keys(PUBLIC_ROUTES)) {
+      if (UNAUTHENTICATED_PUBLIC_ENDPOINTS.has(file)) continue;
       const source = read(join(root, file));
       const hasGate = AUTH_TOKENS.some((token) => source.includes(token));
       expect(hasGate, `${file} has no gate at all`).toBe(true);

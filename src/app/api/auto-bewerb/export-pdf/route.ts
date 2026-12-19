@@ -6,6 +6,7 @@ import {
   letterPdfFilename,
 } from "@/lib/bew-letter-pdf";
 import { emailBodyToHtml } from "@/lib/studio";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -55,7 +56,9 @@ export async function GET(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   const limited = await checkRateLimit("pdf_export", user.id);
   if (!limited.allowed) return tooManyRequests(limited);

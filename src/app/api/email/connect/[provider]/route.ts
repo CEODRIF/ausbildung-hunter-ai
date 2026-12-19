@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createOAuthState } from "@/lib/oauth-state";
 import {
@@ -23,7 +24,9 @@ export async function GET(
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return NextResponse.redirect(new URL("/login", request.url));
+  if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
   const limited = await checkRateLimit("email_oauth", user.id);
   if (!limited.allowed) return tooManyRequests(limited);
   const config = getProviderConfig(provider);

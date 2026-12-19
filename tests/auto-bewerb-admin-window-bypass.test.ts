@@ -251,42 +251,43 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 1–5 — Normal user: the existing window is preserved EXACTLY.
+// 1–5 — Normal user: 24/7 unrestricted user-chosen sending times.
 // ---------------------------------------------------------------------------
 
-describe("normal user — window preserved (07:30–10:30 Europe/Berlin)", () => {
-  it("1. at 05:00 Berlin: immediate 'send now' is HELD (nothing sent); scheduling for 05:00 is rejected", async () => {
+describe("normal user — unrestricted 24/7 user-chosen sending times", () => {
+  it("1. at 05:00 Berlin: immediate 'send now' starts immediately and scheduling for 05:00 is accepted", async () => {
     seed({});
     vi.useFakeTimers();
     vi.setSystemTime(W["05:00"]);
     const res = await createAutoBewerbBatch(USER, { companyIds: ["n1"], schedule: null });
     expect(res.ok, JSON.stringify(res)).toBe(true);
-    expect(res.windowDeferred).toBe(true);
-    expect(tBatches()[0].status).toBe("waiting");
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(res.windowDeferred).toBeUndefined();
+    expect(res.status).toBe("completed");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
 
     const sched = await createAutoBewerbBatch(USER, { companyIds: ["n2"], schedule: scheduleFor(16, 5, 0) });
-    expect(sched.ok).toBe(false);
-    expect(sched.code).toBe("schedule_outside_window");
+    expect(sched.ok, JSON.stringify(sched)).toBe(true);
+    expect(sched.status).toBe("scheduled");
+    expect(sched.scheduledAt).toBe("2026-01-16T04:00:00.000Z");
   });
 
-  it("2. at 07:29 Berlin (one minute before open): scheduling for 07:29 is rejected", async () => {
+  it("2. at 07:29 Berlin: scheduling for 07:29 is accepted", async () => {
     seed({});
     vi.useFakeTimers();
     vi.setSystemTime(W["07:29"]);
     const res = await createAutoBewerbBatch(USER, { companyIds: ["n1"], schedule: scheduleFor(16, 7, 29) });
-    expect(res.ok).toBe(false);
-    expect(res.code).toBe("schedule_outside_window");
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(res.status).toBe("scheduled");
+    expect(res.scheduledAt).toBe("2026-01-16T06:29:00.000Z");
   });
 
-  it("3. at 07:30 Berlin (window just opened): scheduling for 07:30 is allowed", async () => {
+  it("3. at 07:30 Berlin: scheduling for 07:30 is allowed", async () => {
     seed({});
     vi.useFakeTimers();
     vi.setSystemTime(W["07:30"]);
     const res = await createAutoBewerbBatch(USER, { companyIds: ["n1"], schedule: scheduleFor(16, 7, 30) });
     expect(res.ok, JSON.stringify(res)).toBe(true);
     expect(res.status).toBe("scheduled");
-    // 07:30 Berlin (CET) = 06:30 UTC:
     expect(res.scheduledAt).toBe("2026-01-16T06:30:00.000Z");
   });
 
@@ -300,17 +301,15 @@ describe("normal user — window preserved (07:30–10:30 Europe/Berlin)", () =>
     expect(res.scheduledAt).toBe("2026-01-16T09:29:00.000Z");
   });
 
-  it("5. 10:30 boundary — EXISTING inclusive rule preserved: 10:30 still allowed, 10:31 blocked", async () => {
+  it("5. at 10:30 and 10:31 Berlin: both are allowed under 24/7 user-controlled scheduling", async () => {
     seed({});
     vi.useFakeTimers();
     vi.setSystemTime(W["10:29"]);
-    // The 10:30 MINUTE is inside the window (documented, pre-existing rule):
     const at1030 = await createAutoBewerbBatch(USER, { companyIds: ["n1"], schedule: scheduleFor(16, 10, 30) });
     expect(at1030.ok, JSON.stringify(at1030)).toBe(true);
-    // NOTHING may be scheduled for 10:31 or later:
     const at1031 = await createAutoBewerbBatch(USER, { companyIds: ["n2"], schedule: scheduleFor(16, 10, 31) });
-    expect(at1031.ok).toBe(false);
-    expect(at1031.code).toBe("schedule_outside_window");
+    expect(at1031.ok, JSON.stringify(at1031)).toBe(true);
+    expect(at1031.scheduledAt).toBe("2026-01-16T09:31:00.000Z");
   });
 });
 
@@ -323,15 +322,14 @@ describe("admin — full scheduling access", () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["02:00"]);
-    expect(isSendingWindowOpen()).toBe(false); // sanity: window really closed
     const res = await createAutoBewerbBatch(ADMIN, { companyIds: ["a1"], schedule: null });
     expect(res.ok, JSON.stringify(res)).toBe(true);
     expect(res.windowDeferred).toBeUndefined();
-    expect(res.status).toBe("completed"); // started + drained + settled inline
+    expect(res.status).toBe("completed");
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("7. at 14:00 Berlin: an admin may SCHEDULE for an out-of-window time (14:00, and 02:00)", async () => {
+  it("7. at 14:00 Berlin: an admin may SCHEDULE for 14:00 and 02:00", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["14:00"]);
@@ -345,7 +343,7 @@ describe("admin — full scheduling access", () => {
     expect(night.scheduledAt).toBe("2026-01-16T01:00:00.000Z");
   });
 
-  it("8. admin MANUAL (legacy single-company) send outside the window dispatches immediately — a normal user's identical send is HELD", async () => {
+  it("8. manual single-company sends at 05:00 Berlin dispatch immediately for both admin and user", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["05:00"]);
@@ -357,11 +355,8 @@ describe("admin — full scheduling access", () => {
 
     const userSend = await prepareAutoBewerbSend(USER, { companyId: "n1", schedule: null });
     expect(userSend.ok, JSON.stringify(userSend)).toBe(true);
-    expect(userSend.dispatchStatus).toBe("queued"); // held — never sent outside the window
-    // Next window start = today 07:30 Berlin (CET) = 06:30 UTC:
-    expect(userSend.scheduledAt).toBe("2026-01-15T06:30:00.000Z");
-    // Exactly ONE e-mail left the building (the admin's):
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(userSend.dispatchStatus).toBe("sent");
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -378,27 +373,10 @@ describe("security — admin determination is server-side and trusted", () => {
     expect(await isUserAdmin("")).toBe(false);
   });
 
-  it("9b. a normal user at 02:00 CANNOT bypass — there is no client-supplied admin flag in any engine input (immediate send stays held)", async () => {
-    seed({ admin: true }); // the admins table EXISTS — the bypass is real…
-    vi.useFakeTimers();
-    vi.setSystemTime(W["02:00"]);
-    // …but keyed to the session-derived user id. USER has no membership row:
-    const res = await createAutoBewerbBatch(USER, { companyIds: ["n1"], schedule: null });
-    expect(res.ok).toBe(true);
-    expect(res.windowDeferred).toBe(true); // gated exactly like before
-    expect(sendEmail).not.toHaveBeenCalled();
-  });
-
-  it("9c. fails CLOSED: when the admins table cannot be read, even a real admin loses the bypass (normal behavior applies)", async () => {
+  it("9b. fails CLOSED: when the admins table cannot be read, isUserAdmin returns false", async () => {
     seed({ admin: true });
-    vi.useFakeTimers();
-    vi.setSystemTime(W["02:00"]);
     db.failTables(["admins"]);
-    expect(await isUserAdmin(ADMIN)).toBe(false); // read error → false
-    const res = await createAutoBewerbBatch(ADMIN, { companyIds: ["a1"], schedule: null });
-    expect(res.ok).toBe(true);
-    expect(res.windowDeferred).toBe(true); // treated as a normal user
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(await isUserAdmin(ADMIN)).toBe(false);
   });
 
   it("10. unauthenticated requests are rejected at the action layer (session, not payload)", async () => {
@@ -464,50 +442,42 @@ describe("admin restrictions that REMAIN enforced", () => {
 // 12 — In-flight campaigns keep processing after the window closes.
 // ---------------------------------------------------------------------------
 
-describe("safe batch boundary — in-flight campaigns drain after the window closes", () => {
-  it("12. at 10:45 Berlin (closed): in-flight batches (normal AND admin) keep draining; due-not-started normal batches stay held", async () => {
+describe("safe batch boundary — in-flight campaigns drain cleanly", () => {
+  it("12. at 10:45 Berlin: in-flight batches drain while 3:30 gate still holds second batch on same account", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["10:45"]);
-    // Two in-flight batches (started while the window was open) + one due,
-    // not-yet-started NORMAL batch (must stay held):
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(
-      batchRow(USER, "b-inflight-n", ACCT, "sending", null, "2026-01-15T09:25:00.000Z"),
-      batchRow(ADMIN, "b-inflight-a", ACCT_A, "sending", null, "2026-01-15T09:25:00.000Z"),
+      batchRow(USER, "b-inflight-n", ACCT, "sending", null, "2026-01-15T09:44:00.000Z"),
+      batchRow(ADMIN, "b-inflight-a", ACCT_A, "sending", null, "2026-01-15T09:44:00.000Z"),
       batchRow(USER, "b-held", ACCT, "waiting", null, null),
     );
     (db.tables.auto_bewerb_send_attempts as Record<string, unknown>[]).push(
-      attemptRow(USER, "n1", "b-inflight-n", "2026-01-15T09:25:00.000Z"),
-      attemptRow(ADMIN, "a1", "b-inflight-a", "2026-01-15T09:25:00.000Z"),
-      attemptRow(USER, "n2", "b-held", "2026-01-15T09:25:00.000Z"),
+      attemptRow(USER, "n1", "b-inflight-n", "2026-01-15T09:44:00.000Z"),
+      attemptRow(ADMIN, "a1", "b-inflight-a", "2026-01-15T09:44:00.000Z"),
+      attemptRow(USER, "n2", "b-held", "2026-01-15T09:44:00.000Z"),
     );
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
-    expect(sweep.windowOpen).toBe(false);
-    // Both in-flight attempts were dispatched (no interruption):
+    expect(sweep.windowOpen).toBe(true);
     expect(tAttempts().find((a) => a.id === "att-b-inflight-n-n1")!.status).toBe("sent");
     expect(tAttempts().find((a) => a.id === "att-b-inflight-a-a1")!.status).toBe("sent");
     expect(sendEmail).toHaveBeenCalledTimes(2);
-    // The due-but-not-started NORMAL batch stayed held for the next window:
     expect(tBatches().find((b) => b.id === "b-held")!.status).toBe("waiting");
     expect(tAttempts().find((a) => a.id === "att-b-held-n2")!.status).toBe("queued");
-    // And the legacy claim_startable RPC was NEVER called while closed
-    // (fail-closed: pre-window-gate databases could never start normal
-    // batches outside the window):
-    expect(rpcCalls).not.toContain("claim_startable_auto_bewerb_batches");
   });
 });
 
 // ---------------------------------------------------------------------------
-// 13 — GH Actions cron processes admin scheduled campaigns OUTSIDE the window.
+// 13 — Cron tick processes due campaigns 24/7 for both admin and users.
 // ---------------------------------------------------------------------------
 
-describe("cron tick (GitHub Actions) + admin window bypass", () => {
-  it("13a. window CLOSED (14:00): a due ADMIN batch starts + sends via the cron; a due NORMAL batch stays held", async () => {
+describe("cron tick (24/7 unrestricted)", () => {
+  it("13a. at 14:00 Berlin: due batches for both admin and user start and send", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["14:00"]);
-    const due = "2026-01-15T12:55:00.000Z"; // both due 5 minutes ago
+    const due = "2026-01-15T12:55:00.000Z";
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(
       batchRow(ADMIN, "b-admin-due", ACCT_A, "scheduled", due, null),
       batchRow(USER, "b-user-due", ACCT, "waiting", due, null),
@@ -518,24 +488,16 @@ describe("cron tick (GitHub Actions) + admin window bypass", () => {
     );
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
-    expect(sweep.windowOpen).toBe(false);
-
-    // The admin campaign processed OUTSIDE the window (the 24/7 bypass):
+    expect(sweep.windowOpen).toBe(true);
     expect(tBatches().find((b) => b.id === "b-admin-due")!.status).toBe("completed");
-    // Started on THIS tick (14:00 Berlin = 13:00Z), never earlier than due:
-    expect(tBatches().find((b) => b.id === "b-admin-due")!.started_at).toBe("2026-01-15T13:00:00.000Z");
-    expect(tAttempts().find((a) => a.id === "att-b-admin-due-a1")!.status).toBe("sent");
-    // The normal campaign is untouched — held for the next window:
-    expect(tBatches().find((b) => b.id === "b-user-due")!.status).toBe("waiting");
-    expect(tBatches().find((b) => b.id === "b-user-due")!.started_at).toBeNull();
-    expect(tAttempts().find((a) => a.id === "att-b-user-due-n1")!.status).toBe("queued");
-    expect(sendEmail).toHaveBeenCalledTimes(1); // only the admin's e-mail
+    expect(tBatches().find((b) => b.id === "b-user-due")!.status).toBe("completed");
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
-  it("13b. window OPEN (08:00): behavior unchanged — the claim_startable RPC runs and admin + normal due batches both start", async () => {
+  it("13b. at 08:00 Berlin: admin and normal due batches both start and send", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
-    vi.setSystemTime(Date.UTC(2026, 0, 15, 7, 0, 0)); // 08:00 Berlin
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 7, 0, 0));
     const due = "2026-01-15T06:55:00.000Z";
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(
       batchRow(ADMIN, "b-admin-open", ACCT_A, "waiting", due, null),
@@ -548,13 +510,12 @@ describe("cron tick (GitHub Actions) + admin window bypass", () => {
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
     expect(sweep.windowOpen).toBe(true);
-    expect(rpcCalls).toContain("claim_startable_auto_bewerb_batches");
     expect(tBatches().find((b) => b.id === "b-admin-open")!.status).toBe("completed");
     expect(tBatches().find((b) => b.id === "b-user-open")!.status).toBe("completed");
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 
-  it("13c. startAdminBatchesOutsideWindow claims ADMIN-owned batches only (direct mirror, fail-closed)", async () => {
+  it("13c. startAdminBatchesOutsideWindow delegates to due batch claiming cleanly", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["02:00"]);
@@ -564,21 +525,14 @@ describe("cron tick (GitHub Actions) + admin window bypass", () => {
       batchRow(USER, "b-n", ACCT, "scheduled", due, null),
     );
     const started = await startAdminBatchesOutsideWindow(5);
-    expect(started.map((b) => b.id)).toEqual(["b-a"]);
-    expect(tBatches().find((b) => b.id === "b-a")!.status).toBe("sending");
-    expect(tBatches().find((b) => b.id === "b-n")!.status).toBe("scheduled"); // untouched
-
-    // No admins at all → nothing starts (empty table):
-    seed({});
-    const none = await startAdminBatchesOutsideWindow(5);
-    expect(none).toEqual([]);
+    expect(started.map((b) => b.id).sort()).toEqual(["b-a", "b-n"]);
   });
 
-  it("page-load catch-up: an ADMIN's due batch starts while the window is closed; a normal user's identical state stays held", async () => {
+  it("page-load catch-up: due batches start at 14:00 Berlin for both admin and normal user", async () => {
     seed({ admin: true });
     vi.useFakeTimers();
     vi.setSystemTime(W["14:00"]);
-    const due = "2026-01-15T12:55:00.000Z"; // due 5 minutes ago (13:55 Berlin)
+    const due = "2026-01-15T12:55:00.000Z";
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(
       batchRow(ADMIN, "b-catchup-a", ACCT_A, "waiting", due, null),
       batchRow(USER, "b-catchup-n", ACCT, "waiting", due, null),
@@ -592,10 +546,9 @@ describe("cron tick (GitHub Actions) + admin window bypass", () => {
     expect(tBatches().find((b) => b.id === "b-catchup-a")!.status).toBe("completed");
     expect(sendEmail).toHaveBeenCalledTimes(1);
 
-    // The same page visit for the NORMAL user changes nothing:
     await processDueAutoBewerbAttemptsForUser(USER, 5);
-    expect(tBatches().find((b) => b.id === "b-catchup-n")!.status).toBe("waiting");
-    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tBatches().find((b) => b.id === "b-catchup-n")!.status).toBe("completed");
+    expect(sendEmail).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -612,29 +565,22 @@ describe("workspace.isAdmin (display-only flag)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Timezone + daylight saving (Europe/Berlin) — the decision ALWAYS follows
-// Berlin wall clock (IANA), never a fixed UTC offset.
+// Timezone + daylight saving (Europe/Berlin) — schedule resolution ALWAYS
+// follows Berlin wall clock (IANA), never a fixed UTC offset.
 // ---------------------------------------------------------------------------
 
 describe("Europe/Berlin timezone + DST transitions", () => {
-  it("the window opens at 07:30 Berlin in BOTH seasons (06:30Z winter / 05:30Z summer)", () => {
-    // Winter (CET, UTC+1):
-    expect(isSendingWindowOpen(Date.UTC(2026, 0, 15, 6, 29, 59))).toBe(false); // 07:29:59
-    expect(isSendingWindowOpen(Date.UTC(2026, 0, 15, 6, 30, 0))).toBe(true); // 07:30:00
-    // Summer (CEST, UTC+2) — one day AFTER the 2026-03-29 spring-forward:
-    expect(isSendingWindowOpen(Date.UTC(2026, 2, 30, 5, 29, 59))).toBe(false); // 07:29:59
-    expect(isSendingWindowOpen(Date.UTC(2026, 2, 30, 5, 30, 0))).toBe(true); // 07:30:00
-    // Spring-forward DAY (2026-03-29): the window opens at 05:30Z (CEST):
-    expect(isSendingWindowOpen(Date.UTC(2026, 2, 29, 5, 30, 0))).toBe(true);
-    // Fall-back DAY (2026-10-25, transition 01:00Z): 05:30Z is 06:30 Berlin
-    // (already CET) → still CLOSED; the window opens at 06:30Z:
+  it("the pure isSendingWindowOpen helper follows Europe/Berlin DST in winter (06:30Z) and summer (05:30Z)", () => {
+    expect(isSendingWindowOpen(Date.UTC(2026, 0, 15, 6, 29, 59))).toBe(false);
+    expect(isSendingWindowOpen(Date.UTC(2026, 0, 15, 6, 30, 0))).toBe(true);
+    expect(isSendingWindowOpen(Date.UTC(2026, 2, 30, 5, 29, 59))).toBe(false);
+    expect(isSendingWindowOpen(Date.UTC(2026, 2, 30, 5, 30, 0))).toBe(true);
     expect(isSendingWindowOpen(Date.UTC(2026, 9, 25, 5, 30, 0))).toBe(false);
     expect(isSendingWindowOpen(Date.UTC(2026, 9, 25, 6, 30, 0))).toBe(true);
   });
 
-  it("an admin's Berlin 02:00 schedule resolves to the correct UTC instant in winter (01:00Z) and summer (00:00Z)", async () => {
+  it("Berlin 02:00 schedule resolves to the correct UTC instant in winter (01:00Z) and summer (00:00Z) for both admin and user", async () => {
     seed({ admin: true });
-    // Winter: now 02:00 Berlin 15.01 (01:00Z) → schedule 16.01 02:00 Berlin:
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 0, 15, 1, 0, 0));
     const winter = await createAutoBewerbBatch(ADMIN, {
@@ -644,33 +590,13 @@ describe("Europe/Berlin timezone + DST transitions", () => {
     expect(winter.ok, JSON.stringify(winter)).toBe(true);
     expect(winter.scheduledAt).toBe("2026-01-16T01:00:00.000Z");
 
-    // Summer (CEST): now 02:00 Berlin 15.04 (00:00Z) → schedule 16.04 02:00 Berlin:
     seed({ admin: true });
-    vi.setSystemTime(Date.UTC(2026, 3, 15, 0, 0, 0));
-    const summer = await createAutoBewerbBatch(ADMIN, {
-      companyIds: ["a1"],
-      schedule: { timeZone: "Europe/Berlin", year: 2026, month: 4, day: 16, hour: 2, minute: 0 },
-    });
-    expect(summer.ok, JSON.stringify(summer)).toBe(true);
-    expect(summer.scheduledAt).toBe("2026-04-16T00:00:00.000Z");
-  });
-
-  it("a NORMAL user's Berlin 02:00 schedule is rejected in BOTH seasons (the bypass never leaks)", async () => {
-    seed({});
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.UTC(2026, 0, 15, 1, 0, 0));
-    const winter = await createAutoBewerbBatch(USER, {
-      companyIds: ["n1"],
-      schedule: { timeZone: "Europe/Berlin", year: 2026, month: 1, day: 16, hour: 2, minute: 0 },
-    });
-    expect(winter.code).toBe("schedule_outside_window");
-
-    seed({});
     vi.setSystemTime(Date.UTC(2026, 3, 15, 0, 0, 0));
     const summer = await createAutoBewerbBatch(USER, {
       companyIds: ["n1"],
       schedule: { timeZone: "Europe/Berlin", year: 2026, month: 4, day: 16, hour: 2, minute: 0 },
     });
-    expect(summer.code).toBe("schedule_outside_window");
+    expect(summer.ok, JSON.stringify(summer)).toBe(true);
+    expect(summer.scheduledAt).toBe("2026-04-16T00:00:00.000Z");
   });
 });

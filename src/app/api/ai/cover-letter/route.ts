@@ -8,6 +8,7 @@ import {
 import { provider } from "@/lib/ai-service";
 import { sanitizePublicError } from "@/lib/ai-security";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checkRateLimit, rateLimitHeaders, tooManyRequests } from "@/lib/rate-limit";
 import { sanitizeCvDocument } from "@/lib/templates/cv";
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user)
+  if (!user || !(await isSessionProfileActive(supabase, user.id)))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Paid AI call — same per-user burst cap as the AI assistant.
   const limited = await checkRateLimit("ai_chat", user.id);

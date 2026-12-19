@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getCurrentUserAndProfile: vi.fn() }));
+vi.mock("@/lib/auth", () => ({
+  getCurrentUserAndProfile: vi.fn(),
+  isSessionProfileActive: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const { createClient } = await import("@/lib/supabase/server");

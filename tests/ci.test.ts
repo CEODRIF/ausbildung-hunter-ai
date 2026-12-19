@@ -38,8 +38,9 @@ describe("environment documentation (deployment contract)", () => {
         used.add(match[1]);
       }
     }
-    // Provided by Next.js itself, not by deployment configuration.
+    // Provided by Next.js / Vitest runtimes themselves, not by deployment config.
     used.delete("NODE_ENV");
+    used.delete("VITEST");
 
     const example = read(".env.example");
     const documented = new Set<string>();

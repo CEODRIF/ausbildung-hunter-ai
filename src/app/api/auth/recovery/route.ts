@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit, clientIpKey, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 
 export const runtime = "nodejs";
@@ -70,6 +71,14 @@ function applyCookies(response: NextResponse, cookies: PendingCookie[]) {
  * (never an open redirect).
  */
 export async function GET(request: NextRequest) {
+  const ipKey = await clientIpKey("auth_recovery");
+  if (ipKey) {
+    const limited = await checkRateLimit("auth_recovery", ipKey);
+    if (!limited.allowed) {
+      return NextResponse.redirect(new URL("/reset-password?expired=1", request.url));
+    }
+  }
+
   const url = new URL(request.url);
   const code = url.searchParams.get("code")?.trim() || null;
   const flowId = url.searchParams.get("sb_flow_id")?.trim() || null;
@@ -138,6 +147,12 @@ export async function GET(request: NextRequest) {
  * when the reset was requested from a different device.
  */
 export async function POST(request: NextRequest) {
+  const ipKey = await clientIpKey("auth_recovery");
+  if (ipKey) {
+    const limited = await checkRateLimit("auth_recovery", ipKey);
+    if (!limited.allowed) return tooManyRequests(limited);
+  }
+
   let body: unknown;
   try {
     body = await request.json();

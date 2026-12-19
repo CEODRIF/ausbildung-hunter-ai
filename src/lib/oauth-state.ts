@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 const STATE_COOKIE = "email_oauth_state";
@@ -29,8 +29,8 @@ function stateSecret(): string {
 }
 
 function sign(value: string) {
-  return createHash("sha256")
-    .update(`${stateSecret()}:${value}`)
+  return createHmac("sha256", stateSecret())
+    .update(value)
     .digest("base64url");
 }
 

@@ -226,7 +226,21 @@ export function Step6Email() {
     greeting: buildAutoBewerbGreeting(previewCompany?.company.ad_extracted?.contactPerson),
     position: String(previewCompany?.company.ad_extracted?.jobTitle || previewCompany?.company.ad_extracted?.occupation || "").trim(),
   };
-  const previewHtml = sanitizeEmailHtml(substituteEmailTokens(bodyDisplay, previewValues));
+  const escapePreviewHtml = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const escapedPreviewValues = {
+    candidate_name: escapePreviewHtml(previewValues.candidate_name),
+    contact_person: escapePreviewHtml(previewValues.contact_person),
+    company_name: escapePreviewHtml(previewValues.company_name),
+    greeting: escapePreviewHtml(previewValues.greeting),
+    position: escapePreviewHtml(previewValues.position),
+  };
+  const previewHtml = sanitizeEmailHtml(substituteEmailTokens(bodyDisplay, escapedPreviewValues));
   const previewSubject = substituteEmailTokens(subject, previewValues).trim();
 
   // The validation checklist (same rules as before — Continue/Step 7 are

@@ -5,7 +5,10 @@ import type { RateLimitResult } from "@/lib/rate-limit";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getCurrentUserAndProfile: vi.fn() }));
+vi.mock("@/lib/auth", () => ({
+  getCurrentUserAndProfile: vi.fn(),
+  isSessionProfileActive: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("@/lib/opportunities/search", () => ({
   OpportunityProviderError: class extends Error {},
   searchOpportunities: vi.fn(),

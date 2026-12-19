@@ -16,6 +16,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { activateTrial } from "@/lib/billing/trial";
 import {
@@ -23,14 +24,17 @@ import {
   createMockCheckout,
 } from "@/lib/billing/mock-checkout";
 
-/** Resolve the authenticated user id from the server session, or null. */
+/** Resolve the authenticated ACTIVE user id from the server session, or null. */
 async function sessionUserId(): Promise<string | null> {
   try {
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    return user?.id ?? null;
+    if (!user || !(await isSessionProfileActive(supabase, user.id))) {
+      return null;
+    }
+    return user.id;
   } catch {
     return null;
   }

@@ -180,20 +180,19 @@ afterEach(() => {
 // Immediate 'send now' (createAutoBewerbBatch, schedule: null)
 // ---------------------------------------------------------------------------
 
-describe("immediate batch + sending window", () => {
-  it("11:00 Berlin (window CLOSED): accepted but held 'waiting', honest windowDeferred, nothing sent", async () => {
+describe("immediate batch (24/7 unrestricted)", () => {
+  it("11:00 Berlin: starts immediately and sends without artificial hold", async () => {
     seed([{ id: "w1", name: "Window GmbH", email: "jobs@window.de", job: "Ausbildung W" }]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["11:00"]);
     const res = await createAutoBewerbBatch(USER, { companyIds: ["w1"], schedule: null });
     expect(res.ok, JSON.stringify(res)).toBe(true);
-    expect(res.status).toBe("waiting"); // held — NOT started outside the window
-    expect(res.windowDeferred).toBe(true); // honest deferral status
-    expect(tBatches()[0].status).toBe("waiting");
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(res.windowDeferred).toBeUndefined();
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(tAttempts()[0].status).toBe("sent");
   });
 
-  it("08:00 Berlin (window OPEN): starts immediately as before", async () => {
+  it("08:00 Berlin: starts immediately as before", async () => {
     seed([{ id: "w1", name: "Window GmbH", email: "jobs@window.de", job: "Ausbildung W" }]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["08:00"]);
@@ -210,39 +209,34 @@ describe("immediate batch + sending window", () => {
 // Cron path (claimAndDispatchDueAutoBewerbAttempts)
 // ---------------------------------------------------------------------------
 
-describe("cron tick + sending window", () => {
-  it("window CLOSED: the claim_startable RPC is never called (no new batch starts), but in-flight batches DRAIN (safe batch boundary)", async () => {
+describe("cron tick (24/7 unrestricted + safe batch boundary)", () => {
+  it("at 10:45 Berlin: in-flight batch drains while 3:30 gate still holds second batch on same account", async () => {
     seed([
-      { id: "f1", name: "Flying GmbH", email: "jobs@flying.de", job: "Ausbildung F" }, // in-flight batch
-      { id: "h1", name: "Held GmbH", email: "jobs@held.de", job: "Ausbildung H" }, // due, must WAIT
+      { id: "f1", name: "Flying GmbH", email: "jobs@flying.de", job: "Ausbildung F" },
+      { id: "h1", name: "Held GmbH", email: "jobs@held.de", job: "Ausbildung H" },
     ]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["10:45"]);
-    // Pre-state: batch A already STARTED (in-flight), batch B due + waiting:
-    const batchA = { id: "batch-a", user_id: USER, batch_no: 1, snapshot: { items: [], subject: "s", accountId: ACCT, accountEmail: "mail@example.de", attachCv: true, attachLetter: true, sharedDocs: [] }, account_id: ACCT, status: "sending", scheduled_at: null, started_at: "2026-01-15T09:25:00.000Z", completed_at: null, created_at: TS, updated_at: TS };
+    // Pre-state: batch A already STARTED (in-flight), batch B waiting on same account:
+    const batchA = { id: "batch-a", user_id: USER, batch_no: 1, snapshot: { items: [], subject: "s", accountId: ACCT, accountEmail: "mail@example.de", attachCv: true, attachLetter: true, sharedDocs: [] }, account_id: ACCT, status: "sending", scheduled_at: null, started_at: "2026-01-15T09:44:00.000Z", completed_at: null, created_at: TS, updated_at: TS };
     const batchB = { id: "batch-b", user_id: USER, batch_no: 2, snapshot: batchA.snapshot, account_id: ACCT, status: "waiting", scheduled_at: null, started_at: null, completed_at: null, created_at: TS, updated_at: TS };
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(batchA, batchB);
     (db.tables.auto_bewerb_send_attempts as Record<string, unknown>[]).push(
-      { id: "att-a1", company_id: "f1", user_id: USER, batch_id: "batch-a", idempotency_key: "ik-a1", recipient_email: "jobs@flying.de", subject: "s", payload: { html: "", text: "", attachments: [] }, status: "queued", scheduled_at: "2026-01-15T09:25:00.000Z", attempt_count: 0, next_attempt_at: null, provider_message_id: null, failure_code: null, failure_message: null, sent_at: null, created_at: TS, updated_at: TS },
-      { id: "att-b1", company_id: "h1", user_id: USER, batch_id: "batch-b", idempotency_key: "ik-b1", recipient_email: "jobs@held.de", subject: "s", payload: { html: "", text: "", attachments: [] }, status: "queued", scheduled_at: "2026-01-15T09:25:00.000Z", attempt_count: 0, next_attempt_at: null, provider_message_id: null, failure_code: null, failure_message: null, sent_at: null, created_at: TS, updated_at: TS },
+      { id: "att-a1", company_id: "f1", user_id: USER, batch_id: "batch-a", idempotency_key: "ik-a1", recipient_email: "jobs@flying.de", subject: "s", payload: { html: "", text: "", attachments: [] }, status: "queued", scheduled_at: "2026-01-15T09:44:00.000Z", attempt_count: 0, next_attempt_at: null, provider_message_id: null, failure_code: null, failure_message: null, sent_at: null, created_at: TS, updated_at: TS },
+      { id: "att-b1", company_id: "h1", user_id: USER, batch_id: "batch-b", idempotency_key: "ik-b1", recipient_email: "jobs@held.de", subject: "s", payload: { html: "", text: "", attachments: [] }, status: "queued", scheduled_at: "2026-01-15T09:44:00.000Z", attempt_count: 0, next_attempt_at: null, provider_message_id: null, failure_code: null, failure_message: null, sent_at: null, created_at: TS, updated_at: TS },
     );
-    // Company f1 must look 'sending' to dispatch (approved + account set by prepare in production; set directly here):
     (db.tables.auto_bewerb_companies as Record<string, unknown>[]).find((c) => c.id === "f1")!.status = "sending";
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
 
-    // The window gate: the batch-START RPC was never invoked…
-    expect(rpcCalls).not.toContain("claim_startable_auto_bewerb_batches");
-    expect(sweep.windowOpen).toBe(false);
-    // …batch B (due) is still waiting — held for the next window…
-    expect(tBatches().find((b) => b.id === "batch-b")!.status).toBe("waiting");
-    // …while in-flight batch A DRAINED: its attempt was claimed + sent.
+    expect(sweep.windowOpen).toBe(true);
+    // In-flight batch A drained; batch B stays waiting under the 3:30 inter-batch gate:
     expect(tAttempts().find((a) => a.id === "att-a1")!.status).toBe("sent");
-    expect(tAttempts().find((a) => a.id === "att-b1")!.status).toBe("queued"); // B's attempt untouched
+    expect(tBatches().find((b) => b.id === "batch-b")!.status).toBe("waiting");
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("window OPEN: claim_startable runs and due batches start (behavior unchanged)", async () => {
+  it("at 08:00 Berlin: due batch starts, dispatches, and completes", async () => {
     seed([{ id: "h1", name: "Held GmbH", email: "jobs@held.de", job: "Ausbildung H" }]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["08:00"]);
@@ -254,10 +248,7 @@ describe("cron tick + sending window", () => {
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
 
-    expect(rpcCalls).toContain("claim_startable_auto_bewerb_batches");
     expect(sweep.windowOpen).toBe(true);
-    // The batch STARTED (gate clear) — its single e-mail was dispatched and
-    // the batch then honestly settled to its terminal status:
     expect(tBatches()[0].started_at).toBeTruthy();
     expect(tBatches()[0].status).toBe("completed");
     expect(sendEmail).toHaveBeenCalledTimes(1);
@@ -265,12 +256,11 @@ describe("cron tick + sending window", () => {
 });
 
 // ---------------------------------------------------------------------------
-// End-of-window rule: a batch scheduled for EXACTLY 10:30 starts on the
-// 10:30 tick; NOTHING starts at 10:31 or later.
+// Scheduled batches start at or after their exact scheduled time (no 10:31 cutoff)
 // ---------------------------------------------------------------------------
 
-describe("end-of-window (10:30 boundary)", () => {
-  it("10:30:30 Berlin (last minute of the window): a batch scheduled for exactly 10:30 STARTS", async () => {
+describe("scheduled batch boundaries (24/7)", () => {
+  it("10:30:30 Berlin: a batch scheduled for 10:30 starts and completes", async () => {
     seed([{ id: "h1", name: "Held GmbH", email: "jobs@held.de", job: "Ausbildung H" }]);
     vi.useFakeTimers();
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(batchDueAt1030());
@@ -279,14 +269,13 @@ describe("end-of-window (10:30 boundary)", () => {
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
 
-    expect(sweep.windowOpen).toBe(true); // 10:30 minute is still inside the window
-    expect(rpcCalls).toContain("claim_startable_auto_bewerb_batches");
-    expect(tBatches()[0].status).toBe("completed"); // started at 10:30 → drained + settled
-    expect(tBatches()[0].started_at).toBe("2026-01-15T09:30:30.000Z"); // the 10:30 tick, not earlier
+    expect(sweep.windowOpen).toBe(true);
+    expect(tBatches()[0].status).toBe("completed");
+    expect(tBatches()[0].started_at).toBe("2026-01-15T09:30:30.000Z");
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("10:31:00 Berlin (window closed): the same due batch is NOT started — it stays queued for the next window", async () => {
+  it("10:31:00 Berlin: a due batch scheduled for 10:30 still starts (24/7 unrestricted)", async () => {
     seed([{ id: "h1", name: "Held GmbH", email: "jobs@held.de", job: "Ausbildung H" }]);
     vi.useFakeTimers();
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(batchDueAt1030());
@@ -295,12 +284,9 @@ describe("end-of-window (10:30 boundary)", () => {
 
     const sweep = await claimAndDispatchDueAutoBewerbAttempts(5, 45_000);
 
-    expect(sweep.windowOpen).toBe(false);
-    expect(rpcCalls).not.toContain("claim_startable_auto_bewerb_batches");
-    expect(tBatches()[0].status).toBe("scheduled"); // held in Supabase for the next window
-    expect(tBatches()[0].started_at).toBeNull();
-    expect(tAttempts()[0].status).toBe("queued");
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(sweep.windowOpen).toBe(true);
+    expect(tBatches()[0].status).toBe("completed");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -308,8 +294,8 @@ describe("end-of-window (10:30 boundary)", () => {
 // Page-load catch-up (processDueAutoBewerbAttemptsForUser)
 // ---------------------------------------------------------------------------
 
-describe("page-load catch-up + sending window", () => {
-  it("window CLOSED: due scheduled batches stay held (no start, no send)", async () => {
+describe("page-load catch-up (24/7)", () => {
+  it("at 11:00 Berlin: due scheduled batch starts and dispatches", async () => {
     seed([{ id: "s1", name: "Soon GmbH", email: "jobs@soon.de", job: "Ausbildung S" }]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["11:00"]);
@@ -321,15 +307,14 @@ describe("page-load catch-up + sending window", () => {
 
     const res = await processDueAutoBewerbAttemptsForUser(USER, 5);
 
-    expect(res.windowOpen).toBe(false);
-    expect(tBatches()[0].status).not.toBe("sending"); // held in the queue
-    expect(sendEmail).not.toHaveBeenCalled();
+    expect(res.windowOpen).toBe(true);
+    expect(tBatches()[0].status).toBe("completed");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("window OPEN (next morning 07:31): the held batch starts and sends", async () => {
+  it("at 07:31 Berlin: waiting due batch starts and sends", async () => {
     seed([{ id: "s1", name: "Soon GmbH", email: "jobs@soon.de", job: "Ausbildung S" }]);
     vi.useFakeTimers();
-    // The batch was held all night (status waiting, DUE since 06:00 Berlin):
     const batchS = { id: "batch-s", user_id: USER, batch_no: 1, snapshot: { items: [], subject: "s", accountId: ACCT, accountEmail: "mail@example.de", attachCv: true, attachLetter: true, sharedDocs: [] }, account_id: ACCT, status: "waiting", scheduled_at: "2026-01-15T05:00:00.000Z", started_at: null, completed_at: null, created_at: TS, updated_at: TS };
     (db.tables.auto_bewerb_batches as Record<string, unknown>[]).push(batchS);
     (db.tables.auto_bewerb_send_attempts as Record<string, unknown>[]).push(
@@ -339,7 +324,6 @@ describe("page-load catch-up + sending window", () => {
 
     await processDueAutoBewerbAttemptsForUser(USER, 5);
 
-    // Window just opened → the held batch started + sent + settled:
     expect(tBatches()[0].started_at).toBeTruthy();
     expect(tBatches()[0].status).toBe("completed");
     expect(sendEmail).toHaveBeenCalledTimes(1);
@@ -347,23 +331,21 @@ describe("page-load catch-up + sending window", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Workspace exposure (honest UI state)
+// Workspace exposure (honest UI state — 24/7 open)
 // ---------------------------------------------------------------------------
 
 describe("workspace.sendingWindow", () => {
-  it("open at 08:00 Berlin (nextStartMs null), closed at 11:00 (nextStartMs = next 07:30 Berlin)", async () => {
+  it("reports open 24/7 with no forced deferral at both 08:00 and 11:00 Berlin", async () => {
     seed([{ id: "s1", name: "Soon GmbH", email: "jobs@soon.de", job: "Ausbildung S" }]);
     vi.useFakeTimers();
     vi.setSystemTime(BERLIN["08:00"]);
     const open = await getAutoBewerbWorkspace(USER);
     expect(open.sendingWindow?.open).toBe(true);
     expect(open.sendingWindow?.nextStartMs).toBeNull();
-    expect(open.sendingWindow?.label).toBe("07:30–10:30 Europe/Berlin");
 
     vi.setSystemTime(BERLIN["11:00"]);
-    const closed = await getAutoBewerbWorkspace(USER);
-    expect(closed.sendingWindow?.open).toBe(false);
-    // Next 07:30 Berlin = 2026-01-16 06:30 UTC (CET, UTC+1):
-    expect(closed.sendingWindow?.nextStartMs).toBe(Date.UTC(2026, 0, 16, 6, 30, 0));
+    const midday = await getAutoBewerbWorkspace(USER);
+    expect(midday.sendingWindow?.open).toBe(true);
+    expect(midday.sendingWindow?.nextStartMs).toBeNull();
   });
 });

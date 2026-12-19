@@ -84,7 +84,10 @@ const ids = () => new Set(rows().map((r) => r.id as string));
 beforeEach(() => {
   db = newDb();
   vi.mocked(getCurrentUserAndProfile).mockReset();
-  vi.mocked(getCurrentUserAndProfile).mockResolvedValue({ user: { id: USER } as never, profile: null });
+  vi.mocked(getCurrentUserAndProfile).mockResolvedValue({
+    user: { id: USER } as never,
+    profile: { account_status: "active" } as never,
+  });
 });
 
 describe("adding multiple companies (regression: only one company was added)", () => {

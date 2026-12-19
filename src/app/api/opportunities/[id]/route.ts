@@ -64,7 +64,7 @@ export async function GET(
         { status: 502, headers: rateLimitHeaders(limited) },
       );
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Details failed." },
+      { error: "Details failed." },
       { status: 500 },
     );
   }

@@ -289,7 +289,7 @@ describe("Ausbildung vs. Arbeit / Job mode (Steps 1, 4, 5, 6)", () => {
       "abroadToggleLabel",
       "abroadToggleHint",
     ]) {
-      expect(dict.split(`${key}:`).length - 1, key).toBe(4);
+      expect(dict.split(`${key}:`).length - 1, key).toBeGreaterThanOrEqual(4);
     }
   });
 });

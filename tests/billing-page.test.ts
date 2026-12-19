@@ -61,7 +61,6 @@ const PAGE = read("src/app/settings/billing/page.tsx");
 const ACTIONS = read("src/app/settings/billing/actions.ts");
 const TRIAL_FORM = read("src/app/settings/billing/trial-activation-form.tsx");
 const LOADING = read("src/app/settings/billing/loading.tsx");
-const SUCCESS_PAGE = read("src/app/settings/billing/checkout/success/page.tsx");
 
 // ---------------------------------------------------------------------------
 // Page: server-derived billing status (fail closed)
@@ -78,8 +77,8 @@ describe("billing page — server-derived status", () => {
   });
 
   it("fails closed on lookup errors: degraded card, offers stay visible", () => {
-    // getBillingStatus is wrapped in try/catch → billing = null (degraded)
-    expect(PAGE).toContain("billing = null");
+    // getBillingStatus fails closed via .catch(() => null) → degraded state
+    expect(PAGE).toContain("getBillingStatus(user.id).catch(");
     // The degraded view renders the localized error card with a retry link.
     expect(PAGE).toContain('t("billing.offers.errorTitle")');
     expect(PAGE).toContain('t("billing.offers.errorBody")');
@@ -221,27 +220,6 @@ describe("trial activation form", () => {
 describe("billing loading state", () => {
   it("renders a shimmer skeleton", () => {
     expect(LOADING).toContain("shimmer");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Success page: read-only — a success URL grants nothing
-// ---------------------------------------------------------------------------
-
-describe("checkout success page", () => {
-  it("only reads the stored transaction (user-scoped) and the billing status", () => {
-    expect(SUCCESS_PAGE).toContain("getMockCheckout(user.id, checkoutId)");
-    expect(SUCCESS_PAGE).toContain("getBillingStatus(user.id)");
-  });
-
-  it("never completes a payment or writes any row from a URL visit", () => {
-    expect(SUCCESS_PAGE).not.toContain("completeMockCheckout");
-    expect(SUCCESS_PAGE).not.toContain("activateTrial");
-    expect(SUCCESS_PAGE).not.toContain(".insert(");
-    expect(SUCCESS_PAGE).not.toContain(".upsert(");
-    expect(SUCCESS_PAGE).not.toContain(".update(");
-    expect(SUCCESS_PAGE).not.toContain(".delete(");
-    expect(SUCCESS_PAGE).not.toContain(".rpc(");
   });
 });
 
