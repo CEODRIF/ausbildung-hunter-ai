@@ -80,7 +80,9 @@ export type RateLimitScope =
   | "ai_conversations"
   | "scanner_manage"
   | "dashboard_recommendations"
-  | "auto_bewerb_status";
+  | "auto_bewerb_status"
+  | "mcp_request"
+  | "mcp_token_manage";
 
 /**
  * Per-scope budgets. Rationale:
@@ -171,6 +173,11 @@ export const RATE_LIMITS: Record<
   // AUTO-Bewerb Step 7 live send-status poll (every 2s = 30/min max): 60/min
   // leaves headroom for two open tabs while capping automated polling abuse.
   auto_bewerb_status: { max: 60, windowSeconds: 60 },
+  // Remote MCP Server (/api/mcp) per authenticated user: 60/min supports fluid
+  // multi-step AI tool calls while protecting Supabase & Vercel Free quotas.
+  mcp_request: { max: 60, windowSeconds: 60 },
+  // Creating / revoking personal MCP keys from /settings/mcp.
+  mcp_token_manage: { max: 20, windowSeconds: 60 },
 };
 
 export function rateLimitKey(scope: RateLimitScope, userId: string): string {

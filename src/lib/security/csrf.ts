@@ -21,6 +21,7 @@ const CSRF_EXEMPT_PREFIXES = [
   "/api/billing/webhook",
   "/api/cron/",
   "/api/internal/",
+  "/api/mcp",
 ];
 
 export type CsrfCheckResult =
