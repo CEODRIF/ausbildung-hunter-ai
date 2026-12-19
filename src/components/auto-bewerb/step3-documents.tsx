@@ -181,20 +181,29 @@ export function Step3Documents() {
   };
 
   return (
-    <div className="space-y-5">
-      <Note kind="info">{t("autoBewerb.docsOptionalNote")}</Note>
-      <Note kind="success">{t("autoBewerb.docsGlobalNote")}</Note>
-
+    <div className="space-y-4">
       {/* Global library — single source of truth for every application */}
-      <SectionCard title={t("autoBewerb.docsUploadTitle")} icon="folder">
+      <SectionCard
+        title={t("autoBewerb.docsUploadTitle")}
+        icon="folder"
+        aside={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
+            <ShieldCheck size={13} />
+            {t("autoBewerb.docsGlobalNote")}
+          </span>
+        }
+      >
         <input ref={fileInput} type="file" accept={DOC_ACCEPT} multiple className="hidden" onChange={(e) => void upload(e.target.files)} />
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="w-56">
+
+        <p className="mb-3.5 text-xs leading-5 text-muted">{t("autoBewerb.docsOptionalNote")}</p>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="w-full sm:w-56">
             <select
               aria-label={t("autoBewerb.docCategoryLabel")}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm font-medium text-ink outline-none focus:border-accent"
+              className="h-10 w-full rounded-xl border border-line-strong bg-surface px-3 text-sm font-medium text-ink outline-none focus:border-accent"
             >
               {Object.entries(CATEGORY_KEYS).map(([value, key]) => (
                 <option key={value} value={value}>
@@ -203,8 +212,8 @@ export function Step3Documents() {
               ))}
             </select>
           </div>
-          <Button variant="primary" onClick={() => fileInput.current?.click()} disabled={uploading}>
-            <FilePlus2 size={16} />
+          <Button variant="primary" size="md" onClick={() => fileInput.current?.click()} disabled={uploading}>
+            <FilePlus2 size={15} />
             {uploadPhase === "optimizing"
               ? t("autoBewerb.docOptimizing")
               : uploadPhase === "uploading"
@@ -213,8 +222,8 @@ export function Step3Documents() {
           </Button>
         </div>
 
-        <p className="mt-2.5 flex items-center gap-1.5 text-xs text-muted">
-          <ShieldCheck size={14} className="shrink-0 text-success" />
+        <p className="mt-2.5 flex items-center gap-1.5 text-[11px] text-muted">
+          <ShieldCheck size={13} className="shrink-0 text-success" />
           <span>{t("autoBewerb.docAutoCompressHint")}</span>
         </p>
 
@@ -238,12 +247,12 @@ export function Step3Documents() {
 
         {regularAttachments.length === 0 ? (
           <div className="mt-4">
-            <EmptyState title={t("autoBewerb.noDocs")} body={t("autoBewerb.noDocsBody")} illustration={<Paperclip size={30} strokeWidth={1.6} />} className="py-10" />
+            <EmptyState title={t("autoBewerb.noDocs")} body={t("autoBewerb.noDocsBody")} illustration={<Paperclip size={26} strokeWidth={1.6} />} className="py-7" />
           </div>
         ) : (
           <>
             {/* Compact Inbox-safe attachment weight meter */}
-            <div className="mt-4 rounded-2xl border border-line bg-surface-2/60 px-4 py-3">
+            <div className="mt-4 rounded-xl border border-line bg-surface-2/50 px-3.5 py-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-ink-soft">
                   {t("autoBewerb.docWeightTitle")}:{" "}

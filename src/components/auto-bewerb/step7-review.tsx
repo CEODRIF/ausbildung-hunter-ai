@@ -890,21 +890,21 @@ export function Step7Review() {
 
       {/* Main two-column workspace: compact searchable company list (left) +
           sticky send controls & live 2s statistics (right). */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,430px)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
         {/* 1. Unternehmen auswählen — structured, bounded, searchable list with
             clear per-company Sent / Sending / Scheduled / Failed / Not-sent badges. */}
-        <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
-                <Building2 size={18} />
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line/60 pb-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft/70 text-accent">
+                <Building2 size={17} />
               </span>
               <div>
-                <h2 className="text-base font-bold text-ink">{t("autoBewerb.section1Title")}</h2>
+                <h2 className="text-[15px] font-bold text-ink">{t("autoBewerb.section1Title")}</h2>
                 <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.section1Subtitle")}</p>
               </div>
             </div>
-            <span className="rounded-full border border-accent/40 bg-accent-soft/50 px-3 py-1 text-xs font-bold text-accent">
+            <span className="rounded-full border border-accent/40 bg-accent-soft/50 px-2.5 py-0.5 text-xs font-bold text-accent">
               {t("autoBewerb.selectedBadge", { x: selection.size, y: ws.companies.length })}
             </span>
           </div>
@@ -1282,13 +1282,13 @@ export function Step7Review() {
         </section>
 
         {/* 2. Versand & Zeitplan + Live 2s Sending Statistics (sticky on desktop) */}
-        <section className="rounded-3xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6 lg:sticky lg:top-6">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
-              <CalendarClock size={18} />
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5 lg:sticky lg:top-6">
+          <div className="flex items-center gap-2.5 border-b border-line/60 pb-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft/70 text-accent">
+              <CalendarClock size={17} />
             </span>
             <div>
-              <h2 className="text-base font-bold text-ink">{t("autoBewerb.section2Title")}</h2>
+              <h2 className="text-[15px] font-bold text-ink">{t("autoBewerb.section2Title")}</h2>
               <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.section2Subtitle")}</p>
             </div>
           </div>
@@ -1592,21 +1592,21 @@ export function Step7Review() {
           "sent" / "cancelled"; a "failed" badge + counter are supported by
           the design and count from real data (0 today — failed sends keep
           their company in the ACTIVE list, where they are tracked). */}
-      <section className="rounded-3xl border border-line bg-surface shadow-[var(--shadow-card)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 p-5 sm:p-6">
+      <section className="rounded-2xl border border-line bg-surface shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5">
           <button
             type="button"
             aria-expanded={historyOpen}
             aria-controls="send-history-panel"
             onClick={() => setHistoryOpen((open) => !open)}
-            className="-m-2 flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 rounded-2xl p-2 text-start transition-colors hover:bg-surface-2/40"
+            className="-m-2 flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 rounded-xl p-2 text-start transition-colors hover:bg-surface-2/40"
           >
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft/70 text-accent">
-                <List size={18} />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft/70 text-accent">
+                <List size={17} />
               </span>
               <div className="min-w-0">
-                <h2 className="text-base font-bold text-ink">{t("autoBewerb.historyTitle")}</h2>
+                <h2 className="text-[15px] font-bold text-ink">{t("autoBewerb.historyTitle")}</h2>
                 <p className="mt-0.5 text-xs text-muted">{t("autoBewerb.historySubtitle")}</p>
               </div>
             </div>

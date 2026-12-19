@@ -120,23 +120,23 @@ export function SignatureUpload() {
   };
 
   return (
-    <SectionCard title={t("autoBewerb.signatureTitle")}>
+    <SectionCard title={t("autoBewerb.signatureTitle")} className="flex flex-col">
       <input ref={addInput} type="file" accept={SIGNATURE_ACCEPT} className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
       <input ref={replaceInput} type="file" accept={SIGNATURE_ACCEPT} className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
-      <p className="mb-4 text-sm leading-6 text-muted">{t("autoBewerb.signatureDesc")}</p>
+      <p className="mb-3 text-xs leading-5 text-muted">{t("autoBewerb.signatureDesc")}</p>
 
       {has === null ? (
-        <div className="flex items-center gap-2 text-sm text-muted">
-          <Loader2 size={16} className="animate-spin" />
+        <div className="flex items-center gap-2 py-4 text-xs text-muted">
+          <Loader2 size={15} className="animate-spin" />
         </div>
       ) : has ? (
-        <div className="flex items-start gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           {/* Preview — proportions preserved (object-contain on a white stage,
               since a signature is usually ink on a transparent/white field). */}
-          <div className="flex h-32 w-48 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-line bg-white p-2">
+          <div className="flex h-24 w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-white p-2">
             {previewFailed ? (
-              <div className="flex flex-col items-center gap-2">
-                <AlertTriangle size={18} className="text-danger" />
+              <div className="flex flex-col items-center gap-1.5">
+                <AlertTriangle size={16} className="text-danger" />
                 <Button variant="secondary" size="sm" onClick={() => { setPreviewFailed(false); setNonce((n) => n + 1); }}>
                   <RefreshCw size={12} /> {t("autoBewerb.retry")}
                 </Button>
@@ -153,17 +153,17 @@ export function SignatureUpload() {
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-success">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-success">
               <Check size={14} /> {t("autoBewerb.signaturePresent")}
             </p>
-            <p className="mt-1 text-sm text-muted">{t("autoBewerb.signatureFormats")}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <p className="mt-0.5 text-[11px] text-muted">{t("autoBewerb.signatureFormats")}</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onClick={() => replaceInput.current?.click()} disabled={busy}>
-                <RefreshCw size={14} className={busy ? "animate-spin" : undefined} />
+                <RefreshCw size={13} className={busy ? "animate-spin" : undefined} />
                 {busy ? t("autoBewerb.signatureUploading") : t("autoBewerb.signatureReplace")}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setConfirmRemove(true)} disabled={busy || removing}>
-                <Trash2 size={14} /> {t("autoBewerb.signatureRemove")}
+                <Trash2 size={13} /> {t("autoBewerb.signatureRemove")}
               </Button>
             </div>
           </div>
@@ -173,15 +173,15 @@ export function SignatureUpload() {
           type="button"
           onClick={() => addInput.current?.click()}
           disabled={busy}
-          className="flex w-full flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-line-strong bg-surface-2/50 px-6 py-10 text-center transition-colors hover:border-accent hover:bg-accent-soft/30 disabled:opacity-60"
+          className="flex w-full flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-strong bg-surface-2/40 px-4 py-6 text-center transition-colors hover:border-accent hover:bg-accent-soft/25 disabled:opacity-60"
         >
-          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-            {busy ? <Loader2 size={22} className="animate-spin" /> : <PenLine size={24} strokeWidth={1.6} />}
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <PenLine size={18} strokeWidth={1.7} />}
           </span>
-          <span className="text-sm font-bold text-ink">
+          <span className="text-xs font-bold text-ink">
             {busy ? t("autoBewerb.signatureUploading") : t("autoBewerb.signatureUploadButton")}
           </span>
-          <span className="text-xs text-muted">{t("autoBewerb.signatureFormats")}</span>
+          <span className="text-[11px] text-muted">{t("autoBewerb.signatureFormats")}</span>
         </button>
       )}
 

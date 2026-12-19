@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowRight,
   Briefcase,
   CheckCircle2,
   Eye,
@@ -370,7 +369,7 @@ export function Step6Email() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {!supported && <Note kind="error">{t("autoBewerb.emailSettingsMigrationPending")}</Note>}
 
       {/* 1 — Automatic Anti-Spam Email Center (Ausbildung & Arbeit) */}
@@ -378,74 +377,59 @@ export function Step6Email() {
         title={t("autoBewerb.templateTitle")}
         icon="mail"
         aside={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="secondary" size="sm" onClick={() => void generateDraft("ausbildung")} disabled={drafting}>
-              <Sparkles size={14} />
+              <Sparkles size={13} />
               {draftingMode === "ausbildung" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftAusbildungButton")}
             </Button>
             <Button variant="secondary" size="sm" onClick={() => void generateDraft("arbeit")} disabled={drafting}>
-              <Sparkles size={14} />
+              <Sparkles size={13} />
               {draftingMode === "arbeit" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftJobButton")}
             </Button>
             {supported ? (
               globalDirty && (
                 <Button variant="primary" size="sm" onClick={() => void saveSettings(false)} disabled={saving || templateTooLong}>
-                  <Save size={14} />
+                  <Save size={13} />
                   {t("autoBewerb.globalSaveButton")}
                 </Button>
               )
             ) : (
               <Button variant="primary" size="sm" onClick={() => void saveTemplate()} disabled={savingTemplate || !bodyDirty || templateTooLong}>
-                <Save size={14} />
+                <Save size={13} />
                 {t("autoBewerb.templateSaveButton")}
               </Button>
             )}
           </div>
         }
       >
-        {/* Automatic Anti-Spam Status & Mode Switcher Bar */}
-        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-success/30 bg-success-soft/35 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-success/15 text-success">
-              <ShieldCheck size={17} />
-            </span>
-            <div className="space-y-0.5">
-              <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-ink">
-                <span>{t("autoBewerb.step6AutoTitle")}</span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
-                  <CheckCircle2 size={11} />
-                  {t("autoBewerb.step6AutoBadge")}
-                </span>
-              </p>
-              <p className="text-xs leading-5 text-muted">{t("autoBewerb.step6AutoBody")}</p>
-            </div>
+        {/* Compact Automatic Anti-Spam Status Bar */}
+        <div className="mb-3.5 flex items-start gap-2.5 rounded-xl border border-success/25 bg-success-soft/30 px-3.5 py-2.5">
+          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success">
+            <ShieldCheck size={15} />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-ink">
+              <span>{t("autoBewerb.step6AutoTitle")}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
+                <CheckCircle2 size={10} />
+                {t("autoBewerb.step6AutoBadge")}
+              </span>
+            </p>
+            <p className="text-[11px] leading-4 text-muted sm:text-xs sm:leading-5">{t("autoBewerb.step6AutoBody")}</p>
           </div>
-
-          {supported && (
-            <Button
-              variant="primary"
-              size="sm"
-              className="shrink-0"
-              disabled={saving || templateTooLong}
-              onClick={() => (globalDirty ? void saveSettings(true) : goToStep(7))}
-            >
-              {globalDirty ? t("autoBewerb.saveAndContinueStep7") : t("autoBewerb.step6AutoContinue")}
-              <ArrowRight size={14} />
-            </Button>
-          )}
         </div>
 
         {/* 1-Click Automatic Mode + 6 Curated German Templates (Ausbildung & Arbeit) */}
-        <div className="mb-4 rounded-2xl border border-line bg-surface-2/40 p-3">
+        <div className="mb-3.5 rounded-xl border border-line bg-surface-2/35 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-ink-soft">
               {t("autoBewerb.emailPresetsTitle")}
             </span>
-            <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+            <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
               <button
                 type="button"
                 onClick={() => void switchModeAndAutoApply("ausbildung")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   presetMode === "ausbildung"
                     ? "bg-accent text-white"
                     : "text-muted hover:text-ink"
@@ -457,7 +441,7 @@ export function Step6Email() {
               <button
                 type="button"
                 onClick={() => void switchModeAndAutoApply("arbeit")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   presetMode === "arbeit"
                     ? "bg-accent text-white"
                     : "text-muted hover:text-ink"
@@ -468,7 +452,7 @@ export function Step6Email() {
               </button>
             </div>
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {curatedPresets.map((preset) => {
               const selected = activePresetId === preset.id;
               return (
@@ -476,7 +460,7 @@ export function Step6Email() {
                   key={preset.id}
                   type="button"
                   onClick={() => void applyDraft({ subject: preset.subject, body: preset.body }, preset.id, true)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
                     selected
                       ? "border-accent bg-accent-soft text-accent"
                       : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
@@ -491,7 +475,7 @@ export function Step6Email() {
 
         {/* 1-Call AI Multi-Variant Pack (4 distinct variations generated at once) */}
         {activeDraftVariant && (
-          <div className="mb-4 rounded-2xl border border-accent/30 bg-accent-soft/30 p-4">
+          <div className="mb-3.5 rounded-xl border border-accent/30 bg-accent-soft/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-ink">{t("autoBewerb.emailDraftTitle")}</p>
               {draftVariants.length > 1 && (
@@ -517,7 +501,7 @@ export function Step6Email() {
               {t("autoBewerb.subjectLabel")}: {activeDraftVariant.subject}
             </p>
             <p className="mt-0.5 text-[11px] text-muted">{t("autoBewerb.emailDraftSubjectHint")}</p>
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-xs leading-5 text-ink-soft">
+            <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-xs leading-5 text-ink-soft">
               {activeDraftVariant.body}
             </pre>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -539,9 +523,9 @@ export function Step6Email() {
         )}
 
         {/* Live per-company preview (shows automatic unique subject & body per company) */}
-        <div className="mb-4">
+        <div className="mb-3.5">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-soft">
+            <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-soft sm:text-sm">
               <Eye size={14} />
               <span>{t("autoBewerb.previewTitle")}</span>
               {showVariedPreview && (
@@ -570,7 +554,7 @@ export function Step6Email() {
               </label>
             )}
           </div>
-          <div className="rounded-2xl border border-line bg-surface-2/30 p-4">
+          <div className="rounded-xl border border-line bg-surface-2/25 p-3.5">
             <div className="space-y-1 border-b border-line pb-2 text-xs text-muted">
               <p>
                 <span className="font-semibold text-ink-soft">{t("autoBewerb.previewSubject")}:</span>{" "}
@@ -582,13 +566,13 @@ export function Step6Email() {
               </p>
             </div>
             <div
-              className="email-editor mt-3 text-sm text-ink-soft"
+              className="email-editor mt-2.5 text-sm text-ink-soft"
               dangerouslySetInnerHTML={{
                 __html: previewHtml || `<p>${t("autoBewerb.templateEmptyNote")}</p>`,
               }}
             />
           </div>
-          <p className="mt-2 text-xs text-muted">
+          <p className="mt-1.5 text-[11px] text-muted">
             {ws.companies.length > 1
               ? t("autoBewerb.step6VariedCount", { count: ws.companies.length })
               : t("autoBewerb.previewCount", { count: ws.companies.length })}
@@ -596,7 +580,7 @@ export function Step6Email() {
         </div>
 
         {/* Optional manual customization (Subject + Rich Editor + Attach Flags) */}
-        <div className="rounded-2xl border border-line bg-surface-2/20 p-4">
+        <div className="rounded-xl border border-line bg-surface-2/20 p-3.5">
           <p className="mb-3 text-xs font-semibold text-ink-soft">{t("autoBewerb.step6CustomizeTitle")}</p>
           <div className="grid gap-4 lg:grid-cols-3">
             {supported && (

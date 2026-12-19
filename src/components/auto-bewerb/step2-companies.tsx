@@ -541,15 +541,17 @@ export function Step2Companies() {
   const pendingLangCount = pending ? (pending.extract.languageRequirements?.length ?? 0) : 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Ad input */}
       <SectionCard
         title={t("autoBewerb.adInputTitle")}
         icon="file"
         aside={
-          <div className="flex flex-col items-end gap-0.5 text-xs">
-            <span className="font-semibold text-muted">{capacityUnknown ? "—" : `${reserved} / ${capacity}`}</span>
-            <span className="font-medium text-faint">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-bold tabular-nums text-ink-soft">
+              {capacityUnknown ? "—" : `${reserved} / ${capacity}`}
+            </span>
+            <span className="hidden font-medium text-faint sm:inline">
               {capacityUnknown
                 ? t("autoBewerb.capacityUnavailable")
                 : t("autoBewerb.capacityAvailable", { count: Math.max(0, capacity - reserved) })}
@@ -557,13 +559,13 @@ export function Step2Companies() {
           </div>
         }
       >
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           {/* Compact 2-mode toggle: Full AI Ad Analysis vs Zero-AI Quick Add */}
           {!atLimit && (
             <div
               role="tablist"
               aria-label={t("autoBewerb.adInputTitle")}
-              className="inline-flex w-full flex-wrap gap-1.5 rounded-2xl border border-line bg-surface-2/60 p-1 sm:w-auto"
+              className="inline-flex w-full flex-wrap gap-1 rounded-xl border border-line bg-surface-2/60 p-1 sm:w-auto"
             >
               <button
                 type="button"
@@ -573,13 +575,13 @@ export function Step2Companies() {
                   setInputMode("ai");
                   setAddError(null);
                 }}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:flex-initial ${
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:flex-initial ${
                   inputMode === "ai"
                     ? "bg-surface text-ink shadow-sm ring-1 ring-line"
                     : "text-muted hover:text-ink"
                 }`}
               >
-                <Sparkles size={14} className={inputMode === "ai" ? "text-accent" : ""} />
+                <Sparkles size={13} className={inputMode === "ai" ? "text-accent" : ""} />
                 {t("autoBewerb.adTabAi")}
               </button>
               <button
@@ -590,13 +592,13 @@ export function Step2Companies() {
                   setInputMode("quick");
                   setAddError(null);
                 }}
-                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all sm:flex-initial ${
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all sm:flex-initial ${
                   inputMode === "quick"
                     ? "bg-surface text-ink shadow-sm ring-1 ring-line"
                     : "text-muted hover:text-ink"
                 }`}
               >
-                <Zap size={14} className={inputMode === "quick" ? "text-accent" : ""} />
+                <Zap size={13} className={inputMode === "quick" ? "text-accent" : ""} />
                 {t("autoBewerb.adTabQuick")}
               </button>
             </div>
@@ -609,7 +611,7 @@ export function Step2Companies() {
               <Textarea
                 label={t("autoBewerb.adInputLabel")}
                 hint={t("autoBewerb.adInputHint")}
-                rows={6}
+                rows={4}
                 value={adText}
                 disabled={atLimit}
                 onChange={(e) => {
@@ -881,7 +883,7 @@ export function Step2Companies() {
               </Button>
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2.5">
               {filteredCompanies.map((c) => (
                 <CompanyCard
                   key={c.company.id}
@@ -1017,7 +1019,7 @@ function CompanyCard({
 
   return (
     <div
-      className={`rounded-3xl border transition-colors ${
+      className={`rounded-2xl border transition-colors ${
         checked
           ? "border-danger/50 bg-danger-soft/20"
           : selected
@@ -1026,7 +1028,7 @@ function CompanyCard({
       }`}
     >
       {/* Collapsed header — the only thing visible by default */}
-      <div className="flex items-center gap-2 p-3 sm:p-4">
+      <div className="flex items-center gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
         <label
           className={`flex shrink-0 items-center justify-center rounded-lg p-1.5 ${
             locked ? "cursor-not-allowed opacity-40" : "cursor-pointer hover:bg-surface-2"
@@ -1059,13 +1061,13 @@ function CompanyCard({
         </div>
         {scheduled ? (
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent"
             title={t("autoBewerb.scheduledProtectedNote")}
           >
             <CalendarClock size={12} /> {t("autoBewerb.statusScheduled")}
           </span>
         ) : c.ad_confirmed_at ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
             <CheckCheck size={12} /> {t("autoBewerb.confirmedLabel")}
           </span>
         ) : (
@@ -1073,7 +1075,7 @@ function CompanyCard({
         )}
         {analyzing && (
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-muted"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-muted"
             title={t("autoBewerb.analyzingButton")}
           >
             <RefreshCw size={12} className="animate-spin" /> {t("autoBewerb.analyzingButton")}
@@ -1097,7 +1099,7 @@ function CompanyCard({
 
       {/* Expanded details — stored analysis only, never invented values */}
       {expanded && (
-        <div className="space-y-4 border-t border-line p-4 sm:px-5">
+        <div className="space-y-3.5 border-t border-line p-4 sm:px-5">
           {ex ? (
             <div className="grid gap-x-6 gap-y-1.5 text-xs text-ink-soft sm:grid-cols-2">
               <DetailField label={t("autoBewerb.fCompany")} value={ex.company} />
@@ -1128,7 +1130,7 @@ function CompanyCard({
           )}
 
           {an && (
-            <div className="space-y-2 rounded-2xl bg-surface-2/40 p-3 text-xs">
+            <div className="space-y-2 rounded-xl bg-surface-2/40 p-3 text-xs">
               <p className="font-semibold text-ink">
                 {t("autoBewerb.matchScore")}: <span className="text-accent">{an.matchScore}/100</span>
               </p>
@@ -1149,7 +1151,7 @@ function CompanyCard({
 
           <div>
             <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">{t("autoBewerb.originalAdTitle")}</p>
-            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-surface-2/60 p-3 text-[11px] leading-4 text-muted">{c.ad_raw}</pre>
+            <pre className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-surface-2/60 p-3 text-[11px] leading-4 text-muted">{c.ad_raw}</pre>
           </div>
 
           <div className="flex justify-end border-t border-line pt-3">
@@ -1176,20 +1178,17 @@ function DetailField({ label, value, ok }: { label: string; value: string | null
 }
 
 function ChipList({ label, items, warn = false }: { label: string; items: string[]; warn?: boolean }) {
+  if (items.length === 0) return null;
   return (
     <div>
       <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</p>
-      {items.length === 0 ? (
-        <span className="text-muted">—</span>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {items.map((it, i) => (
-            <span key={i} className={`rounded-full px-2.5 py-1 text-xs font-medium ${warn ? "bg-warning-soft text-warning" : "bg-surface-2 text-ink-soft"}`}>
-              {it}
-            </span>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((it, i) => (
+          <span key={i} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${warn ? "bg-warning-soft text-warning" : "bg-surface-2 text-ink-soft"}`}>
+            {it}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

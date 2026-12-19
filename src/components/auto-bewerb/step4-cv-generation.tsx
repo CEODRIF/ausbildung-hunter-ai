@@ -393,7 +393,7 @@ export function Step4CvGeneration() {
   const currentName = bulk?.currentId ? companyLabel(ws.companies.find((c) => c.company.id === bulk.currentId)?.company ?? ws.companies[0].company).name : null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {!ws.profile?.extracted && (
         <Note kind="error">
           {t("autoBewerb.profileRequired")}{" "}
@@ -406,54 +406,60 @@ export function Step4CvGeneration() {
       {/* ------------------------------------------------------------------ */}
       {/* Global generation panel                                            */}
       {/* ------------------------------------------------------------------ */}
-      <SectionCard title={t("autoBewerb.cvBulkTitle")} icon="spark" className="bg-gradient-to-br from-accent-soft/40 via-surface to-surface">
-        <p className="max-w-2xl text-sm leading-6 text-muted">{t("autoBewerb.cvBulkDesc")}</p>
-
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-          <Button
-            variant="primary"
-            onClick={() => void generateAll()}
-            disabled={running || targets.length === 0 || !ws.profile?.extracted || quotaBlocked}
-            className="w-full sm:w-auto"
-          >
-            {running ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {running ? t("autoBewerb.cvBulkRunning") : t("autoBewerb.cvBulkButton")}
-          </Button>
-          {running && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                stopRef.current = true;
-              }}
-              className="w-full sm:w-auto"
-            >
-              <Square size={14} />
-              {t("autoBewerb.bulkStopButton")}
-            </Button>
-          )}
-          {!running && failedViews.length > 0 && !quotaBlocked && (
-            <Button
-              variant="secondary"
-              data-testid="step4-retry-failed"
-              onClick={() => void retryFailed()}
-              className="w-full border-danger/35 text-danger hover:bg-danger-soft/60 sm:w-auto"
-            >
-              <RefreshCw size={14} />
-              {t("autoBewerb.retryFailedButton", { count: failedViews.length })}
-            </Button>
-          )}
-          <span className="text-sm font-medium text-muted">
+      <SectionCard
+        title={t("autoBewerb.cvBulkTitle")}
+        icon="spark"
+        aside={
+          <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-muted">
             {targets.length > 0
               ? t("autoBewerb.cvBulkCount", { count: targets.length })
               : t("autoBewerb.cvBulkAllDone")}
           </span>
+        }
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-xl text-xs leading-5 text-muted sm:text-sm">{t("autoBewerb.cvBulkDesc")}</p>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              onClick={() => void generateAll()}
+              disabled={running || targets.length === 0 || !ws.profile?.extracted || quotaBlocked}
+              className="w-full sm:w-auto"
+            >
+              {running ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+              {running ? t("autoBewerb.cvBulkRunning") : t("autoBewerb.cvBulkButton")}
+            </Button>
+            {running && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  stopRef.current = true;
+                }}
+                className="w-full sm:w-auto"
+              >
+                <Square size={14} />
+                {t("autoBewerb.bulkStopButton")}
+              </Button>
+            )}
+            {!running && failedViews.length > 0 && !quotaBlocked && (
+              <Button
+                variant="secondary"
+                data-testid="step4-retry-failed"
+                onClick={() => void retryFailed()}
+                className="w-full border-danger/35 text-danger hover:bg-danger-soft/60 sm:w-auto"
+              >
+                <RefreshCw size={14} />
+                {t("autoBewerb.retryFailedButton", { count: failedViews.length })}
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Plan allowance — ONE clear statement instead of a wall of red rows.
             Shown when the unit count cannot cover the remaining companies
             (including the hard stop after a run hit the limit mid-way). */}
         {(quotaBlocked || quotaStop) && (
-          <div className="mt-4">
+          <div className="mt-3.5">
             <Note kind="error">
               <span className="font-semibold">{t("autoBewerb.quotaExhaustedTitle")}</span>
               {" "}
@@ -473,22 +479,22 @@ export function Step4CvGeneration() {
 
         {/* Live progress */}
         {bulk && !bulk.finished && (
-          <div className="mt-5 rounded-2xl border border-line bg-surface-2/50 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+          <div className="mt-4 rounded-xl border border-line bg-surface-2/50 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold sm:text-sm">
               <span className="text-ink">
                 {t("autoBewerb.cvBulkProgress", { done: bulk.done, total: bulk.total })}
               </span>
               {currentName && (
-                <span className="flex min-w-0 items-center gap-2 text-accent">
-                  <Loader2 size={14} className="shrink-0 animate-spin" />
+                <span className="flex min-w-0 items-center gap-1.5 text-accent">
+                  <Loader2 size={13} className="shrink-0 animate-spin" />
                   <span className="truncate">{currentName}</span>
                 </span>
               )}
             </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={bulk.done} aria-valuemin={0} aria-valuemax={bulk.total}>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={bulk.done} aria-valuemin={0} aria-valuemax={bulk.total}>
               <div className="h-full rounded-full bg-accent transition-all duration-300" style={{ width: `${Math.round((bulk.done / bulk.total) * 100)}%` }} />
             </div>
-            <p className="mt-2 text-xs text-muted">
+            <p className="mt-1.5 text-xs text-muted">
               {t("autoBewerb.cvBulkOk", { count: bulk.done - bulk.failed })}
               {bulk.failed > 0 && <> · {t("autoBewerb.cvBulkFailedSummary", { count: bulk.failed })}</>}
             </p>
@@ -497,7 +503,7 @@ export function Step4CvGeneration() {
 
         {/* Completion summary */}
         {bulk?.finished && (
-          <div className="mt-5">
+          <div className="mt-4">
             {stopped ? (
               <Note kind="info">{t("autoBewerb.bulkStoppedNote", { done: bulk.done - bulk.failed })}</Note>
             ) : bulk.failed === 0 ? (
@@ -520,7 +526,7 @@ export function Step4CvGeneration() {
             const st = stateOf(c);
             const { name, job } = companyLabel(c.company);
             return (
-              <li key={c.company.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
+              <li key={c.company.id} className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
                 {/* Company */}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">{name}</p>
@@ -528,34 +534,34 @@ export function Step4CvGeneration() {
                 </div>
 
                 {/* Status */}
-                <div className="sm:w-52">
+                <div className="sm:w-48">
                   {st === "none" && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-danger">
-                      <AlertTriangle size={13} /> {t("autoBewerb.cvStatusNone")}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-soft/70 px-2.5 py-0.5 text-[11px] font-semibold text-danger">
+                      <AlertTriangle size={12} /> {t("autoBewerb.cvStatusNone")}
                     </span>
                   )}
                   {st === "generating" && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
-                      <Loader2 size={13} className="animate-spin" /> {t("autoBewerb.cvStatusGenerating")}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                      <Loader2 size={12} className="animate-spin" /> {t("autoBewerb.cvStatusGenerating")}
                     </span>
                   )}
                   {st === "ready" && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-success">
-                      <CheckCircle2 size={13} /> {t("autoBewerb.cvStatusReady")}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
+                      <CheckCircle2 size={12} /> {t("autoBewerb.cvStatusReady")}
                     </span>
                   )}
                   {st === "failed" && (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-danger">
-                      <AlertTriangle size={13} /> {t("autoBewerb.cvStatusFailed")}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-semibold text-danger">
+                      <AlertTriangle size={12} /> {t("autoBewerb.cvStatusFailed")}
                     </span>
                   )}
                   {st === "failed" && (
-                    <p className="mt-1 line-clamp-2 text-xs leading-5 text-danger/80 sm:max-w-60">{perCompany[c.company.id] as string}</p>
+                    <p className="mt-1 line-clamp-2 text-xs leading-4 text-danger/85 sm:max-w-56">{perCompany[c.company.id] as string}</p>
                   )}
                 </div>
 
                 {/* Actions */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {st === "failed" ? (
                     <Button variant="secondary" size="sm" onClick={() => void retryOne(c)} disabled={running}>
                       <RefreshCw size={13} /> {t("autoBewerb.cvRetry")}

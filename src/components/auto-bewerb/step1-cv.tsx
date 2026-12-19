@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Briefcase,
   CheckCircle2,
+  ChevronDown,
   FilePlus2,
   Files,
   FileStack,
@@ -17,7 +18,6 @@ import {
   Pencil,
   RefreshCw,
   ScanSearch,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
@@ -109,7 +109,6 @@ export function Step1Cv() {
     ws,
     refresh,
     notify,
-    goToStep,
     patchWs,
     syncing,
     applicationMode = "ausbildung",
@@ -131,6 +130,7 @@ export function Step1Cv() {
   const [removingPhoto, setRemovingPhoto] = useState(false);
   const [deckblattBusy, setDeckblattBusy] = useState(false);
   const [deckblattError, setDeckblattError] = useState<string | null>(null);
+  const [profileExpanded, setProfileExpanded] = useState(false);
 
   const profile = ws.profile;
   const extracted = profile?.extracted ?? null;
@@ -260,235 +260,53 @@ export function Step1Cv() {
     }
   };
 
+  const profileHasExtraDetails = Boolean(
+    extracted &&
+      (extracted.summary ||
+        extracted.experience.length > 0 ||
+        extracted.education.length > 0 ||
+        extracted.skills.technical.length > 0 ||
+        extracted.skills.soft.length > 0 ||
+        extracted.skills.software_tools.length > 0 ||
+        extracted.skills.it.length > 0 ||
+        extracted.languages.length > 0),
+  );
+
+  const profileFacts = extracted
+    ? [
+        { label: t("autoBewerb.fullName"), value: extracted.candidate.full_name },
+        {
+          label: t("autoBewerb.manualProfessionalTitle").replace(" *", ""),
+          value: extracted.target_roles?.[0]?.role ?? extracted.preferences?.preferred_job_titles?.[0],
+        },
+        { label: t("autoBewerb.email"), value: extracted.candidate.contact.email },
+        { label: t("autoBewerb.phone"), value: extracted.candidate.contact.phone },
+        {
+          label: t("autoBewerb.currentLocation"),
+          value: extracted.candidate.current_location ?? extracted.candidate.location,
+        },
+        { label: t("autoBewerb.nationality").replace(" *", ""), value: extracted.candidate.nationality },
+        { label: t("autoBewerb.dateOfBirth").replace(" *", ""), value: extracted.candidate.date_of_birth },
+        {
+          label: t("autoBewerb.gender"),
+          value:
+            extracted.candidate.gender === "male"
+              ? t("autoBewerb.genderMale")
+              : extracted.candidate.gender === "female"
+                ? t("autoBewerb.genderFemale")
+                : null,
+        },
+        { label: t("autoBewerb.drivingLicense").replace(" *", ""), value: extracted.candidate.driving_license },
+      ].filter((item) => Boolean(item.value))
+    : [];
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <input ref={photoInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
       <input ref={photoReplaceInput} type="file" accept={PHOTO_ACCEPT} className="hidden" onChange={(e) => void onPhotoFile(e.target.files?.[0])} />
       <input ref={deckblattInput} type="file" accept={DECKBLATT_ACCEPT} className="hidden" onChange={(e) => void onDeckblattFile(e.target.files?.[0])} />
 
-      {/* Application target switcher: Ausbildung vs. regular Job (Arbeit) */}
-      <SectionCard
-        title={t("autoBewerb.modeSelectorTitle")}
-        icon="spark"
-        className="bg-gradient-to-br from-accent-soft/35 via-surface to-surface"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-xl text-xs leading-5 text-muted">
-            {applicationMode === "arbeit"
-              ? t("autoBewerb.modeJobHint")
-              : t("autoBewerb.modeAusbildungHint")}
-          </p>
-          <div
-            role="radiogroup"
-            aria-label={t("autoBewerb.modeSelectorTitle")}
-            className="inline-grid w-full shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface-2 p-1 sm:w-auto"
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={applicationMode === "ausbildung"}
-              onClick={() => setApplicationMode?.("ausbildung")}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
-                applicationMode === "ausbildung"
-                  ? "bg-accent text-white shadow-sm"
-                  : "text-ink-soft hover:bg-surface hover:text-ink"
-              }`}
-            >
-              <GraduationCap size={15} />
-              <span>{t("autoBewerb.modeAusbildung")}</span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={applicationMode === "arbeit"}
-              onClick={() => setApplicationMode?.("arbeit")}
-              className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
-                applicationMode === "arbeit"
-                  ? "bg-accent text-white shadow-sm"
-                  : "text-ink-soft hover:bg-surface hover:text-ink"
-              }`}
-            >
-              <Briefcase size={15} />
-              <span>{t("autoBewerb.modeJob")}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Optional: applying from outside Germany (adds dignified relocation readiness) */}
-        <label className="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-2xl border border-line bg-surface/80 px-3.5 py-2.5 transition-colors hover:border-accent/40">
-          <input
-            type="checkbox"
-            checked={applyingFromAbroad}
-            onChange={(e) => setApplyingFromAbroad?.(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
-          />
-          <span className="min-w-0">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Globe size={13} className="shrink-0 text-accent" />
-              {t("autoBewerb.abroadToggleLabel")}
-            </span>
-            <span className="mt-0.5 block text-[11px] leading-4 text-muted">
-              {t("autoBewerb.abroadToggleHint")}
-            </span>
-          </span>
-        </label>
-
-        {/* Sending attachment format: Separate files vs. Single merged German Bewerbungsmappe PDF */}
-        <div className="mt-4 rounded-2xl border border-line bg-surface/90 p-3.5 sm:p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                <FileStack size={14} className="shrink-0 text-accent" />
-                {t("autoBewerb.bundleModeTitle")}
-              </p>
-              <p className="mt-0.5 text-[11px] leading-4 text-muted">
-                {attachmentBundleMode === "merged"
-                  ? t("autoBewerb.bundleModeMergedHint")
-                  : t("autoBewerb.bundleModeSeparateHint")}
-              </p>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label={t("autoBewerb.bundleModeTitle")}
-              className="inline-grid w-full shrink-0 grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface-2 p-1 sm:w-auto"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={attachmentBundleMode === "separate"}
-                onClick={() => setAttachmentBundleMode?.("separate")}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
-                  attachmentBundleMode === "separate"
-                    ? "bg-accent text-white shadow-sm"
-                    : "text-ink-soft hover:bg-surface hover:text-ink"
-                }`}
-              >
-                <Files size={14} />
-                <span>{t("autoBewerb.bundleModeSeparate")}</span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={attachmentBundleMode === "merged"}
-                onClick={() => setAttachmentBundleMode?.("merged")}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
-                  attachmentBundleMode === "merged"
-                    ? "bg-accent text-white shadow-sm"
-                    : "text-ink-soft hover:bg-surface hover:text-ink"
-                }`}
-              >
-                <FileStack size={14} />
-                <span>{t("autoBewerb.bundleModeMerged")}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* ONLY shown when the user selects Unified Single PDF mode */}
-          {attachmentBundleMode === "merged" && (
-            <div className="mt-3.5 space-y-3 border-t border-line pt-3.5">
-              {/* Visual German order strip */}
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-                <span className="text-muted">{t("autoBewerb.bundleOrderLabel")}:</span>
-                {[
-                  `1. ${t("autoBewerb.bundleSecDeckblatt")}`,
-                  `2. ${t("autoBewerb.bundleSecCv")}`,
-                  `3. ${t("autoBewerb.bundleSecLetter")}`,
-                  `4. ${t("autoBewerb.bundleSecZeugnisse")}`,
-                  `5. ${t("autoBewerb.bundleSecSprach")}`,
-                ].map((label) => (
-                  <span
-                    key={label}
-                    className="rounded-full border border-accent/25 bg-accent-soft/45 px-2.5 py-0.5 text-ink-soft"
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-
-              {/* Dedicated Deckblatt upload slot (exclusive to merged mode) */}
-              <div className="rounded-2xl border border-dashed border-accent/35 bg-accent-soft/15 p-3.5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                      <Sparkles size={13} className="shrink-0 text-accent" />
-                      {t("autoBewerb.deckblattUploadTitle")}
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-4 text-muted">
-                      {t("autoBewerb.deckblattUploadHint")}
-                    </p>
-                  </div>
-                  <Link
-                    href="/dashboard/deckblatt"
-                    className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
-                  >
-                    {t("autoBewerb.deckblattStudioLink")}
-                    <ArrowUpRight size={12} />
-                  </Link>
-                </div>
-
-                {currentDeckblatt ? (
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-surface px-3 py-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <FileText size={15} className="shrink-0 text-success" />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-ink">
-                          {currentDeckblatt.display_name}
-                        </p>
-                        <p className="text-[11px] text-muted">
-                          {fmtSize(currentDeckblatt.size_bytes)} · {t("autoBewerb.deckblattReadyTag")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={deckblattBusy}
-                        onClick={() => deckblattInput.current?.click()}
-                      >
-                        <RefreshCw size={12} />
-                        {t("autoBewerb.deckblattReplaceButton")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={deckblattBusy}
-                        onClick={() => void onDeckblattRemove()}
-                        aria-label={t("autoBewerb.deckblattRemoveButton")}
-                      >
-                        <Trash2 size={13} />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={deckblattBusy}
-                      onClick={() => deckblattInput.current?.click()}
-                    >
-                      <FilePlus2 size={14} />
-                      {deckblattBusy
-                        ? t("autoBewerb.uploading")
-                        : t("autoBewerb.deckblattUploadButton")}
-                    </Button>
-                    <span className="text-[11px] text-muted">
-                      {t("autoBewerb.deckblattFormatHint")}
-                    </span>
-                  </div>
-                )}
-
-                {deckblattError && (
-                  <p className="mt-2 text-xs font-semibold text-danger">{deckblattError}</p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </SectionCard>
-
-      {/* CV Profile status — linked directly to /bewerbung-scanner */}
+      {/* 1 — Unified Candidate Profile (auto-synced from /bewerbung-scanner) */}
       <SectionCard
         title={t("autoBewerb.manualFillTitle")}
         icon="user"
@@ -517,177 +335,381 @@ export function Step1Cv() {
         }
       >
         {!profile || !extracted ? (
-          <div className="flex flex-col items-center gap-4 rounded-3xl border-2 border-dashed border-accent/40 bg-accent-soft/15 px-6 py-10 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-              <ScanSearch size={26} strokeWidth={1.7} />
+          <div className="flex flex-col items-center gap-3.5 rounded-2xl border-2 border-dashed border-accent/35 bg-accent-soft/10 px-5 py-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <ScanSearch size={22} strokeWidth={1.7} />
             </span>
-            <div className="max-w-xl space-y-1.5">
-              <h3 className="text-base font-bold text-ink">
+            <div className="max-w-lg space-y-1">
+              <h3 className="text-sm font-bold text-ink sm:text-base">
                 {t("autoBewerb.scannerMissingTitle")}
               </h3>
-              <p className="text-sm leading-6 text-muted">
+              <p className="text-xs leading-5 text-muted sm:text-sm">
                 {t("autoBewerb.scannerMissingDesc")}
               </p>
             </div>
             <Link
               href="/bewerbung-scanner"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.98]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:opacity-95 active:scale-[0.98] sm:text-sm"
             >
-              <ScanSearch size={16} />
+              <ScanSearch size={15} />
               <span>{t("autoBewerb.scannerOpenButton")}</span>
-              <ArrowUpRight size={15} />
+              <ArrowUpRight size={14} />
             </Link>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-            <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success">
-              <CheckCircle2 size={14} />
-              {t("autoBewerb.scannerLinkedBadge")}
-            </span>
-            {extracted.candidate.full_name && (
-              <span className="font-semibold text-ink">{extracted.candidate.full_name}</span>
+          <div className="space-y-3.5">
+            {/* Compact sync strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
+                  <CheckCircle2 size={13} />
+                  {t("autoBewerb.scannerLinkedBadge")}
+                </span>
+                <span className="text-muted">
+                  {t("autoBewerb.manualUpdatedAt")}: {fmtDate(profile.analyzedAt, locale)}
+                </span>
+              </div>
+              {profileHasExtraDetails && (
+                <button
+                  type="button"
+                  onClick={() => setProfileExpanded((v) => !v)}
+                  aria-expanded={profileExpanded}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent-soft/50"
+                >
+                  <span>{profileExpanded ? t("autoBewerb.detailsHide") : t("autoBewerb.detailsToggle")}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`transition-transform duration-150 ${profileExpanded ? "rotate-180" : ""}`}
+                  />
+                </button>
+              )}
+            </div>
+
+            {/* Core verified facts in a crisp 3-column grid */}
+            {profileFacts.length > 0 && (
+              <div className="grid gap-x-5 gap-y-2.5 rounded-xl border border-line/70 bg-surface-2/35 p-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {profileFacts.map((fact) => (
+                  <MetaLine key={fact.label} label={fact.label} value={fact.value} />
+                ))}
+              </div>
             )}
-            <span className="text-muted">
-              {t("autoBewerb.manualUpdatedAt")}: {fmtDate(profile.analyzedAt, locale)}
-            </span>
+
+            {/* Collapsible extended CV profile details */}
+            {profileExpanded && profileHasExtraDetails && (
+              <div className="space-y-3 rounded-xl border border-line/70 bg-surface p-3.5 text-sm">
+                {extracted.summary && (
+                  <div>
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">
+                      {t("autoBewerb.summarySection").replace(" *", "")}
+                    </p>
+                    <p className="whitespace-pre-line text-xs leading-5 text-ink-soft sm:text-sm">{extracted.summary}</p>
+                  </div>
+                )}
+                <ReadOnlyList
+                  label={t("autoBewerb.experienceSection")}
+                  items={extracted.experience.map((e) =>
+                    [e.job_title, e.company, e.location, [e.start_date, e.end_date].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
+                  )}
+                />
+                <ReadOnlyList
+                  label={t("autoBewerb.educationSection")}
+                  items={extracted.education.map((e) =>
+                    [
+                      e.degree,
+                      e.school ?? e.university,
+                      e.field_of_study,
+                      [e.start_date, e.graduation_year ? String(e.graduation_year) : ""].filter(Boolean).join(" – "),
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )}
+                />
+                <ReadOnlyList
+                  label={t("autoBewerb.skillsSection")}
+                  items={[...extracted.skills.technical, ...extracted.skills.soft, ...extracted.skills.software_tools, ...extracted.skills.it]}
+                />
+                <ReadOnlyList
+                  label={t("autoBewerb.languagesSection")}
+                  items={extracted.languages.map((l) => `${l.language}${l.level ? ` (${l.level})` : ""}`)}
+                />
+              </div>
+            )}
           </div>
         )}
       </SectionCard>
 
-      {/* Read-only auto-loaded review (when profile is available from scanner) */}
-      {extracted && (
-        <SectionCard
-          title={t("autoBewerb.cvReviewTitle")}
-          aside={
-            <Link
-              href="/bewerbung-scanner"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-accent/40 hover:bg-surface-2"
-            >
-              <Pencil size={13} />
-              <span>{t("autoBewerb.scannerEditButton")}</span>
-            </Link>
-          }
-        >
-          <div className="space-y-4 text-sm">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <MetaLine label={t("autoBewerb.fullName")} value={extracted.candidate.full_name} />
-              <MetaLine
-                label={t("autoBewerb.manualProfessionalTitle").replace(" *", "")}
-                value={extracted.target_roles?.[0]?.role ?? extracted.preferences?.preferred_job_titles?.[0]}
-              />
-              <MetaLine
-                label={t("autoBewerb.gender")}
-                value={
-                  extracted.candidate.gender === "male"
-                    ? t("autoBewerb.genderMale")
-                    : extracted.candidate.gender === "female"
-                      ? t("autoBewerb.genderFemale")
-                      : null
-                }
-              />
-              <MetaLine label={t("autoBewerb.email")} value={extracted.candidate.contact.email} />
-              <MetaLine label={t("autoBewerb.phone")} value={extracted.candidate.contact.phone} />
-              <MetaLine label={t("autoBewerb.currentLocation")} value={extracted.candidate.current_location ?? extracted.candidate.location} />
-              <MetaLine label={t("autoBewerb.nationality").replace(" *", "")} value={extracted.candidate.nationality} />
-              <MetaLine label={t("autoBewerb.dateOfBirth").replace(" *", "")} value={extracted.candidate.date_of_birth} />
-              <MetaLine label={t("autoBewerb.drivingLicense").replace(" *", "")} value={extracted.candidate.driving_license} />
-            </div>
-            {extracted.summary && (
-              <div>
-                <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">
-                  {t("autoBewerb.summarySection").replace(" *", "")}
-                </p>
-                <p className="whitespace-pre-line text-sm leading-6 text-ink-soft">{extracted.summary}</p>
-              </div>
-            )}
-            <ReadOnlyList
-              label={t("autoBewerb.experienceSection")}
-              items={extracted.experience.map((e) =>
-                [e.job_title, e.company, e.location, [e.start_date, e.end_date].filter(Boolean).join(" – ")].filter(Boolean).join(" · "),
-              )}
-            />
-            <ReadOnlyList
-              label={t("autoBewerb.educationSection")}
-              items={extracted.education.map((e) =>
-                [
-                  e.degree,
-                  e.school ?? e.university,
-                  e.field_of_study,
-                  [e.start_date, e.graduation_year ? String(e.graduation_year) : ""].filter(Boolean).join(" – "),
-                ]
-                  .filter(Boolean)
-                  .join(" · "),
-              )}
-            />
-            <ReadOnlyList
-              label={t("autoBewerb.skillsSection")}
-              items={[...extracted.skills.technical, ...extracted.skills.soft, ...extracted.skills.software_tools, ...extracted.skills.it]}
-            />
-            <ReadOnlyList
-              label={t("autoBewerb.languagesSection")}
-              items={extracted.languages.map((l) => `${l.language}${l.level ? ` (${l.level})` : ""}`)}
-            />
-            <div className="flex justify-end pt-2">
-              <Button variant="primary" size="sm" onClick={() => goToStep(2)}>
-                {t("common.continue")}
-              </Button>
-            </div>
-          </div>
-        </SectionCard>
-      )}
-
-      {/* Profile photo — optional, automatically used in every generated CV */}
-      <SectionCard title={`${t("autoBewerb.photoTitle")} (${t("autoBewerb.photoOptional")})`}>
-        {!ws.photoSupported ? (
-          <Note kind="info">{t("autoBewerb.photoSetupPending")}</Note>
-        ) : photo ? (
-          <div className="flex flex-wrap items-start gap-5">
-            {/* key = upload timestamp: a replace remounts (fresh cache-
-                buster + reset failure state); a remove unmounts it. */}
-            <ProfilePhotoImage key={photo.uploadedAt} uploadedAt={photo.uploadedAt} alt={t("autoBewerb.photoTitle")} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm leading-6 text-muted">{t("autoBewerb.photoDesc")}</p>
-              <p className="mt-1 text-xs text-faint">
-                {fmtSize(photo.sizeBytes)} · {t("autoBewerb.photoUploadedAt")}: {fmtDate(photo.uploadedAt, locale)}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => photoReplaceInput.current?.click()} disabled={photoBusy}>
-                  <RefreshCw size={14} className={photoBusy ? "animate-spin" : undefined} />
-                  {photoBusy ? t("autoBewerb.photoUploading") : t("autoBewerb.photoReplace")}
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmPhotoRemove(true)} disabled={photoBusy || removingPhoto}>
-                  <Trash2 size={14} />
-                  {t("autoBewerb.photoRemove")}
-                </Button>
+      {/* 2 — Application Target & Attachment Format (clean 2-column settings grid) */}
+      <SectionCard title={t("autoBewerb.modeSelectorTitle")} icon="spark">
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Left: Ausbildung vs Arbeit + Abroad toggle */}
+          <div className="space-y-3 rounded-xl border border-line/80 bg-surface-2/30 p-3.5">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                role="radiogroup"
+                aria-label={t("autoBewerb.modeSelectorTitle")}
+                className="inline-grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={applicationMode === "ausbildung"}
+                  onClick={() => setApplicationMode?.("ausbildung")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    applicationMode === "ausbildung"
+                      ? "bg-accent text-white shadow-sm"
+                      : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <GraduationCap size={14} />
+                  <span>{t("autoBewerb.modeAusbildung")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={applicationMode === "arbeit"}
+                  onClick={() => setApplicationMode?.("arbeit")}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    applicationMode === "arbeit"
+                      ? "bg-accent text-white shadow-sm"
+                      : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <Briefcase size={14} />
+                  <span>{t("autoBewerb.modeJob")}</span>
+                </button>
               </div>
             </div>
-          </div>
-        ) : (
-          <div>
-            <p className="mb-4 text-sm leading-6 text-muted">{t("autoBewerb.photoDesc")}</p>
-            <button
-              type="button"
-              onClick={() => photoInput.current?.click()}
-              disabled={photoBusy}
-              className="flex w-full flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-line-strong bg-surface-2/50 px-6 py-10 text-center transition-colors hover:border-accent hover:bg-accent-soft/30 disabled:opacity-60"
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
-                {photoBusy ? <RefreshCw size={22} className="animate-spin" /> : <ImageIcon size={22} strokeWidth={1.6} />}
+            <p className="text-[11px] leading-4 text-muted">
+              {applicationMode === "arbeit"
+                ? t("autoBewerb.modeJobHint")
+                : t("autoBewerb.modeAusbildungHint")}
+            </p>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-accent/40">
+              <input
+                type="checkbox"
+                checked={applyingFromAbroad}
+                onChange={(e) => setApplyingFromAbroad?.(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Globe size={13} className="shrink-0 text-accent" />
+                  {t("autoBewerb.abroadToggleLabel")}
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-4 text-muted">
+                  {t("autoBewerb.abroadToggleHint")}
+                </span>
               </span>
-              <span className="text-sm font-bold text-ink">{photoBusy ? t("autoBewerb.photoUploading") : t("autoBewerb.photoUploadButton")}</span>
-              <span className="text-xs text-muted">{t("autoBewerb.photoFormats")}</span>
-            </button>
-            {photoError && (
-              <div className="mt-4">
-                <Note kind="error">{photoError}</Note>
+            </label>
+          </div>
+
+          {/* Right: Attachment delivery format (Separate vs Merged Single PDF) */}
+          <div className="space-y-3 rounded-xl border border-line/80 bg-surface-2/30 p-3.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+              <FileStack size={14} className="shrink-0 text-accent" />
+              {t("autoBewerb.bundleModeTitle")}
+            </p>
+            <div
+              role="radiogroup"
+              aria-label={t("autoBewerb.bundleModeTitle")}
+              className="inline-grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={attachmentBundleMode === "separate"}
+                onClick={() => setAttachmentBundleMode?.("separate")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  attachmentBundleMode === "separate"
+                    ? "bg-accent text-white shadow-sm"
+                    : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+                }`}
+              >
+                <Files size={14} />
+                <span>{t("autoBewerb.bundleModeSeparate")}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={attachmentBundleMode === "merged"}
+                onClick={() => setAttachmentBundleMode?.("merged")}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  attachmentBundleMode === "merged"
+                    ? "bg-accent text-white shadow-sm"
+                    : "text-ink-soft hover:bg-surface-2 hover:text-ink"
+                }`}
+              >
+                <FileStack size={14} />
+                <span>{t("autoBewerb.bundleModeMerged")}</span>
+              </button>
+            </div>
+            <p className="text-[11px] leading-4 text-muted">
+              {attachmentBundleMode === "merged"
+                ? t("autoBewerb.bundleModeMergedHint")
+                : t("autoBewerb.bundleModeSeparateHint")}
+            </p>
+          </div>
+        </div>
+
+        {/* ONLY shown when the user selects Unified Single PDF mode */}
+        {attachmentBundleMode === "merged" && (
+          <div className="mt-4 space-y-3 border-t border-line pt-4">
+            {/* Visual German order strip */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+              <span className="text-muted">{t("autoBewerb.bundleOrderLabel")}:</span>
+              {[
+                `1. ${t("autoBewerb.bundleSecDeckblatt")}`,
+                `2. ${t("autoBewerb.bundleSecCv")}`,
+                `3. ${t("autoBewerb.bundleSecLetter")}`,
+                `4. ${t("autoBewerb.bundleSecZeugnisse")}`,
+                `5. ${t("autoBewerb.bundleSecSprach")}`,
+              ].map((label) => (
+                <span
+                  key={label}
+                  className="rounded-full border border-accent/25 bg-accent-soft/45 px-2.5 py-0.5 text-ink-soft"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+
+            {/* Dedicated Deckblatt upload slot (exclusive to merged mode) */}
+            <div className="rounded-xl border border-dashed border-accent/35 bg-accent-soft/15 p-3.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                    <FileText size={13} className="shrink-0 text-accent" />
+                    {t("autoBewerb.deckblattUploadTitle")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-4 text-muted">
+                    {t("autoBewerb.deckblattUploadHint")}
+                  </p>
+                </div>
+                <Link
+                  href="/dashboard/deckblatt"
+                  className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
+                >
+                  {t("autoBewerb.deckblattStudioLink")}
+                  <ArrowUpRight size={12} />
+                </Link>
               </div>
-            )}
+
+              {currentDeckblatt ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/30 bg-surface px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileText size={15} className="shrink-0 text-success" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-ink">
+                        {currentDeckblatt.display_name}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {fmtSize(currentDeckblatt.size_bytes)} · {t("autoBewerb.deckblattReadyTag")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={deckblattBusy}
+                      onClick={() => deckblattInput.current?.click()}
+                    >
+                      <RefreshCw size={12} />
+                      {t("autoBewerb.deckblattReplaceButton")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={deckblattBusy}
+                      onClick={() => void onDeckblattRemove()}
+                      aria-label={t("autoBewerb.deckblattRemoveButton")}
+                    >
+                      <Trash2 size={13} />
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={deckblattBusy}
+                    onClick={() => deckblattInput.current?.click()}
+                  >
+                    <FilePlus2 size={14} />
+                    {deckblattBusy
+                      ? t("autoBewerb.uploading")
+                      : t("autoBewerb.deckblattUploadButton")}
+                  </Button>
+                  <span className="text-[11px] text-muted">
+                    {t("autoBewerb.deckblattFormatHint")}
+                  </span>
+                </div>
+              )}
+
+              {deckblattError && (
+                <p className="mt-2 text-xs font-semibold text-danger">{deckblattError}</p>
+              )}
+            </div>
           </div>
         )}
       </SectionCard>
 
-      {/* Signature — one global upload, applied to every cover letter */}
-      <SignatureUpload />
+      {/* 3 — Side-by-side Optional Media: Profile Photo + Handwritten Signature */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Profile photo — optional, automatically used in every generated CV */}
+        <SectionCard title={`${t("autoBewerb.photoTitle")} (${t("autoBewerb.photoOptional")})`} className="flex flex-col">
+          {!ws.photoSupported ? (
+            <Note kind="info">{t("autoBewerb.photoSetupPending")}</Note>
+          ) : photo ? (
+            <div className="flex flex-wrap items-center gap-4">
+              {/* key = upload timestamp: a replace remounts (fresh cache-
+                  buster + reset failure state); a remove unmounts it. */}
+              <ProfilePhotoImage key={photo.uploadedAt} uploadedAt={photo.uploadedAt} alt={t("autoBewerb.photoTitle")} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs leading-5 text-muted">{t("autoBewerb.photoDesc")}</p>
+                <p className="mt-1 text-[11px] text-faint">
+                  {fmtSize(photo.sizeBytes)} · {t("autoBewerb.photoUploadedAt")}: {fmtDate(photo.uploadedAt, locale)}
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => photoReplaceInput.current?.click()} disabled={photoBusy}>
+                    <RefreshCw size={13} className={photoBusy ? "animate-spin" : undefined} />
+                    {photoBusy ? t("autoBewerb.photoUploading") : t("autoBewerb.photoReplace")}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmPhotoRemove(true)} disabled={photoBusy || removingPhoto}>
+                    <Trash2 size={13} />
+                    {t("autoBewerb.photoRemove")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-1 flex-col">
+              <p className="mb-3 text-xs leading-5 text-muted">{t("autoBewerb.photoDesc")}</p>
+              <button
+                type="button"
+                onClick={() => photoInput.current?.click()}
+                disabled={photoBusy}
+                className="flex w-full flex-1 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-strong bg-surface-2/40 px-4 py-6 text-center transition-colors hover:border-accent hover:bg-accent-soft/25 disabled:opacity-60"
+              >
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  {photoBusy ? <RefreshCw size={18} className="animate-spin" /> : <ImageIcon size={18} strokeWidth={1.7} />}
+                </span>
+                <span className="text-xs font-bold text-ink">{photoBusy ? t("autoBewerb.photoUploading") : t("autoBewerb.photoUploadButton")}</span>
+                <span className="text-[11px] text-muted">{t("autoBewerb.photoFormats")}</span>
+              </button>
+              {photoError && (
+                <div className="mt-3">
+                  <Note kind="error">{photoError}</Note>
+                </div>
+              )}
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Signature — one global upload, applied to every cover letter */}
+        <SignatureUpload />
+      </div>
 
       <Modal open={confirmPhotoRemove} onClose={() => !removingPhoto && setConfirmPhotoRemove(false)} title={t("autoBewerb.photoRemoveTitle")}>
         <p className="text-sm leading-6 text-muted">{t("autoBewerb.photoRemoveBody")}</p>
@@ -707,27 +729,24 @@ export function Step1Cv() {
 function MetaLine({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="min-w-0">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</p>
-      <p className="truncate text-sm font-medium text-ink">{value || "—"}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-faint">{label}</p>
+      <p className="truncate text-xs font-semibold text-ink sm:text-sm">{value || "—"}</p>
     </div>
   );
 }
 
 function ReadOnlyList({ label, items }: { label: string; items: string[] }) {
+  if (items.length === 0) return null;
   return (
     <div>
-      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</p>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted">—</p>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {items.map((it, i) => (
-            <span key={i} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-soft">
-              {it}
-            </span>
-          ))}
-        </div>
-      )}
+      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">{label}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {items.map((it, i) => (
+          <span key={i} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink-soft">
+            {it}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

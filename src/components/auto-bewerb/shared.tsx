@@ -237,29 +237,36 @@ export function StepShell({
   }, [step]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
-      {/* Step rail — premium stepper card: overall progress + 7 steps
-          (grid on sm+, scrollable snap rail on phones). */}
-      <nav aria-label={t("autoBewerb.navLabel")} className="mb-5 sm:mb-6">
-        <div className="surface-elevated rounded-3xl p-3.5 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-faint">
+    <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
+      {/* Compact 7-step navigation rail */}
+      <nav aria-label={t("autoBewerb.navLabel")} className="mb-4 sm:mb-5">
+        <div className="rounded-2xl border border-line bg-surface px-3 py-2.5 shadow-sm sm:px-4 sm:py-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-faint">
               {t("autoBewerb.progressStep", {
                 current: step,
                 total: states.length,
               })}
             </p>
-            <p className="num text-[11px] font-bold text-muted">
-              {doneCount}/{states.length} · {progress} %
-            </p>
+            <div className="flex items-center gap-2.5">
+              <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-surface-2 sm:block">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500"
+                  style={{ width: `${progress}%`, backgroundImage: "var(--gradient-neon)" }}
+                />
+              </div>
+              <p className="num text-[11px] font-bold text-muted">
+                {doneCount}/{states.length} · {progress} %
+              </p>
+            </div>
           </div>
-          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-2 sm:hidden">
             <div
               className="h-full rounded-full transition-[width] duration-500"
               style={{ width: `${progress}%`, backgroundImage: "var(--gradient-neon)" }}
             />
           </div>
-          <ol className="scroll-touch mt-3.5 grid max-sm:grid-flow-col max-sm:auto-cols-[84px] max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto sm:mt-4 sm:grid-cols-4 lg:grid-cols-7">
+          <ol className="scroll-touch mt-2.5 grid gap-1 max-sm:grid-flow-col max-sm:auto-cols-[78px] max-sm:snap-x max-sm:snap-mandatory max-sm:overflow-x-auto sm:mt-3 sm:grid-cols-4 lg:grid-cols-7">
             {STEP_KEYS.map((key, i) => {
               const n = i + 1;
               const active = step === n;
@@ -271,14 +278,16 @@ export function StepShell({
                     type="button"
                     onClick={() => goToStep(n)}
                     aria-current={active ? "step" : undefined}
-                    className={`flex w-full flex-col items-center gap-2 rounded-2xl px-1 py-2.5 transition-colors ${
-                      active ? "bg-accent-soft/70" : "hover:bg-surface-2/60"
+                    className={`flex w-full flex-col items-center gap-1.5 rounded-xl px-1.5 py-2 transition-colors ${
+                      active
+                        ? "bg-accent-soft/75 ring-1 ring-accent/25"
+                        : "hover:bg-surface-2/70"
                     }`}
                   >
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition-colors ${
+                      className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold transition-colors ${
                         active
-                          ? "text-white shadow-[var(--shadow-card)]"
+                          ? "text-white shadow-sm"
                           : done
                             ? "bg-success text-white"
                             : "border border-line-strong bg-surface text-muted"
@@ -286,13 +295,13 @@ export function StepShell({
                       style={active ? { backgroundImage: "var(--gradient-neon)" } : undefined}
                     >
                       {done && !active ? (
-                        <Check size={14} strokeWidth={3} />
+                        <Check size={12} strokeWidth={3} />
                       ) : (
                         n
                       )}
                     </span>
                     <span
-                      className={`max-w-full truncate text-[10px] font-semibold leading-tight sm:max-w-none sm:text-center sm:text-xs ${
+                      className={`max-w-full truncate text-[10px] font-semibold leading-tight sm:max-w-none sm:text-center sm:text-[11px] ${
                         active ? "text-accent" : done ? "text-ink-soft" : "text-muted"
                       }`}
                     >
@@ -306,23 +315,23 @@ export function StepShell({
         </div>
       </nav>
 
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-3 sm:mb-6 sm:gap-4">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-5">
         <div className="min-w-0">
-          <h1 className="display-title text-xl text-ink sm:text-3xl">{title}</h1>
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">{subtitle}</p>
+          <h1 className="display-title text-xl text-ink sm:text-2xl">{title}</h1>
+          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted sm:text-sm">{subtitle}</p>
         </div>
         {primary}
       </header>
 
       <div>{children}</div>
 
-      <footer className="mt-7 flex flex-wrap items-center justify-between gap-3 sm:mt-8">
+      <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 sm:mt-7">
         <Button
           variant="secondary"
           size="md"
           onClick={() => step > 1 && goToStep(step - 1)}
           disabled={step <= 1}
-          className="h-11 rounded-2xl px-5 rtl:flex-row-reverse"
+          className="h-10 rounded-xl px-4 rtl:flex-row-reverse"
         >
           <ChevronLeft size={16} className="rtl:rotate-180" />
           {t("common.back")}
@@ -334,7 +343,7 @@ export function StepShell({
               variant="primary"
               size="md"
               onClick={() => goToStep(step + 1)}
-              className="h-11 rounded-2xl px-6 rtl:flex-row-reverse"
+              className="h-10 rounded-xl px-5 rtl:flex-row-reverse"
             >
               {t("common.continue")}
               <ChevronRight size={16} className="rtl:rotate-180" />
@@ -395,7 +404,7 @@ export function CompanyPicker({
   const list = useMemo(() => ws.companies, [ws.companies]);
   if (list.length === 0) return null;
   return (
-    <div className="mb-5 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" role="tablist" aria-label={t("autoBewerb.pickCompany")}>
+    <div className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" role="tablist" aria-label={t("autoBewerb.pickCompany")}>
       {list.map((c) => {
         const { name, job } = companyLabel(c.company);
         const active = value === c.company.id;
@@ -408,15 +417,15 @@ export function CompanyPicker({
             aria-selected={active}
             disabled={disabled}
             onClick={() => onChange(c.company.id)}
-            className={`flex min-w-0 items-center gap-3 rounded-2xl border p-3 text-left transition-[border-color,box-shadow,background-color] duration-300 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`flex min-w-0 items-center gap-3 rounded-xl border p-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               active
-                ? "border-accent bg-accent-soft/60 shadow-[var(--shadow-card)]"
-                : "border-line bg-surface hover:border-line-strong hover:shadow-[var(--shadow-card)]"
+                ? "border-accent bg-accent-soft/60 shadow-sm"
+                : "border-line bg-surface hover:border-line-strong"
             }`}
           >
             <span
               aria-hidden="true"
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${
                 active ? "text-white" : "bg-accent-soft text-accent"
               }`}
               style={active ? { backgroundImage: "var(--gradient-neon)" } : undefined}
@@ -460,16 +469,16 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`rounded-3xl border border-line bg-surface p-4 shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-float)] sm:p-6 ${className}`}
+      className={`rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5 ${className}`}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 border-b border-line/60 pb-3">
         <div className="flex min-w-0 items-center gap-2.5">
           {icon && (
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-              <Icon name={icon} size={16} />
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Icon name={icon} size={15} />
             </span>
           )}
-          <h2 className="min-w-0 text-base font-bold text-ink">{title}</h2>
+          <h2 className="min-w-0 text-[15px] font-bold text-ink">{title}</h2>
         </div>
         {aside}
       </div>
@@ -482,11 +491,11 @@ export function SectionCard({
 export function Note({ kind, children }: { kind: ToastKind; children: ReactNode }) {
   const cls =
     kind === "success"
-      ? "border-success/25 bg-success-soft/60 text-success"
+      ? "border-success/25 bg-success-soft/55 text-success"
       : kind === "error"
-        ? "border-danger/25 bg-danger-soft/60 text-danger"
-        : "border-line-strong bg-surface-2 text-muted";
-  return <div className={`rounded-2xl border px-4 py-3 text-sm leading-6 ${cls}`}>{children}</div>;
+        ? "border-danger/25 bg-danger-soft/55 text-danger"
+        : "border-line bg-surface-2/60 text-muted";
+  return <div className={`rounded-xl border px-3.5 py-2.5 text-xs leading-5 sm:text-sm ${cls}`}>{children}</div>;
 }
 
 /** Hook: a debounced "saved" indicator for optimistic server writes. */

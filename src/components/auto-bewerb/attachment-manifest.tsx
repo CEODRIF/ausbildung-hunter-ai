@@ -122,10 +122,10 @@ export function AttachmentManifest({ footer }: { footer?: ReactNode }) {
   const total = rows.reduce((n, r) => n + r.count, 0);
 
   return (
-    <section className="rounded-3xl border border-line bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-bold text-ink">{t("autoBewerb.companiesTitle")}</h3>
+          <h3 className="text-[15px] font-bold text-ink">{t("autoBewerb.companiesTitle")}</h3>
           <span
             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
               isMerged
@@ -137,11 +137,11 @@ export function AttachmentManifest({ footer }: { footer?: ReactNode }) {
             {isMerged ? t("autoBewerb.bundleModeMerged") : t("autoBewerb.bundleModeSeparate")}
           </span>
         </div>
-        <span className="rounded-full border border-line bg-surface-2 px-3 py-1 text-xs font-semibold text-ink-soft">
+        <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
           {t("autoBewerb.manifestTotal", { count: total })}
         </span>
       </div>
-      <p className="mt-1 text-xs text-muted">
+      <p className="text-xs text-muted">
         {isMerged ? t("autoBewerb.bundleModeMergedHint") : t("autoBewerb.companiesHint")}
       </p>
 
