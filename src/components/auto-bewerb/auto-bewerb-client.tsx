@@ -277,7 +277,7 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
     const id = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void runRefresh(true, true);
-    }, 15_000);
+    }, 30_000);
     return () => clearInterval(id);
   }, [wsReady, step, hasActiveBackgroundWork, runRefresh]);
 

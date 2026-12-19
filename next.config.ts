@@ -35,12 +35,19 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas"],
   images: {
     formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2592000,
   },
   async headers() {
     const staticAssetHeader = [
       {
         key: "Cache-Control",
         value: "public, max-age=86400, stale-while-revalidate=604800",
+      },
+    ];
+    const heavyMediaHeader = [
+      {
+        key: "Cache-Control",
+        value: "public, max-age=604800, stale-while-revalidate=2592000",
       },
     ];
     const fontAssetHeader = [
@@ -53,6 +60,9 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       { source: "/branding/:path*", headers: staticAssetHeader },
       { source: "/avatars/:path*", headers: staticAssetHeader },
+      { source: "/images/:path*", headers: heavyMediaHeader },
+      { source: "/models/:path*", headers: heavyMediaHeader },
+      { source: "/sky/:path*", headers: heavyMediaHeader },
       { source: "/pdfjs/:path*", headers: fontAssetHeader },
       {
         source: "/api/:path*",

@@ -34,8 +34,17 @@ import {
  * Upstream failures degrade to a 502 the client swallows — the hero simply
  * hides its count panel instead of breaking the landing page.
  */
+function hasSupabaseAuthCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  return /(?:^|;\s*)sb-[^=;]+=/i.test(cookieHeader);
+}
+
 export async function GET(request: Request) {
-  const { user } = await getCurrentUserAndProfile();
+  // Anonymous landing visitors have no Supabase session cookie — skip the
+  // Supabase Auth network round-trip on every keystroke and rate-limit by IP.
+  const user = hasSupabaseAuthCookie(request.headers.get("cookie"))
+    ? (await getCurrentUserAndProfile()).user
+    : null;
 
   const raw = new URL(request.url).searchParams;
   const query = (raw.get("q") ?? "").trim();
@@ -80,9 +89,9 @@ export async function GET(request: Request) {
       { q: query, count: result.total },
       {
         headers: {
-          // The window cache already holds 5 minutes server-side; this only
-          // shields the CDN/edge from identical repeat queries.
-          "cache-control": "public, s-maxage=30, stale-while-revalidate=240",
+          // The window cache already holds 5 minutes server-side; caching 2 min
+          // at the CDN edge shields Vercel Functions from identical repeat queries.
+          "cache-control": "public, s-maxage=120, stale-while-revalidate=300",
           ...rateLimitHeaders(limited),
         },
       },

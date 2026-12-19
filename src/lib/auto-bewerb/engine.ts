@@ -2424,6 +2424,65 @@ export interface AutoBewerbScheduleInput {
   minute: number; // 0-59
 }
 
+/**
+ * Per-batch in-memory cache shared across all companies prepared in one batch.
+ * Eliminates N-1 redundant Supabase DB queries (settings, profile letterhead,
+ * shared document library, active email account) and N-1 redundant Supabase
+ * Storage downloads (profile photo, handwritten signature, shared PDFs) while
+ * keeping every per-company document strictly isolated.
+ */
+export interface AutoBewerbBatchPrepCache {
+  settingsPromise?: Promise<AutoBewerbEmailSettings | null>;
+  fallbackTemplatePromise?: Promise<string>;
+  letterheadPromise?: Promise<Record<string, string | null | undefined>>;
+  libraryRowsPromise?: Promise<AutoBewerbAttachmentRow[]>;
+  signatureImagePromise?: Promise<Awaited<ReturnType<typeof getAutoBewerbSignatureImage>>>;
+  photoDataUrlPromises: Map<string, Promise<string | null>>;
+  sharedDocBytes: Map<string, Uint8Array>;
+  verifiedAccountIds: Set<string>;
+  fallbackAccountPromise?: Promise<string | null>;
+}
+
+export function createAutoBewerbBatchPrepCache(
+  seed?: {
+    settings?: AutoBewerbEmailSettings | null;
+    libraryRows?: AutoBewerbAttachmentRow[];
+    verifiedAccountId?: string;
+  },
+): AutoBewerbBatchPrepCache {
+  const verifiedAccountIds = new Set<string>();
+  if (seed?.verifiedAccountId) verifiedAccountIds.add(seed.verifiedAccountId);
+  return {
+    ...(seed && "settings" in seed ? { settingsPromise: Promise.resolve(seed.settings ?? null) } : {}),
+    ...(seed?.libraryRows ? { libraryRowsPromise: Promise.resolve(seed.libraryRows) } : {}),
+    photoDataUrlPromises: new Map<string, Promise<string | null>>(),
+    sharedDocBytes: new Map<string, Uint8Array>(),
+    verifiedAccountIds,
+  };
+}
+
+/** Return ONLY ephemeral per-company rendered PDF paths (`auto-bewerb/{cv,letter,merged}/...`)
+ *  that can be safely deleted from Supabase Storage immediately after delivery.
+ *  NEVER matches user-uploaded shared library docs (`{userId}/...`), photos, or signatures. */
+export function extractEphemeralRenderedPaths(
+  attachments: ReadonlyArray<{ storagePath?: string | null }> | null | undefined,
+): string[] {
+  if (!attachments || attachments.length === 0) return [];
+  const out: string[] = [];
+  for (const att of attachments) {
+    const p = att?.storagePath;
+    if (
+      typeof p === "string" &&
+      (p.startsWith("auto-bewerb/cv/") ||
+        p.startsWith("auto-bewerb/letter/") ||
+        p.startsWith("auto-bewerb/merged/"))
+    ) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 export interface AutoBewerbSendInput {
   companyId: string;
   schedule?: AutoBewerbScheduleInput | null;
@@ -2444,6 +2503,10 @@ export interface AutoBewerbSendInput {
    *  keyed by storage_path so Supabase Storage is queried at most ONCE per
    *  shared document across an entire multi-company batch. */
   sharedDocBytesCache?: Map<string, Uint8Array>;
+  /** Optional per-batch in-memory cache sharing user-level lookups (settings,
+   *  letterhead, library rows, photo, signature, shared doc bytes) across all
+   *  companies prepared in the same batch. */
+  batchPrepCache?: AutoBewerbBatchPrepCache;
   /**
    * Everything else (recipient, subject, account, attachments, body) comes
    * from the ONE global e-mail configuration (Step 6) or, on databases
@@ -2484,6 +2547,7 @@ export async function prepareAutoBewerbSend(
   if (!(await hasAutoBewerbSchema()))
     return { ok: false, code: "schema_pending", message: "Die Datenbank der Bewerbungszentrale wird vorbereitet." };
   const admin = createAdminClient();
+  const prepCache = input.batchPrepCache;
 
   const { data: appData, error: appError } = await admin
     .from("auto_bewerb_companies")
@@ -2506,7 +2570,9 @@ export async function prepareAutoBewerbSend(
   // without the settings migration keep the legacy per-company values
   // (fallback). A stale stored shared-recipient value is NEVER honored:
   // every company receives its application at its own verified address.
-  const settings = await getAutoBewerbEmailSettings(userId);
+  const settings = prepCache
+    ? await (prepCache.settingsPromise ??= getAutoBewerbEmailSettings(userId))
+    : await getAutoBewerbEmailSettings(userId);
   let subject: string;
   let accountId: string;
   let attachCv: boolean;
@@ -2520,7 +2586,9 @@ export async function prepareAutoBewerbSend(
     attachCv = settings.attachCv;
     attachLetter = settings.attachLetter;
   } else {
-    const template = await getAutoBewerbEmailTemplate(userId);
+    const template = prepCache
+      ? await (prepCache.fallbackTemplatePromise ??= getAutoBewerbEmailTemplate(userId))
+      : await getAutoBewerbEmailTemplate(userId);
     bodyText = template.trim();
     subject = (app.email_subject ?? "").trim().slice(0, 200);
     accountId = app.email_account_id ?? "";
@@ -2540,21 +2608,32 @@ export async function prepareAutoBewerbSend(
   // connected mailbox works immediately.
   let account: { id: string } | null = null;
   if (accountId) {
-    const { data: exact } = await admin
-      .from("email_accounts")
-      .select("id")
-      .eq("id", accountId)
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (exact) account = exact as { id: string };
+    if (prepCache?.verifiedAccountIds.has(accountId)) {
+      account = { id: accountId };
+    } else {
+      const { data: exact } = await admin
+        .from("email_accounts")
+        .select("id")
+        .eq("id", accountId)
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (exact) {
+        account = exact as { id: string };
+        prepCache?.verifiedAccountIds.add(account.id);
+      }
+    }
   }
   if (!account) {
-    const ownAccounts = await listUserEmailAccounts(userId);
-    const fallbackId = resolveDefaultEmailAccountId(ownAccounts, "");
+    const fallbackId = prepCache
+      ? await (prepCache.fallbackAccountPromise ??= listUserEmailAccounts(userId).then((ownAccounts) =>
+          resolveDefaultEmailAccountId(ownAccounts, "") || null,
+        ))
+      : resolveDefaultEmailAccountId(await listUserEmailAccounts(userId), "") || null;
     if (fallbackId) {
       account = { id: fallbackId };
       accountId = fallbackId;
+      prepCache?.verifiedAccountIds.add(fallbackId);
     }
   }
   if (!account)
@@ -2563,7 +2642,9 @@ export async function prepareAutoBewerbSend(
   // Per-recipient personalization (Step 6): the SAME shared template is used
   // for every company, personalized at send time from VERIFIED data only.
   // Missing values render EMPTY — never a leftover placeholder, never invented.
-  const pr = await fetchProfileLetterhead(userId);
+  const pr = prepCache
+    ? await (prepCache.letterheadPromise ??= fetchProfileLetterhead(userId))
+    : await fetchProfileLetterhead(userId);
   const candidateName = String(pr.full_name ?? "").trim();
   const headerInfo = resolveCompanyHeaderInfo({
     extract: app.ad_extracted,
@@ -2611,12 +2692,17 @@ export async function prepareAutoBewerbSend(
   const pushAttachment = (att: AutoBewerbSendPayload["attachments"][number]) => {
     if (!payloadAttachments.some((x) => x.storagePath === att.storagePath)) payloadAttachments.push(att);
   };
-  const { data: libraryAtts } = await admin
-    .from("auto_bewerb_attachments")
-    .select("*")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: true });
-  const allLibraryRows = (libraryAtts ?? []) as unknown as AutoBewerbAttachmentRow[];
+  const fetchLibraryRows = async (): Promise<AutoBewerbAttachmentRow[]> => {
+    const { data: libraryAtts } = await admin
+      .from("auto_bewerb_attachments")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true });
+    return (libraryAtts ?? []) as unknown as AutoBewerbAttachmentRow[];
+  };
+  const allLibraryRows = prepCache
+    ? await (prepCache.libraryRowsPromise ??= fetchLibraryRows())
+    : await fetchLibraryRows();
   // CRITICAL: in separate mode, `doc_category === "deckblatt"` is excluded completely.
   const activeLibraryRows = filterAttachmentsForBundleMode(allLibraryRows, bundleMode);
 
@@ -2640,7 +2726,13 @@ export async function prepareAutoBewerbSend(
       };
     renderedCvFullName = cv.personal.fullName;
     try {
-      const photoDataUrl = await resolveAutoBewerbPhotoDataUrl(userId, cv.personal.photo);
+      const photoKey = cv.personal.photo ?? "__none__";
+      let photoPromise = prepCache?.photoDataUrlPromises.get(photoKey);
+      if (!photoPromise) {
+        photoPromise = resolveAutoBewerbPhotoDataUrl(userId, cv.personal.photo);
+        prepCache?.photoDataUrlPromises.set(photoKey, photoPromise);
+      }
+      const photoDataUrl = await photoPromise;
       try {
         renderedCvBytes = await generateCvPdf(cv, { photoDataUrl });
       } catch (cvError) {
@@ -2687,7 +2779,9 @@ export async function prepareAutoBewerbSend(
         message: "Für dieses Unternehmen fehlt das individualisierte Anschreiben — bitte zuerst im Schritt 5 erstellen.",
       };
     try {
-      const signatureImage = await getAutoBewerbSignatureImage(userId);
+      const signatureImage = prepCache
+        ? await (prepCache.signatureImagePromise ??= getAutoBewerbSignatureImage(userId))
+        : await getAutoBewerbSignatureImage(userId);
       const letterMode = detectLetterApplicationMode(letterParse.data);
       const letterSubject = buildCoverLetterSubject({
         extract: app.ad_extracted,
@@ -2740,7 +2834,7 @@ export async function prepareAutoBewerbSend(
   // and upload ONLY ONE file to Supabase Storage (saves 50% Storage writes and
   // reuses shared-doc bytes in memory across the batch).
   if (bundleMode === "merged") {
-    const docCache = input.sharedDocBytesCache;
+    const docCache = prepCache?.sharedDocBytes ?? input.sharedDocBytesCache;
     const downloadOwnedDoc = async (row: AutoBewerbAttachmentRow): Promise<MergeableDocument | null> => {
       const cached = docCache?.get(row.storage_path);
       if (cached) {
@@ -3117,6 +3211,18 @@ export async function dispatchAutoBewerbAttempt(
       .from("auto_bewerb_companies")
       .update({ status: "sent", slot_no: 0, company_key: "", sent_at: sentAt, provider_message_id: result.providerMessageId, last_failure_code: null })
       .eq("id", app.id);
+    // Ephemeral rendered PDF cleanup: the email + its PDFs are now delivered
+    // and archived in the user's Gmail/Outlook Sent folder. Removing ONLY the
+    // temporary per-company rendered paths (`auto-bewerb/{cv,letter,merged}/...`)
+    // keeps Supabase Storage near 0 MB growth without ever touching the user's
+    // shared library documents (`{userId}/...`), photos, or signatures.
+    const ephemeralPaths = extractEphemeralRenderedPaths(attempt.payload.attachments);
+    if (ephemeralPaths.length > 0 && typeof admin.storage?.from === "function") {
+      void admin.storage
+        .from(ATTACHMENT_BUCKET)
+        .remove(ephemeralPaths)
+        .catch(() => undefined);
+    }
     void logAutoBewerbActivity(attempt.user_id, "auto_bewerb_application_sent", "Bewerbungszentrale: Bewerbung versendet", undefined, {
       recipient: attempt.recipient_email,
       providerMessageId: result.providerMessageId,
@@ -3402,15 +3508,17 @@ export async function createAutoBewerbBatch(
   // bursts back-to-back into the same corporate mail gateway.
   const orderedReady = interleaveByRecipientDomain(ready, (r) => r.dest);
 
-  // 5) The shared document library (attachment references for the snapshot):
+  // 5) The shared document library (attachment references for the snapshot +
+  //    reused across every company in the batch via batchPrepCache):
   const effectiveBundleMode: AttachmentBundleMode = normalizeAttachmentBundleMode(input.bundleMode);
   const { data: libraryAtts } = await admin
     .from("auto_bewerb_attachments")
-    .select("display_name, doc_category")
+    .select("*")
     .eq("user_id", userId)
     .order("created_at", { ascending: true });
+  const allLibraryRows = (libraryAtts ?? []) as unknown as AutoBewerbAttachmentRow[];
   const activeLibraryAtts = filterAttachmentsForBundleMode(
-    (libraryAtts ?? []) as Array<{ display_name: string; doc_category?: string | null }>,
+    allLibraryRows,
     effectiveBundleMode,
   );
   const sharedDocs = activeLibraryAtts.map((a) => String(a.display_name));
@@ -3467,11 +3575,15 @@ export async function createAutoBewerbBatch(
   //    creates the attempts with the batch reference). Bounded parallelism
   //    (4 workers) speeds up multi-company PDF rendering 3-4x while keeping
   //    result order deterministic and every sending rule untouched.
-  //    In merged mode, one shared-doc byte cache avoids re-downloading the
-  //    user's Deckblatt/Zeugnisse/Sprachzertifikat from Supabase Storage for
-  //    every company in the batch.
+  //    One shared `batchPrepCache` avoids re-querying settings, letterhead,
+  //    shared library, photo, signature, and shared PDF bytes from Supabase
+  //    for every company in the batch.
   const PREPARE_CONCURRENCY = 4;
-  const sharedDocBytesCache = effectiveBundleMode === "merged" ? new Map<string, Uint8Array>() : undefined;
+  const batchPrepCache = createAutoBewerbBatchPrepCache({
+    settings,
+    libraryRows: allLibraryRows,
+    verifiedAccountId: resolvedAccountId,
+  });
   const prepared: Array<AutoBewerbBatchItemResult> = new Array(orderedReady.length);
   let nextIdx = 0;
   const workerCount = Math.min(PREPARE_CONCURRENCY, orderedReady.length);
@@ -3491,7 +3603,7 @@ export async function createAutoBewerbBatch(
           nextAttemptAt,
           enableAntiFingerprint,
           bundleMode: effectiveBundleMode,
-          sharedDocBytesCache,
+          batchPrepCache,
         });
         prepared[idx] = {
           companyId: r.app.id,
@@ -3998,28 +4110,37 @@ export async function getAutoBewerbSendHistory(userId: string): Promise<AutoBewe
     const admin = createAdminClient();
     const { data: rows } = await admin
       .from("auto_bewerb_companies")
-      .select("*")
+      .select("id, company, status, recipient_email, ad_extracted, email_account_id, sent_at, updated_at")
       .eq("user_id", userId)
       .in("status", ["sent", "cancelled"])
       .order("updated_at", { ascending: false })
       .limit(50);
-    const companies = (rows ?? []) as unknown as AutoBewerbCompanyRow[];
+    const companies = (rows ?? []) as unknown as Array<
+      Pick<
+        AutoBewerbCompanyRow,
+        "id" | "company" | "status" | "recipient_email" | "ad_extracted" | "email_account_id" | "sent_at" | "updated_at"
+      >
+    >;
     if (companies.length === 0) return [];
     const ids = companies.map((c) => c.id);
-    const { data: attRows } = await admin
-      .from("auto_bewerb_send_attempts")
-      .select("company_id, batch_id")
-      .in("company_id", ids)
-      .order("created_at", { ascending: false });
+    const accountIds = [...new Set(companies.map((c) => c.email_account_id).filter((x): x is string => Boolean(x)))];
+    const [attRes, acctRes] = await Promise.all([
+      admin
+        .from("auto_bewerb_send_attempts")
+        .select("company_id, batch_id")
+        .in("company_id", ids)
+        .order("created_at", { ascending: false }),
+      accountIds.length > 0
+        ? admin.from("email_accounts").select("id, email").in("id", accountIds)
+        : Promise.resolve({ data: null }),
+    ]);
     const batchIdByCompany = new Map<string, string | null>();
-    for (const a of (attRows ?? []) as Array<{ company_id: string; batch_id: string | null }>) {
+    for (const a of (attRes.data ?? []) as Array<{ company_id: string; batch_id: string | null }>) {
       if (a.company_id && !batchIdByCompany.has(a.company_id)) batchIdByCompany.set(a.company_id, a.batch_id ?? null);
     }
-    const accountId = new Set(companies.map((c) => c.email_account_id).filter((x): x is string => Boolean(x)));
     const accountEmail = new Map<string, string>();
-    if (accountId.size > 0) {
-      const { data: acctRows } = await admin.from("email_accounts").select("id, email").in("id", [...accountId]);
-      for (const r of (acctRows ?? []) as Array<{ id: string; email: string }>) accountEmail.set(r.id, r.email);
+    for (const r of (acctRes.data ?? []) as Array<{ id: string; email: string }>) {
+      accountEmail.set(r.id, r.email);
     }
     return companies.map((c) => {
       const position = String(c.ad_extracted?.jobTitle || c.ad_extracted?.occupation || "").trim();
@@ -4584,10 +4705,16 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
         }
       : null;
   const ids = companies.map((c) => c.id);
+  const ATTEMPT_WORKSPACE_COLUMNS =
+    "id, company_id, user_id, idempotency_key, recipient_email, subject, status, scheduled_at, attempt_count, next_attempt_at, provider_message_id, failure_code, failure_message, sent_at, created_at, updated_at, batch_id";
+  const EMPTY_PAYLOAD: AutoBewerbSendPayload = { html: "", text: "", attachments: [] };
   const [docsRes, attemptsRes] = ids.length
     ? await Promise.all([
         admin.from("auto_bewerb_documents").select("*").in("company_id", ids),
-        admin.from("auto_bewerb_send_attempts").select("*").in("company_id", ids),
+        admin
+          .from("auto_bewerb_send_attempts")
+          .select(ATTEMPT_WORKSPACE_COLUMNS)
+          .in("company_id", ids),
       ])
     : ([
         { data: null, error: null },
@@ -4604,7 +4731,10 @@ export async function getAutoBewerbWorkspace(userId: string): Promise<AutoBewerb
     return m;
   };
   const docsByCompany = group((docsRes.data ?? []) as unknown as AutoBewerbDocumentRow[]);
-  const attemptsByCompany = group((attemptsRes.data ?? []) as unknown as AutoBewerbSendAttemptRow[]);
+  const attemptRows = ((attemptsRes.data ?? []) as unknown as Array<
+    Omit<AutoBewerbSendAttemptRow, "payload"> & { payload?: AutoBewerbSendPayload }
+  >).map((r) => ({ ...r, payload: r.payload ?? EMPTY_PAYLOAD }));
+  const attemptsByCompany = group(attemptRows);
 
   // Verified internship experience (drives the template matcher: templates
   // containing a [Praktikum] paragraph only fit when the profile has one).

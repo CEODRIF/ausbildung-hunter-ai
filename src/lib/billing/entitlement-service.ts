@@ -58,6 +58,7 @@
  */
 import "server-only";
 
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -258,13 +259,39 @@ interface RawSubscriptionRow {
   trial_activated_at: number | string | null;
 }
 
-/**
- * Resolve the user's effective subscription. Never throws: lookup problems
- * are reported via `lookupFailed` (fail closed by the callers).
- */
-export async function resolveSubscription(
+const BILLING_PLAN_CACHE_TTL_MS = 5 * 60 * 1000;
+const billingPlanCache = new Map<string, { row: PlanRow; expiresAt: number }>();
+
+async function fetchPlanRowCached(planId: PlanId): Promise<PlanRow | null> {
+  const useCache = process.env.NODE_ENV !== "test";
+  if (useCache) {
+    const cached = billingPlanCache.get(planId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.row;
+    }
+  }
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("billing_plans")
+    .select(
+      "plan_id, emails_per_day, ai_requests_per_day, price_cents, duration_kind, duration_value, is_commercial, feature_limits",
+    )
+    .eq("plan_id", planId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as PlanRow;
+  if (useCache) {
+    billingPlanCache.set(planId, {
+      row,
+      expiresAt: Date.now() + BILLING_PLAN_CACHE_TTL_MS,
+    });
+  }
+  return row;
+}
+
+async function resolveSubscriptionUncached(
   userId: string,
-  nowMs: number = Date.now(),
+  nowMs: number,
 ): Promise<ResolvedSubscription> {
   const none: ResolvedSubscription = {
     planId: "free",
@@ -359,16 +386,9 @@ export async function resolveSubscription(
 
   if (status === "active" && rowPlanId !== "free") {
     try {
-      const admin = createAdminClient();
-      const { data, error } = await admin
-        .from("billing_plans")
-        .select(
-          "plan_id, emails_per_day, ai_requests_per_day, price_cents, duration_kind, duration_value, is_commercial, feature_limits",
-        )
-        .eq("plan_id", rowPlanId)
-        .maybeSingle();
-      if (error || !data) return { ...result, lookupFailed: true };
-      result.planRow = data as PlanRow;
+      const planRow = await fetchPlanRowCached(rowPlanId);
+      if (!planRow) return { ...result, lookupFailed: true };
+      result.planRow = planRow;
       result.planId = rowPlanId;
     } catch {
       return { ...result, lookupFailed: true };
@@ -376,6 +396,26 @@ export async function resolveSubscription(
   }
 
   return result;
+}
+
+/** Per-request deduplication: layout.tsx and page.tsx within the same SSR
+ *  render share ONE subscriptions lookup instead of 2–3 redundant queries. */
+const resolveSubscriptionForRequest = cache((userId: string) =>
+  resolveSubscriptionUncached(userId, Date.now()),
+);
+
+/**
+ * Resolve the user's effective subscription. Never throws: lookup problems
+ * are reported via `lookupFailed` (fail closed by the callers).
+ */
+export async function resolveSubscription(
+  userId: string,
+  nowMs?: number,
+): Promise<ResolvedSubscription> {
+  if (nowMs === undefined && process.env.NODE_ENV !== "test") {
+    return resolveSubscriptionForRequest(userId);
+  }
+  return resolveSubscriptionUncached(userId, nowMs ?? Date.now());
 }
 
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ import {
   cancelAutoBewerbBatch,
   cancelAutoBewerbSend,
   createAutoBewerbBatch,
+  createAutoBewerbBatchPrepCache,
   createAutoBewerbCompany,
   deleteAutoBewerbCompaniesBatch,
   deleteAutoBewerbCompany,
@@ -559,7 +560,7 @@ export async function sendCompaniesAction(
   if (!gate.ok) return gate;
 
   const effectiveBundleMode = bundleMode === "merged" ? "merged" : "separate";
-  const sharedDocBytesCache = effectiveBundleMode === "merged" ? new Map<string, Uint8Array>() : undefined;
+  const batchPrepCache = createAutoBewerbBatchPrepCache();
   const results: SendCompanyResult[] = [];
   const multi = inputs.length >= 2;
   for (const input of inputs) {
@@ -586,7 +587,7 @@ export async function sendCompaniesAction(
       schedule: input.schedule ?? null,
       enableAntiFingerprint: multi,
       bundleMode: effectiveBundleMode,
-      sharedDocBytesCache,
+      batchPrepCache,
     });
     if (reservedRunId) {
       if (res.ok) {
