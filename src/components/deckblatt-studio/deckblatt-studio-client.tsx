@@ -10,15 +10,14 @@ import {
   FileText,
   GraduationCap,
   Image as ImageIcon,
+  LayoutTemplate,
   Loader2,
   RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Upload,
   UserCheck,
-  Wand2,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -64,8 +63,8 @@ const ALLOWED_IMAGE_TYPES = new Set([
   "image/webp",
 ]);
 
-/** Downscale large smartphone portraits cleanly on-device (max 1000px) so
- *  canvas rendering and A4 PDF generation stay crisp and instant. */
+/** Downscale large smartphone portraits cleanly on-device (max 1400px) so
+ *  large-format studio portraits in A4 PDF & PNG stay razor-sharp. */
 async function readAndResizePortrait(file: File): Promise<string> {
   if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
     throw new Error("invalid_type");
@@ -90,7 +89,7 @@ async function readAndResizePortrait(file: File): Promise<string> {
     el.src = rawUrl;
   });
 
-  const maxDim = 1000;
+  const maxDim = 1400;
   const scale = Math.min(
     1,
     maxDim / Math.max(1, img.naturalWidth, img.naturalHeight),
@@ -105,7 +104,7 @@ async function readAndResizePortrait(file: File): Promise<string> {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL("image/jpeg", 0.92);
+  return canvas.toDataURL("image/jpeg", 0.94);
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -147,55 +146,55 @@ function TemplateThumbnail({
       {tpl.layout === "executive-sidebar" ? (
         <>
           <div
-            className="absolute inset-y-0 left-0 w-[36%]"
+            className="absolute inset-y-0 left-0 w-[39%]"
             style={{
               background: `linear-gradient(180deg, ${p.primary}, ${p.primaryDeep})`,
             }}
           />
           <div
-            className="absolute inset-y-0 left-[36%] w-[2.5%]"
+            className="absolute inset-y-0 left-[39%] w-[2.5%]"
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className={`absolute left-[8%] top-[11%] h-[20%] w-[20%] border border-white/90 ${shapeCls}`}
-            style={{ backgroundColor: "rgba(255,255,255,0.28)" }}
+            className={`absolute left-[5.5%] top-[8%] h-[28%] w-[28%] border-2 border-white/95 shadow-sm ${shapeCls}`}
+            style={{ backgroundColor: "rgba(255,255,255,0.34)" }}
           />
           <div
-            className="absolute left-[46%] top-[16%] h-[6%] w-[42%] rounded-full"
+            className="absolute left-[48%] top-[15%] h-[6%] w-[42%] rounded-full"
             style={{ backgroundColor: p.text }}
           />
           <div
-            className="absolute left-[46%] top-[26%] h-[3%] w-[24%] rounded-full"
+            className="absolute left-[48%] top-[25%] h-[3%] w-[24%] rounded-full"
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className="absolute left-[46%] right-[10%] top-[46%] h-[20%] rounded-sm"
+            className="absolute left-[48%] right-[9%] top-[46%] h-[20%] rounded-sm"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
           <div
-            className="absolute bottom-[10%] left-[46%] right-[10%] h-[14%] rounded-sm"
+            className="absolute bottom-[10%] left-[48%] right-[9%] h-[14%] rounded-sm"
             style={{ backgroundColor: p.accentSoft }}
           />
         </>
       ) : tpl.layout === "midnight-glass" ? (
         <>
           <div
-            className="absolute inset-x-0 top-0 h-[43%]"
+            className="absolute inset-x-0 top-0 h-[40%]"
             style={{
               background: `linear-gradient(160deg, ${p.primary}, ${p.primaryDeep})`,
             }}
           />
           <div
-            className="absolute inset-x-0 top-[43%] h-[2.5%]"
+            className="absolute inset-x-0 top-[40%] h-[2.5%]"
             style={{ backgroundColor: p.accent }}
           />
-          <div className="absolute left-1/2 top-[12%] h-[5.5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
+          <div className="absolute left-1/2 top-[10%] h-[5.5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
           <div
-            className={`absolute left-1/2 top-[30%] h-[24%] w-[30%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
+            className={`absolute left-1/2 top-[24%] h-[31%] w-[38%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg }}
           />
           <div
-            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -209,12 +208,12 @@ function TemplateThumbnail({
             }}
           />
           <div
-            className={`absolute right-[9%] top-[16%] h-[26%] w-[31%] border-2 border-white shadow-sm ${shapeCls}`}
+            className={`absolute right-[7%] top-[10%] h-[33%] w-[39%] border-2 border-white shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg }}
           />
-          <div className="absolute left-[9%] top-[14%] h-[6%] w-[44%] rounded-full bg-white/90" />
+          <div className="absolute left-[9%] top-[13%] h-[6%] w-[40%] rounded-full bg-white/90" />
           <div
-            className="absolute left-[9%] top-[24%] h-[3.5%] w-[34%] rounded-full"
+            className="absolute left-[9%] top-[23%] h-[3.5%] w-[32%] rounded-full"
             style={{ backgroundColor: p.accentSoft }}
           />
           <div className="absolute left-[9%] right-[9%] top-[54%] grid grid-cols-3 gap-1">
@@ -227,7 +226,7 @@ function TemplateThumbnail({
             ))}
           </div>
           <div
-            className="absolute bottom-[9%] left-[9%] right-[9%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[9%] right-[9%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -238,39 +237,39 @@ function TemplateThumbnail({
             style={{ borderColor: p.accent }}
           />
           <div
-            className="absolute left-[6%] right-[6%] top-[6%] h-[19%]"
+            className="absolute left-[6%] right-[6%] top-[6%] h-[16%]"
             style={{
               background: `linear-gradient(135deg, ${p.primary}, ${p.primaryDeep})`,
             }}
           />
-          <div className="absolute left-1/2 top-[13%] h-[4.5%] w-[46%] -translate-x-1/2 rounded-full bg-white/90" />
+          <div className="absolute left-1/2 top-[11%] h-[4.5%] w-[46%] -translate-x-1/2 rounded-full bg-white/90" />
           <div
-            className={`absolute left-1/2 top-[29%] h-[25%] w-[30%] -translate-x-1/2 border ${shapeCls}`}
+            className={`absolute left-1/2 top-[25%] h-[31%] w-[38%] -translate-x-1/2 border-2 shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
           />
           <div
-            className="absolute bottom-[11%] left-[12%] right-[12%] h-[20%] rounded-sm"
+            className="absolute bottom-[10%] left-[12%] right-[12%] h-[20%] rounded-sm"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
       ) : tpl.layout === "blueprint-split" ? (
         <>
           <div
-            className="absolute inset-x-0 top-0 h-[26%]"
+            className="absolute inset-x-0 top-0 h-[23%]"
             style={{
               background: `linear-gradient(135deg, ${p.primary}, ${p.primaryDeep})`,
             }}
           />
           <div
-            className="absolute inset-x-0 top-[26%] h-[2.5%]"
+            className="absolute inset-x-0 top-[23%] h-[2.5%]"
             style={{ backgroundColor: p.accent }}
           />
-          <div className="absolute left-[10%] top-[10%] h-[5.5%] w-[56%] rounded-full bg-white/90" />
+          <div className="absolute left-[10%] top-[9%] h-[5.5%] w-[56%] rounded-full bg-white/90" />
           <div
-            className={`absolute left-[10%] top-[33%] h-[26%] w-[30%] border ${shapeCls}`}
+            className={`absolute left-[9%] top-[29%] h-[34%] w-[39%] border-2 shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
           />
-          <div className="absolute right-[10%] top-[35%] w-[44%] space-y-1">
+          <div className="absolute right-[9%] top-[33%] w-[38%] space-y-1">
             {[0, 1, 2].map((i) => (
               <div
                 key={i}
@@ -280,35 +279,35 @@ function TemplateThumbnail({
             ))}
           </div>
           <div
-            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[9%] right-[9%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
       ) : tpl.layout === "editorial-magazine" ? (
         <>
           <div
-            className="absolute left-[10%] right-[10%] top-[7%] h-[2.5%]"
+            className="absolute left-[9%] right-[9%] top-[6.5%] h-[2.5%]"
             style={{ backgroundColor: p.primary }}
           />
           <div
-            className="absolute left-[10%] top-[14%] h-[6.5%] w-[62%] rounded-full"
+            className="absolute left-[9%] top-[13%] h-[6.5%] w-[62%] rounded-full"
             style={{ backgroundColor: p.text }}
           />
           <div
-            className="absolute left-[10%] top-[24%] h-[3%] w-[44%] rounded-full"
+            className="absolute left-[9%] top-[22%] h-[3%] w-[44%] rounded-full"
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className={`absolute right-[10%] top-[32%] h-[28%] w-[32%] border ${shapeCls}`}
+            className={`absolute right-[9%] top-[29%] h-[35%] w-[41%] border-2 shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg, borderColor: p.accent }}
           />
-          <div className="absolute left-[10%] top-[35%] w-[42%] space-y-1.5">
+          <div className="absolute left-[9%] top-[33%] w-[36%] space-y-1.5">
             <div className="h-2 w-full rounded-full" style={{ backgroundColor: p.border }} />
             <div className="h-2 w-4/5 rounded-full" style={{ backgroundColor: p.border }} />
             <div className="h-2 w-3/5 rounded-full" style={{ backgroundColor: p.accentSoft }} />
           </div>
           <div
-            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[9%] right-[9%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -323,18 +322,18 @@ function TemplateThumbnail({
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className="absolute left-[17%] top-[11%] h-[6%] w-[58%] rounded-full"
+            className="absolute left-[16%] top-[10%] h-[6%] w-[58%] rounded-full"
             style={{ backgroundColor: p.text }}
           />
           <div
-            className="absolute left-[17%] top-[21%] h-[2.5%] w-[22%] rounded-full"
+            className="absolute left-[16%] top-[19%] h-[2.5%] w-[22%] rounded-full"
             style={{ backgroundColor: p.accent }}
           />
           <div
-            className={`absolute left-[17%] top-[30%] h-[26%] w-[30%] border ${shapeCls}`}
+            className={`absolute left-[16%] top-[27%] h-[34%] w-[38%] border-2 shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg, borderColor: p.border }}
           />
-          <div className="absolute right-[9%] top-[33%] w-[38%] space-y-1">
+          <div className="absolute right-[9%] top-[32%] w-[33%] space-y-1">
             {[0, 1, 2].map((i) => (
               <div
                 key={i}
@@ -344,7 +343,7 @@ function TemplateThumbnail({
             ))}
           </div>
           <div
-            className="absolute bottom-[9%] left-[17%] right-[9%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[16%] right-[9%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -352,23 +351,23 @@ function TemplateThumbnail({
         /* curved-canopy */
         <>
           <div
-            className="absolute inset-x-0 top-0 h-[31%] rounded-b-[45%]"
+            className="absolute inset-x-0 top-0 h-[29%] rounded-b-[45%]"
             style={{
               background: `linear-gradient(155deg, ${p.primary}, ${p.primaryDeep})`,
               borderBottom: `2.5px solid ${p.accent}`,
             }}
           />
-          <div className="absolute left-1/2 top-[9%] h-[5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
+          <div className="absolute left-1/2 top-[7%] h-[5%] w-[52%] -translate-x-1/2 rounded-full bg-white/90" />
           <div
-            className={`absolute left-1/2 top-[19%] h-[23%] w-[30%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
+            className={`absolute left-1/2 top-[15%] h-[31%] w-[38%] -translate-x-1/2 border-2 border-white shadow-sm ${shapeCls}`}
             style={{ backgroundColor: p.cardBg }}
           />
           <div
-            className="absolute left-1/2 top-[48%] h-[4.5%] w-[56%] -translate-x-1/2 rounded-full"
+            className="absolute left-1/2 top-[51%] h-[4.5%] w-[56%] -translate-x-1/2 rounded-full"
             style={{ backgroundColor: p.primary }}
           />
           <div
-            className="absolute bottom-[9%] left-[10%] right-[10%] h-[22%] rounded-md"
+            className="absolute bottom-[9%] left-[10%] right-[10%] h-[21%] rounded-md"
             style={{ backgroundColor: p.cardBg, border: `1px solid ${p.border}` }}
           />
         </>
@@ -443,13 +442,7 @@ export function DeckblattStudioClient({
   const [backdropDataUrl, setBackdropDataUrl] = useState<string | null>(null);
 
   // UI Status
-  const [designing, setDesigning] = useState(false);
-  const [designError, setDesignError] = useState<string | null>(null);
-  const [aiStatus, setAiStatus] = useState<{
-    done: boolean;
-    image: boolean;
-    copy: boolean;
-  } | null>(null);
+  const [appliedDefaults, setAppliedDefaults] = useState(false);
   const [previewPng, setPreviewPng] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
@@ -503,6 +496,16 @@ export function DeckblattStudioClient({
   const handleModeChange = (nextMode: DeckblattApplicationMode) => {
     setApplicationMode(nextMode);
     setHeadline(buildDefaultHeadline(resolvedProfession, nextMode));
+    const co = targetCompany.trim();
+    setTagline(
+      nextMode === "ausbildung"
+        ? co
+          ? `Engagierte Bewerbung für den Ausbildungsstart bei ${co}`
+          : "Motiviert, zuverlässig und bereit für einen starken Ausbildungsstart"
+        : co
+          ? `Qualifizierte Bewerbung zur Verstärkung Ihres Teams bei ${co}`
+          : "Engagiert, strukturiert und bereit für neue berufliche Verantwortung",
+    );
     setAnlagen(defaultAnlagenList(nextMode));
   };
 
@@ -561,7 +564,7 @@ export function DeckblattStudioClient({
     ],
   );
 
-  // Live WYSIWYG A4 preview renderer (debounced 100ms for smooth typing)
+  // Live WYSIWYG A4 preview renderer (debounced 60ms for silky-smooth updates)
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -572,15 +575,14 @@ export function DeckblattStudioClient({
         .catch(() => {
           // Keep last valid preview if canvas temporarily busy.
         });
-    }, 100);
+    }, 60);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
   }, [payload]);
 
-  const handleAiDesign = () => {
-    setDesignError(null);
+  const handleApplyFieldDefaults = () => {
     const field = getDeckblattField(fieldId);
     const prof =
       field.id === "custom" ? customProfession.trim() : field.germanTitle;
@@ -606,7 +608,7 @@ export function DeckblattStudioClient({
     ]);
     setAnlagen(defaultAnlagenList(applicationMode));
     setBackdropDataUrl(null);
-    setAiStatus({ done: true, image: false, copy: false });
+    setAppliedDefaults(true);
   };
 
   const safeFileSlug = (fullName.trim() || "Bewerbung")
@@ -657,7 +659,7 @@ export function DeckblattStudioClient({
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="max-w-2xl">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft/60 px-3 py-1 text-[11px] font-bold text-accent">
-            <Sparkles size={12} aria-hidden="true" />
+            <LayoutTemplate size={12} aria-hidden="true" />
             {t("deckblattStudio.badge")}
           </span>
           <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
@@ -1032,7 +1034,7 @@ export function DeckblattStudioClient({
                 <div className="mt-4 rounded-2xl border border-accent/30 bg-accent-soft/25 p-3.5">
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
-                      <Sparkles size={13} className="text-accent" aria-hidden="true" />
+                      <LayoutTemplate size={13} className="text-accent" aria-hidden="true" />
                       {t("deckblattStudio.dedicatedForFieldTitle", {
                         sector: activeSector.labels[lang],
                       })}
@@ -1041,7 +1043,7 @@ export function DeckblattStudioClient({
                       {t("deckblattStudio.dedicatedForFieldBadge")}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {sectorTemplates.map((tpl) => {
                       const isSelected = selectedTemplateId === tpl.id;
                       return (
@@ -1052,10 +1054,10 @@ export function DeckblattStudioClient({
                             setAutoSelectTemplate(false);
                             setSelectedTemplateId(tpl.id);
                           }}
-                          className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 text-start transition-all active:scale-[0.98] ${
+                          className={`group relative flex items-center gap-3 rounded-2xl border p-2.5 text-start transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] ${
                             isSelected
-                              ? "border-accent bg-surface ring-2 ring-accent/40 shadow-sm"
-                              : "border-line bg-surface/85 hover:border-accent/50"
+                              ? "border-accent bg-surface ring-2 ring-accent/40 shadow-md"
+                              : "border-line bg-surface/85 hover:border-accent/50 hover:shadow-sm"
                           }`}
                         >
                           <div className="w-16 shrink-0 sm:w-20">
@@ -1138,12 +1140,12 @@ export function DeckblattStudioClient({
                       setAutoSelectTemplate(false);
                       setSelectedTemplateId(tpl.id);
                     }}
-                    className={`group relative flex flex-col rounded-2xl border p-1.5 text-start transition-all active:scale-[0.97] ${
+                    className={`group relative flex flex-col rounded-2xl border p-1.5 text-start transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.97] ${
                       isSelected
-                        ? "border-accent bg-accent-soft/40 ring-2 ring-accent/35"
+                        ? "border-accent bg-accent-soft/40 ring-2 ring-accent/35 shadow-sm"
                         : isSectorMatch
-                          ? "border-accent/45 bg-accent-soft/15 hover:border-accent"
-                          : "border-line bg-surface-2/30 hover:border-accent/40"
+                          ? "border-accent/45 bg-accent-soft/15 hover:border-accent hover:shadow-sm"
+                          : "border-line bg-surface-2/30 hover:border-accent/40 hover:shadow-sm"
                     }`}
                   >
                     <TemplateThumbnail tpl={tpl} active={isSelected} />
@@ -1168,35 +1170,18 @@ export function DeckblattStudioClient({
               })}
             </div>
 
-            {/* Primary AI Design CTA */}
+            {/* Instant Field-Match Defaults Action (0% AI) */}
             <div className="mt-5">
               <button
                 type="button"
-                disabled={designing}
-                aria-busy={designing}
-                onClick={() => void handleAiDesign()}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-5 text-sm font-extrabold text-white shadow-[0_12px_28px_-10px_rgba(var(--glow-accent-rgb),0.65)] transition-all hover:bg-accent-deep active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
+                onClick={handleApplyFieldDefaults}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-accent/35 bg-accent-soft/45 px-5 text-xs font-extrabold text-accent transition-all hover:bg-accent hover:text-white active:scale-[0.985]"
               >
-                {designing ? (
-                  <>
-                    <Loader2 size={17} className="animate-spin" aria-hidden="true" />
-                    <span>{t("deckblattStudio.designingButton")}</span>
-                  </>
-                ) : (
-                  <>
-                    <Wand2 size={17} aria-hidden="true" />
-                    <span>{t("deckblattStudio.designButton")}</span>
-                  </>
-                )}
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>{t("deckblattStudio.designButton")}</span>
               </button>
 
-              {designError && (
-                <p role="alert" className="mt-2.5 text-xs font-semibold text-danger">
-                  {designError}
-                </p>
-              )}
-
-              {aiStatus?.done && !designError && (
+              {appliedDefaults && (
                 <p className="mt-2.5 flex items-center gap-1.5 text-xs font-semibold text-success">
                   <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
                   <span>{t("deckblattStudio.designReadyNote")}</span>
@@ -1218,12 +1203,10 @@ export function DeckblattStudioClient({
                   #{selectedTemplate.number} · {selectedTemplate.name}
                 </p>
               </div>
-              {aiStatus?.done && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/60 px-2.5 py-1 text-[10px] font-bold text-accent">
-                  <Sparkles size={11} aria-hidden="true" />
-                  {t("deckblattStudio.aiEnhancedBadge")}
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-1 text-[10px] font-bold text-success">
+                <CheckCircle2 size={11} aria-hidden="true" />
+                {t("deckblattStudio.aiEnhancedBadge")}
+              </span>
             </div>
 
             {/* A4 Sheet Frame (100% WYSIWYG matching exported PDF) */}
@@ -1233,18 +1216,10 @@ export function DeckblattStudioClient({
                 <img
                   src={previewPng}
                   alt={t("deckblattStudio.previewTitle")}
-                  className="h-full w-full object-contain"
+                  className="h-full w-full object-contain transition-opacity duration-150"
                 />
               ) : (
                 <div className="shimmer h-full w-full" />
-              )}
-              {designing && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-ink/45 backdrop-blur-[2px]">
-                  <Loader2 size={28} className="animate-spin text-white" />
-                  <span className="rounded-full bg-ink/80 px-4 py-1.5 text-xs font-bold text-white">
-                    {t("deckblattStudio.designingOverlay")}
-                  </span>
-                </div>
               )}
             </div>
 
@@ -1252,7 +1227,7 @@ export function DeckblattStudioClient({
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={exportingPdf || designing}
+                disabled={exportingPdf}
                 onClick={() => void handleDownloadPdf()}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-ink px-4 text-xs font-extrabold text-surface transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
               >
@@ -1265,7 +1240,7 @@ export function DeckblattStudioClient({
               </button>
               <button
                 type="button"
-                disabled={exportingPng || designing}
+                disabled={exportingPng}
                 onClick={() => void handleDownloadPng()}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-line-strong bg-surface px-4 text-xs font-bold text-ink transition-all hover:border-accent/50 hover:text-accent active:scale-[0.98] disabled:opacity-60"
               >
@@ -1278,7 +1253,7 @@ export function DeckblattStudioClient({
               </button>
             </div>
 
-            {/* Secondary actions: Regenerate + Quick German Text Tweaks */}
+            {/* Secondary actions: Reset field defaults + Quick German Text Tweaks */}
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
@@ -1291,9 +1266,8 @@ export function DeckblattStudioClient({
               </button>
               <button
                 type="button"
-                disabled={designing}
-                onClick={() => void handleAiDesign()}
-                className="inline-flex items-center gap-1 text-xs font-bold text-muted hover:text-ink disabled:opacity-50"
+                onClick={handleApplyFieldDefaults}
+                className="inline-flex items-center gap-1 text-xs font-bold text-muted hover:text-ink"
               >
                 <RefreshCw size={12} />
                 <span>{t("deckblattStudio.redesign")}</span>

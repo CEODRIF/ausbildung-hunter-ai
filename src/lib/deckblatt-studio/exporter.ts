@@ -681,25 +681,25 @@ function drawStudioPortrait(
   // Optional architectural offset accent block (for portrait/rounded frames)
   if (offsetBackdropColor && shape !== "circle") {
     ctx.save();
-    drawPhotoClipPath(ctx, x + 16, y + 16, w, h, shape);
+    drawPhotoClipPath(ctx, x + 18, y + 18, w, h, shape);
     ctx.fillStyle = offsetBackdropColor;
-    ctx.globalAlpha = 0.24;
+    ctx.globalAlpha = 0.2;
     ctx.fill();
     ctx.restore();
   }
 
-  // Deep studio ambient shadow
+  // Deep studio ambient shadow (multi-depth agency gallery feel)
   ctx.save();
-  ctx.shadowColor = "rgba(15, 23, 42, 0.22)";
-  ctx.shadowBlur = 42;
-  ctx.shadowOffsetY = 18;
+  ctx.shadowColor = "rgba(15, 23, 42, 0.24)";
+  ctx.shadowBlur = 54;
+  ctx.shadowOffsetY = 22;
   drawPhotoClipPath(ctx, x, y, w, h, shape);
   ctx.fillStyle = outerRing;
   ctx.fill();
   ctx.restore();
 
   // Clipped photo or monogram fallback
-  const inset = 9;
+  const inset = 10;
   ctx.save();
   drawPhotoClipPath(
     ctx,
@@ -718,30 +718,30 @@ function drawStudioPortrait(
       y + inset,
       w - inset * 2,
       h - inset * 2,
-      0.18,
+      0.16,
     );
   } else {
     ctx.fillStyle = placeholderBg;
     ctx.fillRect(x + inset, y + inset, w - inset * 2, h - inset * 2);
     ctx.fillStyle = initialsColor;
-    ctx.font = '700 84px "Rubik", "Helvetica Neue", Arial, sans-serif';
+    ctx.font = '700 108px "Rubik", "Helvetica Neue", Arial, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(initials, x + w / 2, y + h / 2);
   }
   ctx.restore();
 
-  // Crisp inner white border + delicate outer accent hairline
+  // Crisp inner white mat border + delicate outer accent halo
   ctx.save();
   drawPhotoClipPath(ctx, x, y, w, h, shape);
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 9;
   ctx.strokeStyle = outerRing;
   ctx.stroke();
 
-  drawPhotoClipPath(ctx, x - 5, y - 5, w + 10, h + 10, shape);
-  ctx.lineWidth = 2;
+  drawPhotoClipPath(ctx, x - 6, y - 6, w + 12, h + 12, shape);
+  ctx.lineWidth = 2.2;
   ctx.strokeStyle = accentRing;
-  ctx.globalAlpha = 0.65;
+  ctx.globalAlpha = 0.72;
   ctx.stroke();
   ctx.restore();
 }
@@ -1069,16 +1069,16 @@ export async function renderDeckblattStudioPng(
 
   if (template.layout === "curved-canopy") {
     // Sweeping organic curved hero canopy (Health / Education / Beauty)
-    const canopyH = 520;
+    const canopyH = 480;
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(W, 0);
     ctx.lineTo(W, canopyH - 70);
-    ctx.quadraticCurveTo(W * 0.5, canopyH + 75, 0, canopyH - 70);
+    ctx.quadraticCurveTo(W * 0.5, canopyH + 78, 0, canopyH - 70);
     ctx.closePath();
     ctx.clip();
-    fillRichPanel(0, 0, W, canopyH + 80, 0.35);
+    fillRichPanel(0, 0, W, canopyH + 84, 0.35);
     ctx.restore();
 
     // Fine accent curve underneath canopy
@@ -1087,18 +1087,18 @@ export async function renderDeckblattStudioPng(
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(0, canopyH - 64);
-    ctx.quadraticCurveTo(W * 0.5, canopyH + 81, W, canopyH - 64);
+    ctx.quadraticCurveTo(W * 0.5, canopyH + 84, W, canopyH - 64);
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = p.accentSoft;
     ctx.font = `700 18px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNGSUNTERLAGEN", W / 2, 118, 5.5, "center");
+    drawTrackedText(ctx, "BEWERBUNGSUNTERLAGEN", W / 2, 86, 5.5, "center");
 
     const nameSize = fitFontSize(
       ctx,
       safeName,
-      W - 200,
+      W - 180,
       68,
       44,
       "700",
@@ -1107,16 +1107,17 @@ export async function renderDeckblattStudioPng(
     ctx.fillStyle = p.onPrimary;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "center";
-    ctx.fillText(safeName, W / 2, 206);
+    ctx.fillText(safeName, W / 2, 166);
 
-    // Centered portrait overlapping curve apex
-    const pW = template.photoShape === "circle" ? 336 : 316;
-    const pH = template.photoShape === "circle" ? 336 : 396;
+    // Large centered studio portrait overlapping curve apex
+    const pW = template.photoShape === "circle" ? 450 : 420;
+    const pH = template.photoShape === "circle" ? 450 : 520;
+    const photoTopY = 210;
     drawStudioPortrait(
       ctx,
       photoImg,
       (W - pW) / 2,
-      276,
+      photoTopY,
       pW,
       pH,
       template.photoShape,
@@ -1127,48 +1128,48 @@ export async function renderDeckblattStudioPng(
       p.primary,
     );
 
-    let y = 276 + pH + 82;
+    let y = photoTopY + pH + 62;
     ctx.textAlign = "center";
     ctx.fillStyle = p.primary;
     ctx.font = `700 35px ${displayFont}`;
-    for (const line of wrapLines(ctx, payload.headline, W - 200, 2)) {
+    for (const line of wrapLines(ctx, payload.headline, W - 180, 2)) {
       ctx.fillText(line, W / 2, y);
-      y += 48;
+      y += 46;
     }
 
     if (payload.targetCompany.trim()) {
-      y += 10;
+      y += 6;
       ctx.fillStyle = p.accent;
       ctx.font = `700 23px ${bodyFont}`;
       ctx.fillText(`bei ${payload.targetCompany.trim()}`, W / 2, y);
-      y += 38;
+      y += 34;
     }
 
     // Subtle divider diamond ornament
     ctx.fillStyle = p.border;
-    ctx.fillRect(W / 2 - 110, y + 8, 92, 2);
-    ctx.fillRect(W / 2 + 18, y + 8, 92, 2);
+    ctx.fillRect(W / 2 - 110, y + 6, 92, 2);
+    ctx.fillRect(W / 2 + 18, y + 6, 92, 2);
     ctx.fillStyle = p.accent;
     ctx.save();
-    ctx.translate(W / 2, y + 9);
+    ctx.translate(W / 2, y + 7);
     ctx.rotate(Math.PI / 4);
     ctx.fillRect(-5, -5, 10, 10);
     ctx.restore();
-    y += 50;
+    y += 42;
 
     ctx.fillStyle = p.muted;
-    ctx.font = `400 24px ${bodyFont}`;
-    for (const line of wrapLines(ctx, payload.tagline, W - 240, 2)) {
+    ctx.font = `400 23px ${bodyFont}`;
+    for (const line of wrapLines(ctx, payload.tagline, W - 220, 2)) {
       ctx.fillText(line, W / 2, y);
-      y += 36;
+      y += 34;
     }
 
     drawCenteredHighlightPills(
       ctx,
       payload.highlights,
       W / 2,
-      y + 18,
-      W - 180,
+      y + 12,
+      W - 160,
       {
         pillBg: p.cardBg,
         pillBorder: p.border,
@@ -1181,30 +1182,31 @@ export async function renderDeckblattStudioPng(
     drawBottomExecutiveCard(
       ctx,
       90,
-      H - 392,
+      H - 368,
       W - 180,
-      306,
+      292,
       contactItems,
       payload.anlagen,
       template,
       bodyFont,
     );
   } else if (template.layout === "executive-sidebar") {
-    // Full-height structured left architectural rail
-    const railW = 436;
+    // Full-height structured left architectural rail (widened for commanding portrait)
+    const railW = 476;
     fillRichPanel(0, 0, railW, H, 0.3);
 
     // Metallic accent edge
     ctx.fillStyle = p.accent;
     ctx.fillRect(railW, 0, 8, H);
 
-    const pW = template.photoShape === "circle" ? 286 : 284;
-    const pH = template.photoShape === "circle" ? 286 : 360;
+    const pW = template.photoShape === "circle" ? 386 : 380;
+    const pH = template.photoShape === "circle" ? 386 : 482;
+    const photoTopY = 92;
     drawStudioPortrait(
       ctx,
       photoImg,
       (railW - pW) / 2,
-      128,
+      photoTopY,
       pW,
       pH,
       template.photoShape,
@@ -1216,7 +1218,7 @@ export async function renderDeckblattStudioPng(
     );
 
     // Contact section inside left rail with crisp translucent badges
-    const cyStart = 128 + pH + 86;
+    const cyStart = photoTopY + pH + 74;
     ctx.fillStyle = p.accent;
     ctx.font = `700 16px ${bodyFont}`;
     drawTrackedText(ctx, "KONTAKT", 48, cyStart, 4, "left");
@@ -1227,7 +1229,7 @@ export async function renderDeckblattStudioPng(
       ctx,
       contactItems.slice(0, 5),
       48,
-      cyStart + 68,
+      cyStart + 66,
       railW - 96,
       {
         textColor: p.onPrimary,
@@ -1247,17 +1249,17 @@ export async function renderDeckblattStudioPng(
     drawTrackedText(ctx, "BEWERBUNGSMAPPE", 48, H - 84, 3.8, "left");
 
     // Right clean editorial workspace
-    const rx = railW + 76;
-    const rw = W - rx - 72;
+    const rx = railW + 68;
+    const rw = W - rx - 68;
 
     ctx.fillStyle = p.accent;
     ctx.font = `700 17px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNG", rx, 178, 5, "left");
+    drawTrackedText(ctx, "BEWERBUNG", rx, 168, 5, "left");
 
-    const nameSize = fitFontSize(ctx, safeName, rw, 66, 44, "700", displayFont);
+    const nameSize = fitFontSize(ctx, safeName, rw, 64, 42, "700", displayFont);
     ctx.fillStyle = p.text;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
-    let ry = 266;
+    let ry = 252;
     for (const line of wrapLines(ctx, safeName, rw, 2)) {
       ctx.fillText(line, rx, ry);
       ry += nameSize + 12;
@@ -1266,13 +1268,13 @@ export async function renderDeckblattStudioPng(
     ctx.fillStyle = p.accent;
     drawRoundedRectPath(ctx, rx, ry - 4, 108, 6, 3);
     ctx.fill();
-    ry += 56;
+    ry += 54;
 
     ctx.fillStyle = p.primary;
-    ctx.font = `700 32px ${bodyFont}`;
+    ctx.font = `700 31px ${bodyFont}`;
     for (const line of wrapLines(ctx, payload.headline, rw, 3)) {
       ctx.fillText(line, rx, ry);
-      ry += 44;
+      ry += 43;
     }
 
     if (payload.targetCompany.trim()) {
@@ -1286,7 +1288,7 @@ export async function renderDeckblattStudioPng(
       ry += 40;
     }
 
-    ry += 18;
+    ry += 16;
     ctx.fillStyle = p.muted;
     ctx.font = `400 23px ${bodyFont}`;
     for (const line of wrapLines(ctx, payload.tagline, rw, 3)) {
@@ -1345,7 +1347,8 @@ export async function renderDeckblattStudioPng(
   } else if (template.layout === "luxury-frame") {
     // Double metallic hairline frame + prestigious header crest (Hospitality / Business / Education)
     const pad = 48;
-    fillRichPanel(pad, pad, W - pad * 2, 276, 0.34);
+    const headerH = 232;
+    fillRichPanel(pad, pad, W - pad * 2, headerH, 0.34);
 
     // Outer double luxury border
     ctx.strokeStyle = p.border;
@@ -1357,7 +1360,7 @@ export async function renderDeckblattStudioPng(
 
     ctx.fillStyle = p.accentSoft;
     ctx.font = `700 17px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNGSMAPPE", W / 2, 134, 6, "center");
+    drawTrackedText(ctx, "BEWERBUNGSMAPPE", W / 2, 114, 6, "center");
 
     const nameSize = fitFontSize(
       ctx,
@@ -1371,20 +1374,21 @@ export async function renderDeckblattStudioPng(
     ctx.fillStyle = p.onPrimary;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "center";
-    ctx.fillText(safeName, W / 2, 224);
+    ctx.fillText(safeName, W / 2, 198);
 
     // Fine accent bar under top header
     ctx.fillStyle = p.accent;
-    ctx.fillRect(pad, pad + 276, W - pad * 2, 6);
+    ctx.fillRect(pad, pad + headerH, W - pad * 2, 6);
 
-    // Centered prestige portrait
-    const pW = template.photoShape === "circle" ? 330 : 316;
-    const pH = template.photoShape === "circle" ? 330 : 396;
+    // Large centered prestige portrait
+    const pW = template.photoShape === "circle" ? 444 : 418;
+    const pH = template.photoShape === "circle" ? 444 : 516;
+    const photoTopY = 320;
     drawStudioPortrait(
       ctx,
       photoImg,
       (W - pW) / 2,
-      382,
+      photoTopY,
       pW,
       pH,
       template.photoShape,
@@ -1395,40 +1399,40 @@ export async function renderDeckblattStudioPng(
       p.primary,
     );
 
-    let y = 382 + pH + 78;
+    let y = photoTopY + pH + 62;
     ctx.textAlign = "center";
     ctx.fillStyle = p.primary;
     ctx.font = `700 34px ${displayFont}`;
-    for (const line of wrapLines(ctx, payload.headline, W - 240, 2)) {
+    for (const line of wrapLines(ctx, payload.headline, W - 220, 2)) {
       ctx.fillText(line, W / 2, y);
-      y += 46;
+      y += 44;
     }
 
     if (payload.targetCompany.trim()) {
-      y += 8;
+      y += 6;
       ctx.fillStyle = p.accent;
-      ctx.font = `700 23px ${bodyFont}`;
+      ctx.font = `700 22px ${bodyFont}`;
       ctx.fillText(payload.targetCompany.trim(), W / 2, y);
-      y += 36;
+      y += 32;
     }
 
     ctx.fillStyle = p.accent;
-    ctx.fillRect(W / 2 - 54, y + 6, 108, 3);
-    y += 44;
+    ctx.fillRect(W / 2 - 54, y + 4, 108, 3);
+    y += 38;
 
     ctx.fillStyle = p.muted;
-    ctx.font = `400 23px ${bodyFont}`;
-    for (const line of wrapLines(ctx, payload.tagline, W - 260, 2)) {
+    ctx.font = `400 22px ${bodyFont}`;
+    for (const line of wrapLines(ctx, payload.tagline, W - 240, 2)) {
       ctx.fillText(line, W / 2, y);
-      y += 35;
+      y += 33;
     }
 
     drawCenteredHighlightPills(
       ctx,
       payload.highlights,
       W / 2,
-      y + 16,
-      W - 220,
+      y + 10,
+      W - 200,
       {
         pillBg: p.cardBg,
         pillBorder: p.border,
@@ -1441,9 +1445,9 @@ export async function renderDeckblattStudioPng(
     drawBottomExecutiveCard(
       ctx,
       104,
-      H - 404,
+      H - 384,
       W - 208,
-      298,
+      290,
       contactItems,
       payload.anlagen,
       template,
@@ -1480,33 +1484,33 @@ export async function renderDeckblattStudioPng(
     // Left hero title block
     ctx.fillStyle = p.accentSoft;
     ctx.font = `700 17px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNG", 86, 128, 5, "left");
+    drawTrackedText(ctx, "BEWERBUNG", 82, 124, 5, "left");
 
-    const nameSize = fitFontSize(ctx, safeName, 640, 66, 44, "700", displayFont);
+    const nameSize = fitFontSize(ctx, safeName, 580, 64, 42, "700", displayFont);
     ctx.fillStyle = p.onPrimary;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
-    let ty = 216;
-    for (const line of wrapLines(ctx, safeName, 640, 2)) {
-      ctx.fillText(line, 86, ty);
+    let ty = 212;
+    for (const line of wrapLines(ctx, safeName, 580, 2)) {
+      ctx.fillText(line, 82, ty);
       ty += nameSize + 10;
     }
 
     ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.font = `500 29px ${bodyFont}`;
+    ctx.font = `500 28px ${bodyFont}`;
     ty += 12;
-    for (const line of wrapLines(ctx, payload.headline, 620, 3)) {
-      ctx.fillText(line, 86, ty);
-      ty += 42;
+    for (const line of wrapLines(ctx, payload.headline, 570, 3)) {
+      ctx.fillText(line, 82, ty);
+      ty += 40;
     }
 
-    // Offset studio portrait right
-    const pW = template.photoShape === "circle" ? 330 : 320;
-    const pH = template.photoShape === "circle" ? 330 : 395;
+    // Large commanding offset studio portrait right
+    const pW = template.photoShape === "circle" ? 444 : 426;
+    const pH = template.photoShape === "circle" ? 444 : 532;
     drawStudioPortrait(
       ctx,
       photoImg,
-      W - pW - 86,
-      215,
+      W - pW - 76,
+      146,
       pW,
       pH,
       template.photoShape,
@@ -1518,7 +1522,7 @@ export async function renderDeckblattStudioPng(
       p.accent,
     );
 
-    let by = 804;
+    let by = 786;
     if (payload.targetCompany.trim()) {
       ctx.fillStyle = p.accent;
       ctx.font = `700 22px ${bodyFont}`;
@@ -1530,7 +1534,7 @@ export async function renderDeckblattStudioPng(
         2.5,
         "left",
       );
-      by += 48;
+      by += 46;
     }
 
     ctx.textAlign = "left";
@@ -1538,16 +1542,16 @@ export async function renderDeckblattStudioPng(
     ctx.font = `400 25px ${bodyFont}`;
     for (const line of wrapLines(ctx, payload.tagline, W - 172, 2)) {
       ctx.fillText(line, 86, by);
-      by += 38;
+      by += 37;
     }
 
     // 3 structured highlight mini-cards side by side
-    by += 32;
+    by += 28;
     const gap = 22;
     const tileW = (W - 172 - gap * 2) / 3;
     payload.highlights.slice(0, 3).forEach((hl, idx) => {
       const tx = 86 + idx * (tileW + gap);
-      drawRoundedRectPath(ctx, tx, by, tileW, 138, 20);
+      drawRoundedRectPath(ctx, tx, by, tileW, 136, 20);
       ctx.fillStyle = p.cardBg;
       ctx.fill();
       ctx.lineWidth = 1.6;
@@ -1574,9 +1578,9 @@ export async function renderDeckblattStudioPng(
     drawBottomExecutiveCard(
       ctx,
       86,
-      H - 392,
+      H - 376,
       W - 172,
-      306,
+      296,
       contactItems,
       payload.anlagen,
       template,
@@ -1584,7 +1588,7 @@ export async function renderDeckblattStudioPng(
     );
   } else if (template.layout === "midnight-glass") {
     // Dramatic executive dark upper half + luminous hairline + crisp lower studio
-    const heroH = 740;
+    const heroH = 668;
     fillRichPanel(0, 0, W, heroH, 0.36);
 
     // Luminous gradient accent bar
@@ -1597,7 +1601,7 @@ export async function renderDeckblattStudioPng(
 
     ctx.fillStyle = p.accent;
     ctx.font = `700 18px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNG", W / 2, 114, 6.5, "center");
+    drawTrackedText(ctx, "BEWERBUNG", W / 2, 88, 6.5, "center");
 
     const nameSize = fitFontSize(
       ctx,
@@ -1611,31 +1615,32 @@ export async function renderDeckblattStudioPng(
     ctx.fillStyle = p.onPrimary;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "center";
-    ctx.fillText(safeName, W / 2, 204);
+    ctx.fillText(safeName, W / 2, 168);
 
     ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = `500 30px ${bodyFont}`;
-    let ty = 266;
-    for (const line of wrapLines(ctx, payload.headline, W - 200, 2)) {
+    ctx.font = `500 29px ${bodyFont}`;
+    let ty = 224;
+    for (const line of wrapLines(ctx, payload.headline, W - 180, 2)) {
       ctx.fillText(line, W / 2, ty);
-      ty += 42;
+      ty += 40;
     }
 
     if (payload.targetCompany.trim()) {
-      ty += 8;
+      ty += 6;
       ctx.fillStyle = p.accent;
       ctx.font = `700 22px ${bodyFont}`;
       ctx.fillText(payload.targetCompany.trim(), W / 2, ty);
     }
 
-    // Floating overlapping portrait
-    const pW = template.photoShape === "circle" ? 336 : 316;
-    const pH = template.photoShape === "circle" ? 336 : 396;
+    // Large floating overlapping portrait
+    const pW = template.photoShape === "circle" ? 452 : 424;
+    const pH = template.photoShape === "circle" ? 452 : 526;
+    const photoTopY = Math.max(ty + 28, heroH - pH * 0.56);
     drawStudioPortrait(
       ctx,
       photoImg,
       (W - pW) / 2,
-      heroH - pH * 0.56,
+      photoTopY,
       pW,
       pH,
       template.photoShape,
@@ -1646,21 +1651,21 @@ export async function renderDeckblattStudioPng(
       p.primary,
     );
 
-    let y = heroH + pH * 0.44 + 74;
+    let y = photoTopY + pH + 68;
     ctx.textAlign = "center";
     ctx.fillStyle = p.muted;
     ctx.font = `400 24px ${bodyFont}`;
     for (const line of wrapLines(ctx, payload.tagline, W - 220, 2)) {
       ctx.fillText(line, W / 2, y);
-      y += 36;
+      y += 35;
     }
 
     drawCenteredHighlightPills(
       ctx,
       payload.highlights,
       W / 2,
-      y + 16,
-      W - 180,
+      y + 14,
+      W - 160,
       {
         pillBg: p.cardBg,
         pillBorder: p.border,
@@ -1673,17 +1678,17 @@ export async function renderDeckblattStudioPng(
     drawBottomExecutiveCard(
       ctx,
       90,
-      H - 388,
+      H - 376,
       W - 180,
-      302,
+      296,
       contactItems,
       payload.anlagen,
       template,
       bodyFont,
     );
   } else if (template.layout === "blueprint-split") {
-    // Technical CAD / IT architectural upper banner + split portrait & structured strengths
-    const topH = 420;
+    // Technical CAD / IT architectural upper banner + large split portrait & structured strengths
+    const topH = 384;
     fillRichPanel(0, 0, W, topH, 0.32);
     ctx.fillStyle = p.accent;
     ctx.fillRect(0, topH, W, 8);
@@ -1691,12 +1696,12 @@ export async function renderDeckblattStudioPng(
     // Subtle technical corner coordinates
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.font = `600 14px ${bodyFont}`;
-    drawTrackedText(ctx, "DIN A4 · BEWERBUNG", 86, 90, 4, "left");
+    drawTrackedText(ctx, "DIN A4 · BEWERBUNG", 82, 78, 4, "left");
 
     const nameSize = fitFontSize(
       ctx,
       safeName,
-      W - 172,
+      W - 164,
       68,
       44,
       "700",
@@ -1705,30 +1710,30 @@ export async function renderDeckblattStudioPng(
     ctx.fillStyle = p.onPrimary;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "left";
-    ctx.fillText(safeName, 86, 186);
+    ctx.fillText(safeName, 82, 168);
 
     ctx.fillStyle = p.accentSoft;
-    ctx.font = `600 31px ${bodyFont}`;
-    let hy = 250;
-    for (const line of wrapLines(ctx, payload.headline, W - 172, 2)) {
-      ctx.fillText(line, 86, hy);
-      hy += 44;
+    ctx.font = `600 30px ${bodyFont}`;
+    let hy = 228;
+    for (const line of wrapLines(ctx, payload.headline, W - 164, 2)) {
+      ctx.fillText(line, 82, hy);
+      hy += 42;
     }
 
     if (payload.targetCompany.trim()) {
       ctx.fillStyle = "rgba(255,255,255,0.85)";
       ctx.font = `600 22px ${bodyFont}`;
-      ctx.fillText(`→  ${payload.targetCompany.trim()}`, 86, hy + 8);
+      ctx.fillText(`→  ${payload.targetCompany.trim()}`, 82, hy + 8);
     }
 
-    // Middle split: crisp portrait left + tagline & 3 technical cards right
-    const midY = topH + 104;
-    const pW = 356;
-    const pH = template.photoShape === "circle" ? 356 : 454;
+    // Middle split: large studio portrait left + tagline & 3 technical cards right
+    const midY = topH + 74;
+    const pW = 456;
+    const pH = template.photoShape === "circle" ? 456 : 576;
     drawStudioPortrait(
       ctx,
       photoImg,
-      86,
+      82,
       midY,
       pW,
       pH,
@@ -1741,19 +1746,19 @@ export async function renderDeckblattStudioPng(
       p.accent,
     );
 
-    const rx = 86 + pW + 64;
-    const rw = W - rx - 86;
+    const rx = 82 + pW + 58;
+    const rw = W - rx - 82;
     ctx.textAlign = "left";
     ctx.fillStyle = p.accent;
     ctx.font = `700 16px ${bodyFont}`;
     drawTrackedText(ctx, "PROFIL", rx, midY + 34, 4, "left");
 
     ctx.fillStyle = p.muted;
-    ctx.font = `400 24px ${bodyFont}`;
+    ctx.font = `400 23px ${bodyFont}`;
     let iy = midY + 78;
-    for (const line of wrapLines(ctx, payload.tagline, rw, 3)) {
+    for (const line of wrapLines(ctx, payload.tagline, rw, 4)) {
       ctx.fillText(line, rx, iy);
-      iy += 36;
+      iy += 35;
     }
 
     iy += 34;
@@ -1781,10 +1786,10 @@ export async function renderDeckblattStudioPng(
 
     drawBottomExecutiveCard(
       ctx,
-      86,
-      H - 392,
-      W - 172,
-      306,
+      82,
+      H - 376,
+      W - 164,
+      296,
       contactItems,
       payload.anlagen,
       template,
@@ -1792,7 +1797,6 @@ export async function renderDeckblattStudioPng(
     );
   } else if (template.layout === "editorial-magazine") {
     // High-fashion Vogue / Swiss Editorial Cover (Beauty Noir / Zürich Timeless)
-    // Subtle full-page top editorial wash + crisp watermark motif
     if (backdropImg) {
       ctx.save();
       ctx.globalAlpha = 0.08;
@@ -1813,20 +1817,20 @@ export async function renderDeckblattStudioPng(
 
     // Top gallery editorial rule
     ctx.fillStyle = p.primary;
-    ctx.fillRect(86, 78, W - 172, 4);
+    ctx.fillRect(82, 72, W - 164, 4);
     ctx.fillStyle = p.accent;
-    ctx.fillRect(86, 88, 120, 3);
+    ctx.fillRect(82, 82, 120, 3);
 
     ctx.fillStyle = p.muted;
     ctx.font = `700 16px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNG", 86, 140, 6, "left");
+    drawTrackedText(ctx, "BEWERBUNG", 82, 130, 6, "left");
     if (payload.targetCompany.trim()) {
       ctx.fillStyle = p.accent;
       drawTrackedText(
         ctx,
         payload.targetCompany.trim().toUpperCase(),
-        W - 86,
-        140,
+        W - 82,
+        130,
         3,
         "right",
       );
@@ -1836,36 +1840,36 @@ export async function renderDeckblattStudioPng(
     const nameSize = fitFontSize(
       ctx,
       safeName,
-      W - 172,
-      78,
-      48,
+      W - 164,
+      76,
+      46,
       "700",
       displayFont,
     );
     ctx.fillStyle = p.text;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "left";
-    ctx.fillText(safeName, 86, 248);
+    ctx.fillText(safeName, 82, 232);
 
     ctx.fillStyle = p.primary;
-    ctx.font = `500 32px ${bodyFont}`;
-    let hy = 312;
-    for (const line of wrapLines(ctx, payload.headline, W - 172, 2)) {
-      ctx.fillText(line, 86, hy);
-      hy += 44;
+    ctx.font = `500 31px ${bodyFont}`;
+    let hy = 292;
+    for (const line of wrapLines(ctx, payload.headline, W - 164, 2)) {
+      ctx.fillText(line, 82, hy);
+      hy += 42;
     }
 
     ctx.fillStyle = p.border;
-    ctx.fillRect(86, hy + 18, W - 172, 1.5);
+    ctx.fillRect(82, hy + 14, W - 164, 1.5);
 
-    // Editorial asymmetric spread: large portrait right, refined profile left
-    const spreadY = hy + 92;
-    const pW = 382;
-    const pH = template.photoShape === "circle" ? 382 : 496;
+    // Editorial asymmetric spread: HUGE gallery portrait right, refined profile left
+    const spreadY = hy + 68;
+    const pW = 476;
+    const pH = template.photoShape === "circle" ? 476 : 604;
     drawStudioPortrait(
       ctx,
       photoImg,
-      W - pW - 86,
+      W - pW - 82,
       spreadY,
       pW,
       pH,
@@ -1878,32 +1882,32 @@ export async function renderDeckblattStudioPng(
       p.primary,
     );
 
-    const leftW = W - pW - 236;
+    const leftW = W - pW - 220;
     ctx.fillStyle = p.accent;
     ctx.font = `700 16px ${bodyFont}`;
-    drawTrackedText(ctx, "PROFIL", 86, spreadY + 34, 4.5, "left");
+    drawTrackedText(ctx, "PROFIL", 82, spreadY + 34, 4.5, "left");
 
     ctx.fillStyle = p.text;
-    ctx.font = `400 25px ${bodyFont}`;
-    let ly = spreadY + 82;
+    ctx.font = `400 24px ${bodyFont}`;
+    let ly = spreadY + 80;
     for (const line of wrapLines(ctx, payload.tagline, leftW, 4)) {
-      ctx.fillText(line, 86, ly);
-      ly += 40;
+      ctx.fillText(line, 82, ly);
+      ly += 38;
     }
 
-    ly += 40;
+    ly += 38;
     ctx.fillStyle = p.primary;
     ctx.font = `700 16px ${bodyFont}`;
-    drawTrackedText(ctx, "STÄRKEN", 86, ly, 4.5, "left");
+    drawTrackedText(ctx, "STÄRKEN", 82, ly, 4.5, "left");
     ly += 46;
 
     for (const hl of payload.highlights.slice(0, 3)) {
       ctx.fillStyle = p.accent;
-      ctx.fillRect(86, ly - 15, 22, 3);
+      ctx.fillRect(82, ly - 15, 22, 3);
       ctx.fillStyle = p.text;
       ctx.font = `600 22px ${bodyFont}`;
       for (const l of wrapLines(ctx, hl, leftW - 36, 2)) {
-        ctx.fillText(l, 120, ly);
+        ctx.fillText(l, 116, ly);
         ly += 34;
       }
       ly += 22;
@@ -1911,10 +1915,10 @@ export async function renderDeckblattStudioPng(
 
     drawBottomExecutiveCard(
       ctx,
-      86,
-      H - 392,
-      W - 172,
-      306,
+      82,
+      H - 376,
+      W - 164,
+      296,
       contactItems,
       payload.anlagen,
       template,
@@ -1939,25 +1943,25 @@ export async function renderDeckblattStudioPng(
       initials,
     );
 
-    const lx = 140;
-    const lw = W - lx - 84;
+    const lx = 136;
+    const lw = W - lx - 82;
 
     ctx.fillStyle = p.accent;
     ctx.font = `700 17px ${bodyFont}`;
-    drawTrackedText(ctx, "BEWERBUNGSUNTERLAGEN", lx, 134, 5, "left");
+    drawTrackedText(ctx, "BEWERBUNGSUNTERLAGEN", lx, 118, 5, "left");
 
     const nameSize = fitFontSize(ctx, safeName, lw, 68, 44, "700", displayFont);
     ctx.fillStyle = p.text;
     ctx.font = `700 ${nameSize}px ${displayFont}`;
     ctx.textAlign = "left";
-    ctx.fillText(safeName, lx, 226);
+    ctx.fillText(safeName, lx, 206);
 
     ctx.fillStyle = p.primary;
-    ctx.font = `700 33px ${bodyFont}`;
-    let y = 290;
+    ctx.font = `700 32px ${bodyFont}`;
+    let y = 266;
     for (const line of wrapLines(ctx, payload.headline, lw, 2)) {
       ctx.fillText(line, lx, y);
-      y += 46;
+      y += 44;
     }
 
     if (payload.targetCompany.trim()) {
@@ -1965,18 +1969,18 @@ export async function renderDeckblattStudioPng(
       ctx.fillStyle = p.muted;
       ctx.font = `600 23px ${bodyFont}`;
       ctx.fillText(`Unternehmen: ${payload.targetCompany.trim()}`, lx, y);
-      y += 34;
+      y += 32;
     }
 
     ctx.fillStyle = p.accent;
-    ctx.fillRect(lx, y + 10, 128, 6);
+    ctx.fillRect(lx, y + 8, 128, 6);
     ctx.fillStyle = p.border;
-    ctx.fillRect(lx + 138, y + 12, lw - 138, 2);
+    ctx.fillRect(lx + 138, y + 10, lw - 138, 2);
 
-    // Middle split: studio portrait left + structured profile right
-    const midY = Math.max(y + 84, 500);
-    const pW = 346;
-    const pH = template.photoShape === "circle" ? 346 : 440;
+    // Middle split: large studio portrait left + structured profile right
+    const midY = Math.max(y + 62, 444);
+    const pW = 446;
+    const pH = template.photoShape === "circle" ? 446 : 562;
     drawStudioPortrait(
       ctx,
       photoImg,
@@ -1993,14 +1997,14 @@ export async function renderDeckblattStudioPng(
       p.primary,
     );
 
-    const infoX = lx + pW + 64;
-    const infoW = W - infoX - 84;
+    const infoX = lx + pW + 56;
+    const infoW = W - infoX - 82;
     ctx.fillStyle = p.muted;
-    ctx.font = `400 24px ${bodyFont}`;
-    let iy = midY + 40;
+    ctx.font = `400 23px ${bodyFont}`;
+    let iy = midY + 38;
     for (const line of wrapLines(ctx, payload.tagline, infoW, 4)) {
       ctx.fillText(line, infoX, iy);
-      iy += 36;
+      iy += 35;
     }
 
     iy += 34;
@@ -2031,9 +2035,9 @@ export async function renderDeckblattStudioPng(
     drawBottomExecutiveCard(
       ctx,
       lx,
-      H - 392,
+      H - 376,
       lw,
-      306,
+      296,
       contactItems,
       payload.anlagen,
       template,
