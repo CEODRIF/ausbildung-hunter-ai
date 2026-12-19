@@ -264,7 +264,7 @@ export async function authenticateMcpRequest(
       status: 401,
       code: "missing_token",
       message:
-        "Missing or malformed Bearer token. Create your personal MCP key at https://ausbildungsweg.net/settings/mcp and send it as `Authorization: Bearer aw_mcp_...`.",
+        "Missing or malformed Bearer token. Create your personal MCP key at https://ausbildungsweg.net/settings/profile#mcp and send it as `Authorization: Bearer aw_mcp_...`.",
     };
   }
 
@@ -308,7 +308,7 @@ export async function authenticateMcpRequest(
       ok: false,
       status: 401,
       code: "token_expired",
-      message: "This MCP token has expired. Create a new key at /settings/mcp.",
+      message: "This MCP token has expired. Create a new key at /settings/profile#mcp.",
     };
   }
 

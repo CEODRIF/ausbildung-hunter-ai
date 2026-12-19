@@ -146,7 +146,6 @@ const NAV_SECTIONS: NavSection[] = [
       // entry (/settings/usage) is no longer listed; the page itself remains
       // reachable by direct URL, as do the other /settings/* routes.
       { labelKey: "nav.billing", href: "/settings/billing", icon: "idCard" },
-      { labelKey: "nav.mcpConnect", href: "/settings/mcp", icon: "globe" },
     ],
   },
 ];
@@ -291,10 +290,6 @@ const PAGE_HEADINGS: Array<{ match: (pathname: string) => boolean; heading: Page
   {
     match: (p) => p === "/settings/billing" || p.startsWith("/settings/billing/"),
     heading: { titleKey: "pages.settingsBilling.title", subtitleKey: "pages.settingsBilling.subtitle" },
-  },
-  {
-    match: (p) => p === "/settings/mcp" || p.startsWith("/settings/mcp/"),
-    heading: { titleKey: "pages.settingsMcp.title", subtitleKey: "pages.settingsMcp.subtitle" },
   },
   {
     match: (p) => p === "/settings" || p.startsWith("/settings/"),

@@ -93,7 +93,7 @@ export async function GET(request: Request) {
         type: "oauth2+bearer",
         oauthMetadata: "/.well-known/oauth-protected-resource",
         header: "Authorization: Bearer aw_mcp_...",
-        manageKeysUrl: "/settings/mcp",
+        manageKeysUrl: "/settings/profile#mcp",
       },
     },
     { status: 200, headers: corsHeaders(request) },

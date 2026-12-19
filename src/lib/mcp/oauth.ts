@@ -289,7 +289,7 @@ export function buildProtectedResourceMetadata(origin: string) {
     scopes_supported: ["read", "write", "send"],
     bearer_methods_supported: ["header"],
     resource_name: "AusbildungsWeg MCP Server",
-    resource_documentation: `${origin}/settings/mcp`,
+    resource_documentation: `${origin}/settings/profile#mcp`,
   };
 }
 
@@ -305,6 +305,6 @@ export function buildAuthorizationServerMetadata(origin: string) {
     token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
     code_challenge_methods_supported: ["S256"],
     scopes_supported: ["read", "write", "send"],
-    service_documentation: `${origin}/settings/mcp`,
+    service_documentation: `${origin}/settings/profile#mcp`,
   };
 }

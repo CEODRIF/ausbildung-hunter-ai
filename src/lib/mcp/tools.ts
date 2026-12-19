@@ -835,7 +835,7 @@ export async function executeMcpTool(
   if (!hasMcpScope(auth.scopes, def.scope)) {
     return errResult(
       "insufficient_scope",
-      `This MCP key does not have '${def.scope}' permission. Create a key with '${def.scope}' scope at /settings/mcp.`,
+      `This MCP key does not have '${def.scope}' permission. Create a key with '${def.scope}' scope at /settings/profile#mcp.`,
     );
   }
 

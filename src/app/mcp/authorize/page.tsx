@@ -40,10 +40,10 @@ export default async function McpAuthorizePage({
           <p className="text-xs leading-5 text-muted">{clientCheck.message}</p>
           <div className="pt-2">
             <Link
-              href="/settings/mcp"
+              href="/settings/profile#mcp"
               className="inline-flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-xs font-bold text-white"
             >
-              Open MCP Settings
+              Open Profile AI Settings
             </Link>
           </div>
         </Card>

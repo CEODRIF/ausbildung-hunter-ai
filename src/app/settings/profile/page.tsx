@@ -11,9 +11,11 @@ import { GlassCard } from "@/components/ui/surfaces";
 import { Icon, type IconName } from "@/components/icon";
 import { ApplicantProfileForm } from "@/components/applicant-profile-form";
 import { ProfileAvatarEditor } from "@/components/profile-avatar-editor";
+import { ProfileMcpCard } from "@/components/profile-mcp-card";
 import { ProfileNameEditor } from "@/components/profile-name-editor";
 import { ProfilePasswordCard } from "@/components/profile-password-card";
 import { UserAvatar } from "@/components/user-avatar";
+import { resolveAppOrigin } from "@/lib/auto-bewerb/background-drain";
 import { getUsageSnapshot } from "@/lib/email-campaigns";
 import {
   hasApplicantProfileColumns,
@@ -415,6 +417,35 @@ export default async function ProfileSettingsPage() {
               />
             </div>
           </GlassCard>
+
+          {/* --------------------------------------- AI / MCP connection */}
+          <div id="mcp" className="scroll-mt-24 xl:col-span-2">
+            <GlassCard
+              variant="surface"
+              as="section"
+              className="overflow-hidden"
+              aria-label={t("pages.settingsMcp.title")}
+            >
+              <div className="flex items-center gap-3.5 border-b border-line px-5 py-5 sm:px-6">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-ai-soft text-ai">
+                  <Icon name="globe" size={19} />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-bold tracking-tight text-ink">
+                    {t("pages.settingsMcp.title")}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {t("pages.settingsMcp.subtitle")}
+                  </p>
+                </div>
+              </div>
+              <div className="px-5 py-5 sm:px-6">
+                <ProfileMcpCard
+                  mcpEndpoint={`${(resolveAppOrigin() ?? "https://ausbildungsweg.net").replace(/\/+$/, "")}/api/mcp`}
+                />
+              </div>
+            </GlassCard>
+          </div>
         </div>
 
         {/* ----------------------------------------------- social media */}

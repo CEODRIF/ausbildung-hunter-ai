@@ -28,7 +28,6 @@ const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/dashboard/cover-letter", labelKey: "nav.coverLetter", icon: "edit" },
   { href: "/dashboard/deckblatt", labelKey: "nav.deckblattStudio", icon: "spark" },
   { href: "/settings/billing", labelKey: "nav.billing", icon: "idCard" },
-  { href: "/settings/mcp", labelKey: "nav.mcpConnect", icon: "globe" },
 ];
 
 function LogoutSubmitButton({
