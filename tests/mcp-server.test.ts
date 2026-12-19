@@ -213,3 +213,113 @@ describe("MCP Streamable HTTP JSON-RPC 2.0 protocol", () => {
     expect(invalid?.error?.code).toBe(-32600);
   });
 });
+
+describe("MCP OAuth 2.1 + PKCE + RFC 9728/8414/7591 discovery", () => {
+  it("validates OAuth redirect URIs (HTTPS + localhost only, no fragments)", async () => {
+    const { isAllowedOAuthRedirectUri } = await import("@/lib/mcp/oauth");
+    expect(isAllowedOAuthRedirectUri("https://claude.ai/api/mcp/auth_callback")).toBe(true);
+    expect(isAllowedOAuthRedirectUri("https://chatgpt.com/connector_platform_oauth_redirect")).toBe(true);
+    expect(isAllowedOAuthRedirectUri("http://localhost:6274/oauth/callback")).toBe(true);
+    expect(isAllowedOAuthRedirectUri("http://127.0.0.1:8787/cb")).toBe(true);
+    expect(isAllowedOAuthRedirectUri("http://evil.example/cb")).toBe(false);
+    expect(isAllowedOAuthRedirectUri("https://claude.ai/cb#frag")).toBe(false);
+    expect(isAllowedOAuthRedirectUri("javascript:alert(1)")).toBe(false);
+  });
+
+  it("issues and verifies signed RFC 7591 dynamic client IDs and rejects tampered/unregistered redirects", async () => {
+    const { issueDynamicClientId, resolveOAuthClient } = await import("@/lib/mcp/oauth");
+    const issued = issueDynamicClientId({
+      clientName: "Claude",
+      redirectUris: ["https://claude.ai/api/mcp/auth_callback"],
+    });
+    expect(issued.clientId.startsWith("aw_client_")).toBe(true);
+
+    const ok = resolveOAuthClient(issued.clientId, "https://claude.ai/api/mcp/auth_callback");
+    expect(ok).toEqual({ ok: true, clientName: "Claude" });
+
+    const wrongRedirect = resolveOAuthClient(issued.clientId, "https://evil.example/steal");
+    expect(wrongRedirect.ok).toBe(false);
+
+    const tampered = resolveOAuthClient(`${issued.clientId}x`, "https://claude.ai/api/mcp/auth_callback");
+    expect(tampered.ok).toBe(false);
+  });
+
+  it("binds authorization codes to PKCE S256, client_id, and redirect_uri", async () => {
+    const { createHash } = await import("node:crypto");
+    const { issueAuthorizationCode, verifyAuthorizationCode } = await import("@/lib/mcp/oauth");
+
+    const codeVerifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-ausbildungsweg-pkce";
+    const codeChallenge = createHash("sha256").update(codeVerifier, "ascii").digest("base64url");
+    const code = issueAuthorizationCode({
+      userId: "user-42",
+      clientId: "aw_client_test",
+      clientName: "Claude",
+      redirectUri: "https://claude.ai/api/mcp/auth_callback",
+      codeChallenge,
+      scopes: ["read", "write", "send"],
+    });
+
+    const valid = verifyAuthorizationCode({
+      code,
+      clientId: "aw_client_test",
+      redirectUri: "https://claude.ai/api/mcp/auth_callback",
+      codeVerifier,
+    });
+    expect(valid).toEqual({
+      ok: true,
+      userId: "user-42",
+      clientName: "Claude",
+      scopes: ["read", "write", "send"],
+    });
+
+    // Wrong PKCE verifier fails
+    expect(
+      verifyAuthorizationCode({
+        code,
+        clientId: "aw_client_test",
+        redirectUri: "https://claude.ai/api/mcp/auth_callback",
+        codeVerifier: "wrong-verifier-value-that-is-at-least-43-characters-long-12345",
+      }).ok,
+    ).toBe(false);
+
+    // Mismatched redirect_uri fails
+    expect(
+      verifyAuthorizationCode({
+        code,
+        clientId: "aw_client_test",
+        redirectUri: "https://evil.example/cb",
+        codeVerifier,
+      }).ok,
+    ).toBe(false);
+
+    // Mismatched client_id fails
+    expect(
+      verifyAuthorizationCode({
+        code,
+        clientId: "different-client",
+        redirectUri: "https://claude.ai/api/mcp/auth_callback",
+        codeVerifier,
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("builds RFC 9728 & RFC 8414 metadata and exempts /api/mcp/oauth/* from cookie CSRF", async () => {
+    const {
+      buildProtectedResourceMetadata,
+      buildAuthorizationServerMetadata,
+    } = await import("@/lib/mcp/oauth");
+    const prm = buildProtectedResourceMetadata("https://ausbildungsweg.net");
+    expect(prm.resource).toBe("https://ausbildungsweg.net/api/mcp");
+    expect(prm.authorization_servers).toEqual(["https://ausbildungsweg.net"]);
+
+    const asm = buildAuthorizationServerMetadata("https://ausbildungsweg.net");
+    expect(asm.authorization_endpoint).toBe("https://ausbildungsweg.net/mcp/authorize");
+    expect(asm.token_endpoint).toBe("https://ausbildungsweg.net/api/mcp/oauth/token");
+    expect(asm.registration_endpoint).toBe("https://ausbildungsweg.net/api/mcp/oauth/register");
+    expect(asm.code_challenge_methods_supported).toEqual(["S256"]);
+
+    expect(isCsrfExemptApiPath("/api/mcp/oauth/register")).toBe(true);
+    expect(isCsrfExemptApiPath("/api/mcp/oauth/token")).toBe(true);
+  });
+});
+

@@ -141,22 +141,22 @@ const COPY = {
     apps: {
       claude: {
         name: "Claude",
-        tag: "الأشهر · ويب وسطح مكتب",
-        desc: "اربط حسابك مباشرة في إعدادات Claude Connectors أو Claude Desktop.",
+        tag: "ربط تلقائي بنقرة (OAuth)",
+        desc: "الصق رابط السيرفر فقط داخل Claude Connectors وستفتح صفحة تسجيل الدخول والموافقة تلقائياً بدون مفتاح يدوي.",
         cta: "فتح Claude Connectors",
         steps: [
-          "اضغط «فتح Claude Connectors» ثم اختر Add custom connector.",
-          "الصق رابط السيرفر ومفتاحك الخاص في خانة Authorization.",
+          "اضغط «نسخ رابط السيرفر» ثم افتح Claude Connectors → Add custom connector.",
+          "الصق الرابط واضغط Connect — ستفتح صفحة AusbildungsWeg لتسجيل الدخول والموافقة تلقائياً!",
         ],
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "ويب وتطبيق",
-        desc: "أضف AusbildungsWeg كـ MCP Connector داخل إعدادات ChatGPT.",
+        tag: "ربط تلقائي بنقرة (OAuth)",
+        desc: "أضف AusbildungsWeg كـ MCP Connector في ChatGPT وسيربط حسابك تلقائياً عبر صفحة الموافقة.",
         cta: "فتح إعدادات ChatGPT",
         steps: [
-          "اضغط «فتح إعدادات ChatGPT» → Apps & Connectors → Create.",
-          "الصق رابط السيرفر واضبط المصادقة بـ Bearer Token (مفتاحك).",
+          "اضغط «نسخ رابط السيرفر» ثم افتح ChatGPT → Apps & Connectors → Create.",
+          "الصق الرابط واضغط Connect لتسجيل الدخول والموافقة تلقائياً (أو استخدم Bearer Token).",
         ],
       },
       cursor: {
@@ -254,22 +254,22 @@ const COPY = {
     apps: {
       claude: {
         name: "Claude",
-        tag: "Beliebt · Web & Desktop",
-        desc: "Direkt über Claude Connectors oder Claude Desktop verbinden.",
+        tag: "1-Klick-Login (OAuth)",
+        desc: "Füge einfach die Server-URL in Claude Connectors ein — Login & Freigabe öffnen sich automatisch.",
         cta: "Claude Connectors öffnen",
         steps: [
-          "Klicke auf «Claude Connectors öffnen» → Add custom connector.",
-          "Server-URL und Bearer-Token einfügen.",
+          "«Server-URL kopieren» klicken und Claude Connectors → Add custom connector öffnen.",
+          "URL einfügen und «Connect» klicken — dein AusbildungsWeg-Login öffnet sich automatisch!",
         ],
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "Web & App",
-        desc: "AusbildungsWeg als MCP-Connector in den ChatGPT-Einstellungen hinzufügen.",
+        tag: "1-Klick-Login (OAuth)",
+        desc: "AusbildungsWeg als MCP-Connector in ChatGPT hinzufügen — automatische OAuth-Anmeldung.",
         cta: "ChatGPT-Einstellungen öffnen",
         steps: [
-          "Klicke auf «ChatGPT-Einstellungen öffnen» → Connectors → Create.",
-          "Server-URL eintragen und Bearer-Token hinterlegen.",
+          "«Server-URL kopieren» klicken und ChatGPT → Apps & Connectors → Create öffnen.",
+          "URL einfügen und «Connect» klicken (OAuth-Login öffnet automatisch, oder Bearer-Token nutzen).",
         ],
       },
       cursor: {
@@ -367,22 +367,22 @@ const COPY = {
     apps: {
       claude: {
         name: "Claude",
-        tag: "Popular · Web & Desktop",
-        desc: "Connect directly in Claude Connectors or Claude Desktop.",
+        tag: "1-Click OAuth Connect",
+        desc: "Just paste the Server URL in Claude Connectors — sign-in & approval opens automatically.",
         cta: "Open Claude Connectors",
         steps: [
-          "Click «Open Claude Connectors» → Add custom connector.",
-          "Paste the Server URL and Bearer token.",
+          "Click «Copy Server URL», then open Claude Connectors → Add custom connector.",
+          "Paste the URL and click Connect — AusbildungsWeg sign-in & approval opens automatically!",
         ],
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "Web & App",
-        desc: "Add AusbildungsWeg as an MCP Connector in ChatGPT settings.",
+        tag: "1-Click OAuth Connect",
+        desc: "Add AusbildungsWeg as an MCP Connector in ChatGPT with automatic OAuth sign-in.",
         cta: "Open ChatGPT Settings",
         steps: [
-          "Click «Open ChatGPT Settings» → Apps & Connectors → Create.",
-          "Paste the Server URL and Bearer token.",
+          "Click «Copy Server URL», then open ChatGPT → Apps & Connectors → Create.",
+          "Paste the URL and click Connect to authorize automatically (or use a Bearer token).",
         ],
       },
       cursor: {
@@ -480,22 +480,22 @@ const COPY = {
     apps: {
       claude: {
         name: "Claude",
-        tag: "Populaire · Web & Desktop",
-        desc: "Connectez-vous via Claude Connectors ou Claude Desktop.",
+        tag: "Connexion auto (OAuth)",
+        desc: "Collez simplement l'URL dans Claude Connectors — la page de connexion et d'accord s'ouvre automatiquement.",
         cta: "Ouvrir Claude Connectors",
         steps: [
-          "Cliquez sur «Ouvrir Claude Connectors» → Add custom connector.",
-          "Collez l'URL du serveur et votre clé Bearer.",
+          "Cliquez sur «Copier l'URL», puis ouvrez Claude Connectors → Add custom connector.",
+          "Collez l'URL et cliquez sur Connect — la page AusbildungsWeg s'ouvre automatiquement !",
         ],
       },
       chatgpt: {
         name: "ChatGPT",
-        tag: "Web & App",
-        desc: "Ajoutez AusbildungsWeg comme connecteur MCP dans ChatGPT.",
+        tag: "Connexion auto (OAuth)",
+        desc: "Ajoutez AusbildungsWeg comme connecteur MCP dans ChatGPT avec connexion OAuth automatique.",
         cta: "Ouvrir les réglages ChatGPT",
         steps: [
-          "Cliquez sur «Ouvrir les réglages ChatGPT» → Connectors → Create.",
-          "Collez l'URL du serveur et le jeton Bearer.",
+          "Cliquez sur «Copier l'URL», puis ouvrez ChatGPT → Apps & Connectors → Create.",
+          "Collez l'URL et cliquez sur Connect pour autoriser automatiquement (ou utilisez un Bearer Token).",
         ],
       },
       cursor: {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { authenticateMcpRequest } from "@/lib/mcp/tokens";
+import { getMcpPublicOrigin } from "@/lib/mcp/oauth";
 import {
   MCP_DEFAULT_PROTOCOL_VERSION,
   MCP_SERVER_INFO,
@@ -22,10 +23,15 @@ function corsHeaders(request: Request): Record<string, string> {
     "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
     "access-control-allow-headers":
       "Content-Type, Authorization, X-API-Key, Accept, Mcp-Session-Id, MCP-Protocol-Version",
-    "access-control-expose-headers": "Mcp-Session-Id, MCP-Protocol-Version",
+    "access-control-expose-headers": "Mcp-Session-Id, MCP-Protocol-Version, WWW-Authenticate",
     "cache-control": "no-store",
     vary: "Origin, Accept",
   };
+}
+
+function wwwAuthenticateHeader(request: Request): string {
+  const origin = getMcpPublicOrigin(request);
+  return `Bearer realm="ausbildungsweg-mcp", resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="read write send"`;
 }
 
 /**
@@ -39,14 +45,31 @@ export async function OPTIONS(request: Request) {
 }
 
 /**
- * GET /api/mcp — Server discovery info (never leaks user data without auth).
- * If an MCP client opens a Streamable HTTP GET with `Accept: text/event-stream`
- * and valid auth, we return 405 per Streamable HTTP spec for stateless servers
- * so the client stays on standard POST requests without hanging serverless workers.
+ * GET /api/mcp — Server discovery info.
+ * If an MCP client probes via `Accept: text/event-stream`:
+ *  - without valid auth → 401 + RFC 9728 `WWW-Authenticate` so Claude/ChatGPT
+ *    immediately discover OAuth 2.1;
+ *  - with valid auth → 405 per Streamable HTTP spec for stateless servers.
  */
 export async function GET(request: Request) {
   const accept = request.headers.get("accept") ?? "";
-  if (accept.includes("text/event-stream") && request.headers.has("authorization")) {
+  if (accept.includes("text/event-stream")) {
+    if (!request.headers.has("authorization") && !request.headers.has("x-api-key")) {
+      return NextResponse.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32001, message: "Authentication required." },
+        },
+        {
+          status: 401,
+          headers: {
+            ...corsHeaders(request),
+            "www-authenticate": wwwAuthenticateHeader(request),
+          },
+        },
+      );
+    }
     return NextResponse.json(
       {
         jsonrpc: "2.0",
@@ -67,7 +90,8 @@ export async function GET(request: Request) {
       transport: "streamable-http",
       endpoint: "/api/mcp",
       authentication: {
-        type: "bearer",
+        type: "oauth2+bearer",
+        oauthMetadata: "/.well-known/oauth-protected-resource",
         header: "Authorization: Bearer aw_mcp_...",
         manageKeysUrl: "/settings/mcp",
       },
@@ -109,7 +133,7 @@ export async function POST(request: Request) {
         status: auth.status,
         headers: {
           ...headers,
-          "www-authenticate": 'Bearer realm="ausbildungsweg-mcp"',
+          "www-authenticate": wwwAuthenticateHeader(request),
         },
       },
     );
