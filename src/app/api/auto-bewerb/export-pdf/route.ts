@@ -130,13 +130,23 @@ export async function GET(request: Request) {
       );
     }
     const extract = bundle.company.ad_extracted;
-    // Letterhead facts from the account profile (profiles is keyed by `id`).
-    const { data: prof } = await createAdminClient()
-      .from("profiles")
-      .select("full_name, email, phone, street, postal_code, city, country")
-      .eq("id", user.id)
-      .maybeSingle();
+    const admin = createAdminClient();
+    const [{ data: prof }, { data: abProf }] = await Promise.all([
+      admin
+        .from("profiles")
+        .select("full_name, email, phone, street, postal_code, city, country")
+        .eq("id", user.id)
+        .maybeSingle(),
+      admin
+        .from("auto_bewerb_profiles")
+        .select("extracted")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
     const pr = (prof ?? {}) as Record<string, string | null | undefined>;
+    const rawGender = (abProf as { extracted?: { candidate?: { gender?: unknown } } } | null)
+      ?.extracted?.candidate?.gender;
+    const applicantGender = rawGender === "male" || rawGender === "female" ? rawGender : null;
     // The genuine uploaded signature (if any) — embedded into the PDF between
     // the closing and the verified name. The preview and the export render
     // the SAME bytes (same renderer call).
@@ -150,7 +160,7 @@ export async function GET(request: Request) {
       adRaw: bundle.company.ad_raw,
     });
     const cleanSubject =
-      buildCoverLetterSubject({ extract, applicationMode: letterMode }) ||
+      buildCoverLetterSubject({ extract, applicationMode: letterMode, gender: applicantGender }) ||
       (isJobLetter ? `Bewerbung als ${fallbackRole}` : "Bewerbung um einen Ausbildungsplatz");
     const polishedText = polishGermanCoverLetter(letter.data.text, {
       applicationMode: letterMode,

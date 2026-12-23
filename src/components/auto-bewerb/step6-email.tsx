@@ -33,6 +33,7 @@ import {
   applySubjectAntiFingerprintVariation,
   selectAutoVariedTemplateForCompany,
 } from "@/lib/auto-bewerb/deliverability";
+import { cleanRoleTitle } from "@/lib/auto-bewerb/letter-fallback";
 import { sanitizeEmailHtml } from "@/lib/email-sanitize";
 import { saveEmailSettingsAction, saveEmailTemplateAction } from "@/app/auto-bewerb/actions";
 import { EmailRichEditor } from "./email-rich-editor";
@@ -306,12 +307,21 @@ export function Step6Email() {
     previewCompany?.company.recipient_email,
     previewCompany?.company.ad_extracted,
   );
+  const applicantGender = ws.profile?.extracted?.candidate?.gender ?? null;
+  const rawPreviewPosition = String(
+    previewCompany?.company.ad_extracted?.jobTitle ||
+      previewCompany?.company.ad_extracted?.occupation ||
+      "",
+  ).trim();
   const previewValues = {
     candidate_name: ws.candidateName,
     contact_person: String(previewCompany?.company.ad_extracted?.contactPerson ?? "").trim(),
-    company_name: String(previewCompany?.company.ad_extracted?.company || previewCompany?.company.company || "").trim(),
+    company_name: String(previewCompany?.company.ad_extracted?.company || previewCompany?.company.company || "")
+      .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim(),
     greeting: buildAutoBewerbGreeting(previewCompany?.company.ad_extracted?.contactPerson),
-    position: String(previewCompany?.company.ad_extracted?.jobTitle || previewCompany?.company.ad_extracted?.occupation || "").trim(),
+    position: rawPreviewPosition ? cleanRoleTitle(rawPreviewPosition, applicantGender) : "",
   };
   const escapePreviewHtml = (value: string) =>
     value

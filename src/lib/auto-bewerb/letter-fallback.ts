@@ -34,11 +34,205 @@ export interface DeterministicLetterInput {
   applyingFromAbroad?: boolean;
 }
 
+export type ApplicantGender = "male" | "female" | null | undefined;
+
+const UMLAUT_FOLD = (s: string) =>
+  s.toLowerCase().replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u");
+
+/** Common German Ausbildung & Arbeit single-gender occupation pairs [male, female]. */
+const SINGLE_GENDER_ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ["Medizinischer Fachangestellter", "Medizinische Fachangestellte"],
+  ["Zahnmedizinischer Fachangestellter", "Zahnmedizinische Fachangestellte"],
+  ["Tiermedizinischer Fachangestellter", "Tiermedizinische Fachangestellte"],
+  ["Steuerfachangestellter", "Steuerfachangestellte"],
+  ["Rechtsanwaltsfachangestellter", "Rechtsanwaltsfachangestellte"],
+  ["Verwaltungsfachangestellter", "Verwaltungsfachangestellte"],
+  ["Sozialversicherungsfachangestellter", "Sozialversicherungsfachangestellte"],
+  ["Kfz-Mechatroniker", "Kfz-Mechatronikerin"],
+  ["Kraftfahrzeugmechatroniker", "Kraftfahrzeugmechatronikerin"],
+  ["Anlagenmechaniker", "Anlagenmechanikerin"],
+  ["Industriemechaniker", "Industriemechanikerin"],
+  ["Zerspanungsmechaniker", "Zerspanungsmechanikerin"],
+  ["Konstruktionsmechaniker", "Konstruktionsmechanikerin"],
+  ["Feinwerkmechaniker", "Feinwerkmechanikerin"],
+  ["Mechatroniker", "Mechatronikerin"],
+  ["Mechaniker", "Mechanikerin"],
+  ["Elektroniker", "Elektronikerin"],
+  ["Elektriker", "Elektrikerin"],
+  ["Fachinformatiker", "Fachinformatikerin"],
+  ["Softwareentwickler", "Softwareentwicklerin"],
+  ["Webentwickler", "Webentwicklerin"],
+  ["Altenpfleger", "Altenpflegerin"],
+  ["Krankenpfleger", "Krankenpflegerin"],
+  ["Gesundheits- und Krankenpfleger", "Gesundheits- und Krankenpflegerin"],
+  ["Pflegehelfer", "Pflegehelferin"],
+  ["Erzieher", "Erzieherin"],
+  ["Verkäufer", "Verkäuferin"],
+  ["Bäcker", "Bäckerin"],
+  ["Konditor", "Konditorin"],
+  ["Friseur", "Friseurin"],
+  ["Koch", "Köchin"],
+  ["Arzt", "Ärztin"],
+  ["Tischler", "Tischlerin"],
+  ["Schreiner", "Schreinerin"],
+  ["Maler", "Malerin"],
+  ["Lackierer", "Lackiererin"],
+  ["Maurer", "Maurerin"],
+  ["Dachdecker", "Dachdeckerin"],
+  ["Fliesenleger", "Fliesenlegerin"],
+  ["Gärtner", "Gärtnerin"],
+  ["Fachlagerist", "Fachlageristin"],
+  ["Lagerist", "Lageristin"],
+  ["Berufskraftfahrer", "Berufskraftfahrerin"],
+  ["Sachbearbeiter", "Sachbearbeiterin"],
+  ["Mitarbeiter", "Mitarbeiterin"],
+  ["Ingenieur", "Ingenieurin"],
+  ["Techniker", "Technikerin"],
+  ["Assistent", "Assistentin"],
+  ["Helfer", "Helferin"],
+];
+
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isFeminineCounterpartOf(masc: string, fem: string): boolean {
+  if (!/in$/i.test(fem) || fem.length <= 3) return false;
+  const femStem = UMLAUT_FOLD(fem.slice(0, -2));
+  const mascFold = UMLAUT_FOLD(masc);
+  return femStem === mascFold || femStem === mascFold.replace(/e$/, "");
+}
+
+/**
+ * Resolve dual-gender and single-gender German job titles strictly to the
+ * applicant's gender from Step 1 (e.g. "Pflegefachfrau / Pflegefachmann" →
+ * "Pflegefachfrau" for female, "Pflegefachmann" for male; "Kaufmann/-frau" →
+ * "Kauffrau" / "Kaufmann"; "Koch / Köchin" → "Köchin" / "Koch").
+ * Preserves non-gender specialty slashes (e.g. "Anwendungsentwicklung /
+ * Systemintegration") and returns the input unchanged when gender is unset.
+ */
+export function applyApplicantGenderToRole(
+  role: string,
+  gender?: ApplicantGender,
+): string {
+  if (gender !== "male" && gender !== "female") return role;
+  let out = role;
+
+  // 1. Abbreviated -mann/-frau & -frau/-mann compounds (e.g. "Kaufmann/-frau", "Pflegefachfrau / -mann")
+  out = out.replace(
+    /(\p{L}+?)mann\s*\/\s*-?\s*frau\b/giu,
+    (_, stem: string) => `${stem}${gender === "female" ? "frau" : "mann"}`,
+  );
+  out = out.replace(
+    /(\p{L}+?)frau\s*\/\s*-?\s*mann\b/giu,
+    (_, stem: string) => `${stem}${gender === "female" ? "frau" : "mann"}`,
+  );
+
+  // 2. Full-word -mann / -frau & -frau / -mann pairs (e.g. "Pflegefachfrau / Pflegefachmann")
+  out = out.replace(
+    /(\p{L}+?)mann\s*\/\s*(\p{L}+?)frau\b/giu,
+    (full, s1: string, s2: string) =>
+      s1.toLowerCase() === s2.toLowerCase()
+        ? gender === "female"
+          ? `${s2}frau`
+          : `${s1}mann`
+        : full,
+  );
+  out = out.replace(
+    /(\p{L}+?)frau\s*\/\s*(\p{L}+?)mann\b/giu,
+    (full, s1: string, s2: string) =>
+      s1.toLowerCase() === s2.toLowerCase()
+        ? gender === "female"
+          ? `${s1}frau`
+          : `${s2}mann`
+        : full,
+  );
+
+  // 3. Two-word gendered adjective+noun pairs (e.g. "Medizinische Fachangestellte / Medizinischer Fachangestellter")
+  out = out.replace(
+    /([\p{L}-]+e)r\s+([\p{L}-]+e)r\s*\/\s*([\p{L}-]+e)\s+([\p{L}-]+e)\b/giu,
+    (full, a1: string, a2: string, b1: string, b2: string) =>
+      a1.toLowerCase() === b1.toLowerCase() && a2.toLowerCase() === b2.toLowerCase()
+        ? gender === "female"
+          ? `${b1} ${b2}`
+          : `${a1}r ${a2}r`
+        : full,
+  );
+  out = out.replace(
+    /([\p{L}-]+e)\s+([\p{L}-]+e)\s*\/\s*([\p{L}-]+e)r\s+([\p{L}-]+e)r\b/giu,
+    (full, a1: string, a2: string, b1: string, b2: string) =>
+      a1.toLowerCase() === b1.toLowerCase() && a2.toLowerCase() === b2.toLowerCase()
+        ? gender === "female"
+          ? `${a1} ${a2}`
+          : `${b1}r ${b2}r`
+        : full,
+  );
+
+  // 4. Full-word masculine / feminine pairs ("Koch / Köchin", "Fachinformatiker / Fachinformatikerin",
+  //    "Angestellte / Angestellter", in either order) — leaves specialty slashes untouched!
+  out = out.replace(
+    /([\p{L}-]{3,})\s*\/\s*([\p{L}-]{3,})/gu,
+    (full, a: string, b: string) => {
+      if (isFeminineCounterpartOf(a, b)) return gender === "female" ? b : a;
+      if (isFeminineCounterpartOf(b, a)) return gender === "female" ? a : b;
+      if (a.toLowerCase() === `${b.toLowerCase()}r`) return gender === "female" ? b : a;
+      if (b.toLowerCase() === `${a.toLowerCase()}r`) return gender === "female" ? a : b;
+      return full;
+    },
+  );
+
+  // 5. Compact gender notations: "Medizinische/r", "Fachinformatiker/in", "*in", ":in", "(in)", Binnen-I
+  out = out.replace(
+    /(\p{L}+)e\s*\/\s*r\b/gu,
+    (_, stem: string) => (gender === "female" ? `${stem}e` : `${stem}er`),
+  );
+  out = out.replace(
+    /([\p{L}-]{3,}?)(?:\/-?|\s*\/\s*-|[*_:])in\b/giu,
+    (_, stem: string) => {
+      if (gender === "male") return stem;
+      if (/^koch$/i.test(stem)) return stem[0] === "K" ? "Köchin" : "köchin";
+      if (/^arzt$/i.test(stem)) return stem[0] === "A" ? "Ärztin" : "ärztin";
+      return `${stem}in`;
+    },
+  );
+  out = out.replace(
+    /([\p{L}-]{3,}?)\(in\)\b/giu,
+    (_, stem: string) => (gender === "female" ? `${stem}in` : stem),
+  );
+  out = out.replace(
+    /([\p{L}-]{3,}?)In\b/gu,
+    (_, stem: string) => (gender === "female" ? `${stem}in` : stem),
+  );
+
+  // 6. Single-gender harmonization:
+  //    a) -fachmann <-> -fachfrau, -kaufmann <-> -kauffrau
+  if (gender === "female") {
+    out = out.replace(/(\p{L}*(?:fach|kauf))mann\b/giu, "$1frau");
+  } else {
+    out = out.replace(/(\p{L}*(?:fach|kauf))frau\b/giu, "$1mann");
+  }
+
+  //    b) Curated single-gender German occupation pairs (only whole-word matches)
+  for (const [masc, fem] of SINGLE_GENDER_ROLE_PAIRS) {
+    const source = gender === "female" ? masc : fem;
+    const target = gender === "female" ? fem : masc;
+    const re = new RegExp(`(?<!\\p{L})${escapeRegExpLiteral(source)}(?!\\p{L})`, "gu");
+    out = out.replace(re, target);
+  }
+
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
 /** Clean noisy job-board decorators (e.g. "Koch/ Köchin (m/w/d) - Ausbildung 2026",
- *  "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich"). */
-export function cleanRoleTitle(raw: string): string {
+ *  "***Ausbildung 2027 zum ... (m/w/d) ***Praktikum möglich", emojis like 👍)
+ *  and optionally inflect dual-gender / single-gender German titles to match
+ *  the applicant's gender from Step 1. */
+export function cleanRoleTitle(raw: string, gender?: ApplicantGender): string {
   let s = (raw ?? "")
-    .replace(/\*+/g, " ")
+    // Strip stray emojis & pictographs scraped from job ads (e.g. 👍, 🔥, ⭐)
+    .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
+    // Strip decorative stars (e.g. "***Ausbildung***") while preserving single German gender-star "*in"
+    .replace(/\*{2,}|(?<!\p{L})\*|\*(?!in\b)/giu, " ")
     // Gender markers in parentheses/brackets or standalone at end
     .replace(
       /\s*[\(\[](?:m\s*\/\s*w\s*\/\s*d(?:\s*\/\s*x)?|w\s*\/\s*m\s*\/\s*d(?:\s*\/\s*x)?|d\s*\/\s*m\s*\/\s*w|d\s*\/\s*w\s*\/\s*m|m\s*\/\s*d\s*\/\s*w|m\s*\/\s*w\s*\/\s*div\.?|w\s*\/\s*m\s*\/\s*div\.?|m\s*\/\s*f\s*\/\s*d|m\s*\/\s*w\s*\/\s*x|w\s*\/\s*m\s*\/\s*x|gn|all\s+genders|divers)[\)\]]/gi,
@@ -63,20 +257,22 @@ export function cleanRoleTitle(raw: string): string {
     )
     // Trailing standalone year or year range (e.g. "- 2026", "2026/2027")
     .replace(/(?:\s*[-–—|,]\s*|\s+)20\d{2}(?:\s*\/\s*20?\d{2})?\s*$/g, "")
-    // Normalize asymmetrical slash spacing: "Koch/ Köchin" or "Koch/Köchin" → "Koch / Köchin"
-    .replace(/\s*\/\s*/g, " / ")
+    // Normalize asymmetrical slash spacing between full words ("Koch/ Köchin" → "Koch / Köchin")
+    // while keeping compact gender suffixes like "Medizinische/r" and "Fachinformatiker/in" intact.
+    .replace(/(?<=\p{L}{2,})\s*\/\s*(?!in\b)(?=-?\p{L}{2,})/gu, " / ")
     .replace(/\s{2,}/g, " ")
     .trim()
     .replace(/^[\s\-–—|:,;/]+|[\s\-–—|:,;/]+$/g, "")
     .trim();
   if (!s) {
     s = (raw ?? "")
+      .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
       .replace(/\*+/g, "")
-      .replace(/\s*\/\s*/g, " / ")
+      .replace(/(?<=\p{L}{2,})\s*\/\s*(?!in\b)(?=-?\p{L}{2,})/gu, " / ")
       .replace(/\s{2,}/g, " ")
       .trim();
   }
-  return s;
+  return applyApplicantGenderToRole(s, gender);
 }
 
 const GENERIC_CONTACT_WORDS = new Set([
@@ -237,12 +433,13 @@ export function detectLetterApplicationMode(
 export function buildCoverLetterSubject(opts: {
   extract?: Partial<AdExtract> | null;
   applicationMode: "ausbildung" | "arbeit";
+  gender?: ApplicantGender;
 }): string {
   const rawTitle = (opts.extract?.jobTitle ?? "").trim();
   const rawOcc = (opts.extract?.occupation ?? "").trim();
-  let role = cleanRoleTitle(rawTitle);
+  let role = cleanRoleTitle(rawTitle, opts.gender);
   if (!role || /^ausbildung(?:splatz)?$/i.test(role)) {
-    role = cleanRoleTitle(rawOcc);
+    role = cleanRoleTitle(rawOcc, opts.gender);
   }
   if (/^ausbildung(?:splatz)?$/i.test(role)) {
     role = "";
@@ -475,7 +672,7 @@ export function buildDeterministicTemplateLetter(
 ): string {
   const { template, extract, analysis, profile, candidateName } = input;
   const targetRole =
-    cleanRoleTitle(extract.occupation || extract.jobTitle) ||
+    cleanRoleTitle(extract.occupation || extract.jobTitle, profile.candidate?.gender) ||
     template.profession;
   const companyName = (extract.company ?? "").trim();
   const startDate = (extract.startDate ?? "").trim() || "zum nächstmöglichen Termin";

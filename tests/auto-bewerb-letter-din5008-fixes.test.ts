@@ -78,6 +78,61 @@ describe("Cover letter DIN-5008 subject line (Ausbildung vs. Arbeit)", () => {
     expect(cleanRoleTitle("Fachinformatiker")).toBe("Fachinformatiker");
   });
 
+  it("cleanRoleTitle strips emojis and resolves dual-gender & single-gender German titles from Step 1 gender", () => {
+    // Exact real-world case from screenshot: "Pflegefachfrau / Pflegefachmann 👍"
+    expect(cleanRoleTitle("Pflegefachfrau / Pflegefachmann 👍", "female")).toBe("Pflegefachfrau");
+    expect(cleanRoleTitle("Pflegefachfrau / Pflegefachmann 👍", "male")).toBe("Pflegefachmann");
+
+    // Abbreviated -mann/-frau & -frau/-mann compounds
+    expect(cleanRoleTitle("Kaufmann/-frau für Büromanagement (m/w/d)", "female")).toBe(
+      "Kauffrau für Büromanagement",
+    );
+    expect(cleanRoleTitle("Kaufmann/-frau für Büromanagement (m/w/d)", "male")).toBe(
+      "Kaufmann für Büromanagement",
+    );
+    expect(cleanRoleTitle("Pflegefachfrau / -mann", "male")).toBe("Pflegefachmann");
+
+    // Umlaut & full-word masculine/feminine pairs in either order
+    expect(cleanRoleTitle("Koch/ Köchin (m/w/d) in Vollzeit", "female")).toBe("Köchin");
+    expect(cleanRoleTitle("Köchin / Koch (m/w/d)", "male")).toBe("Koch");
+    expect(cleanRoleTitle("Fachinformatiker / Fachinformatikerin Anwendungsentwicklung", "female")).toBe(
+      "Fachinformatikerin Anwendungsentwicklung",
+    );
+    expect(cleanRoleTitle("Fachinformatiker/in Systemintegration", "female")).toBe(
+      "Fachinformatikerin Systemintegration",
+    );
+    expect(cleanRoleTitle("Fachinformatiker*in Systemintegration", "male")).toBe(
+      "Fachinformatiker Systemintegration",
+    );
+    expect(cleanRoleTitle("Medizinische/r Fachangestellte/r (m/w/d)", "female")).toBe(
+      "Medizinische Fachangestellte",
+    );
+    expect(cleanRoleTitle("Medizinische/r Fachangestellte/r (m/w/d)", "male")).toBe(
+      "Medizinischer Fachangestellter",
+    );
+
+    // Single-gender title harmonization when ad lists only the opposite gender
+    expect(cleanRoleTitle("Ausbildung zum Pflegefachmann (m/w/d)", "female")).toBe("Pflegefachfrau");
+    expect(cleanRoleTitle("Ausbildung zur Pflegefachfrau (m/w/d)", "male")).toBe("Pflegefachmann");
+    expect(cleanRoleTitle("Mechatroniker für Kältetechnik (m/w/d)", "female")).toBe(
+      "Mechatronikerin für Kältetechnik",
+    );
+
+    // Non-gender specialty slashes MUST be preserved untouched
+    expect(cleanRoleTitle("Anwendungsentwicklung / Systemintegration", "female")).toBe(
+      "Anwendungsentwicklung / Systemintegration",
+    );
+
+    // Cover letter subject uses applicant gender cleanly
+    expect(
+      buildCoverLetterSubject({
+        extract: { jobTitle: "Pflegefachfrau / Pflegefachmann 👍 (m/w/d)", occupation: "" },
+        applicationMode: "ausbildung",
+        gender: "female",
+      }),
+    ).toBe("Bewerbung um eine Ausbildung als Pflegefachfrau");
+  });
+
   it("detectLetterApplicationMode distinguishes all 16 Ausbildung (1–16) and 16 Arbeit (17–32) templates", () => {
     expect(detectLetterApplicationMode({ templatePage: 14, templateId: "tpl-14-koch-kueche" })).toBe("ausbildung");
     expect(detectLetterApplicationMode({ templatePage: 17, templateId: "tpl-17-arbeit-software-it" })).toBe("arbeit");

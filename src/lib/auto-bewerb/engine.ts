@@ -2438,6 +2438,7 @@ export interface AutoBewerbBatchPrepCache {
   settingsPromise?: Promise<AutoBewerbEmailSettings | null>;
   fallbackTemplatePromise?: Promise<string>;
   letterheadPromise?: Promise<Record<string, string | null | undefined>>;
+  applicantGenderPromise?: Promise<"male" | "female" | null>;
   libraryRowsPromise?: Promise<AutoBewerbAttachmentRow[]>;
   signatureImagePromise?: Promise<Awaited<ReturnType<typeof getAutoBewerbSignatureImage>>>;
   photoDataUrlPromises: Map<string, Promise<string | null>>;
@@ -2543,6 +2544,20 @@ async function fetchProfileLetterhead(userId: string): Promise<Record<string, st
   return (data ?? {}) as Record<string, string | null | undefined>;
 }
 
+/** Fetch the applicant's gender from Step 1 (auto_bewerb_profiles.extracted.candidate.gender)
+ *  so German job titles (e.g. "Pflegefachfrau / Pflegefachmann") inflect accurately
+ *  to match the candidate in e-mail subjects, bodies, and DIN-5008 cover letters. */
+async function fetchApplicantGender(userId: string): Promise<"male" | "female" | null> {
+  const { data } = await createAdminClient()
+    .from("auto_bewerb_profiles")
+    .select("extracted")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const extracted = (data as { extracted?: { candidate?: { gender?: unknown } } } | null)?.extracted;
+  const g = extracted?.candidate?.gender;
+  return g === "male" || g === "female" ? g : null;
+}
+
 export async function prepareAutoBewerbSend(
   userId: string,
   input: AutoBewerbSendInput,
@@ -2645,9 +2660,14 @@ export async function prepareAutoBewerbSend(
   // Per-recipient personalization (Step 6): the SAME shared template is used
   // for every company, personalized at send time from VERIFIED data only.
   // Missing values render EMPTY — never a leftover placeholder, never invented.
-  const pr = prepCache
-    ? await (prepCache.letterheadPromise ??= fetchProfileLetterhead(userId))
-    : await fetchProfileLetterhead(userId);
+  const [pr, applicantGender] = await Promise.all([
+    prepCache
+      ? (prepCache.letterheadPromise ??= fetchProfileLetterhead(userId))
+      : fetchProfileLetterhead(userId),
+    prepCache
+      ? (prepCache.applicantGenderPromise ??= fetchApplicantGender(userId))
+      : fetchApplicantGender(userId),
+  ]);
   const candidateName = String(pr.full_name ?? "").trim();
   const headerInfo = resolveCompanyHeaderInfo({
     extract: app.ad_extracted,
@@ -2655,9 +2675,12 @@ export async function prepareAutoBewerbSend(
     adRaw: app.ad_raw,
   });
   const contactPerson = headerInfo.contactPerson;
-  const companyName = headerInfo.companyName;
+  const companyName = headerInfo.companyName
+    .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
   const rawPosition = String(app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || "").trim();
-  const position = rawPosition ? cleanRoleTitle(rawPosition) : "";
+  const position = rawPosition ? cleanRoleTitle(rawPosition, applicantGender) : "";
   const greeting = buildAutoBewerbGreeting(contactPerson);
   const tokenValues: Record<string, string> = {
     candidate_name: candidateName,
@@ -2812,6 +2835,7 @@ export async function prepareAutoBewerbSend(
       const letterSubject = buildCoverLetterSubject({
         extract: app.ad_extracted,
         applicationMode: letterMode,
+        gender: applicantGender,
       });
       const polishedLetterText = polishGermanCoverLetter(letterParse.data.text, {
         applicationMode: letterMode,

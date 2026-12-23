@@ -76,6 +76,7 @@
  */
 import { sanitizeCvDocument, type CvDocument } from "@/lib/templates/cv";
 import { isTermCoveredInCv, termDedupeKey } from "./cv-verification";
+import { applyApplicantGenderToRole } from "./letter-fallback";
 
 /** The ONLY content fields the tailoring model may change. */
 export const TAILORABLE_CV_FIELDS = ["summary", "skills", "interests"] as const;
@@ -440,18 +441,14 @@ const FALLBACK_TRAITS_SENTENCE_JOB =
  *  → "Medizinische Fachangestellte" / "Medizinischer Fachangestellter").
  *  Without a chosen gender only the "(m/w/d)" marker is dropped. */
 export function genderOccupation(occupation: string, gender?: "male" | "female"): string {
-  let out = occupation
-    .replace(/\*+/g, " ")
+  const out = occupation
+    .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
+    .replace(/\*{2,}|(?<!\p{L})\*|\*(?!in\b)/giu, " ")
     .replace(/\s*\((?:m\/w\/d|w\/m\/d|m\/f\/d|f\/m\/d|d\/m\/w|gn|all genders)\)/giu, "")
     .replace(/\b(?:praktikum\s+möglich|ab\s+sofort|start\s+\d{4})\b/giu, "")
     .replace(/\s{2,}/g, " ")
     .trim();
-  if (gender === "male") {
-    out = out.replace(/(\p{L}+)e\/r\b/gu, "$1er").replace(/(\p{L}+)\/in\b/gu, "$1").replace(/(\p{L}+)\/-?in\b/gu, "$1");
-  } else if (gender === "female") {
-    out = out.replace(/(\p{L}+)e\/r\b/gu, "$1e").replace(/(\p{L}+)\/in\b/gu, "$1in");
-  }
-  return out;
+  return applyApplicantGenderToRole(out, gender);
 }
 
 /**
