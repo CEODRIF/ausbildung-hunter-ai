@@ -269,6 +269,34 @@ describe("Step 6 Automatic Anti-Spam Multi-Variant Engine (Ausbildung & Arbeit)"
       expect(presetIds.size).toBe(12);
       expect(bodies.size).toBe(12);
       expect(subjects.size).toBe(12);
+
+      // EVERY single built-in template (all 24) MUST include BOTH {{company_name}} AND {{position}}
+      // in BOTH subject AND body!
+      for (const tpl of getAntiSpamEmailPoolForMode(mode)) {
+        expect(tpl.subject, `${tpl.id} subject missing {{company_name}}`).toContain("{{company_name}}");
+        expect(tpl.subject, `${tpl.id} subject missing {{position}}`).toContain("{{position}}");
+        expect(tpl.body, `${tpl.id} body missing {{company_name}}`).toContain("{{company_name}}");
+        expect(tpl.body, `${tpl.id} body missing {{position}}`).toContain("{{position}}");
+      }
+
+      // EVERY single one of the 14 subject patterns per mode MUST contain BOTH companyName AND position!
+      for (let i = 0; i < 14; i += 1) {
+        const subj = applySubjectAntiFingerprintVariation(
+          mode === "ausbildung"
+            ? "Bewerbung um einen Ausbildungsplatz als Pflegefachfrau"
+            : "Bewerbung als Pflegefachfrau",
+          {
+            seed: `${mode}-pat-${i}:hr@klinik${i}.de`,
+            position: "Pflegefachfrau",
+            companyName: `Klinik Muster ${i} GmbH`,
+            candidateName: "Sara Amrani",
+            mode,
+            companyIndex: i,
+          },
+        );
+        expect(subj, `${mode} pattern ${i} missing position`).toContain("Pflegefachfrau");
+        expect(subj, `${mode} pattern ${i} missing companyName`).toContain(`Klinik Muster ${i} GmbH`);
+      }
     }
   });
 

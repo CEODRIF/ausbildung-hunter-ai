@@ -425,8 +425,8 @@ export function buildAutoBewerbEmailVariantsPrompt(input: {
     genderLine,
     abroadLine,
     "ANTI-SPAM-VIELFALT (wichtig): Jede Variante nutzt einen ANDEREN Betreff-Aufbau, einen ANDEREN Einstiegssatz, eine ANDERE Formulierung für die Anhänge und eine ANDERE Grußformel (z. B. 'Mit freundlichen Grüßen', 'Freundliche Grüße', 'Mit besten Grüßen').",
-    "Erlaubte Platzhalter (in jeder Variante verwenden): {{greeting}}, {{company_name}}, {{position}}, {{candidate_name}}.",
-    "Aufbau pro Variante: {{greeting}} + individueller Einstieg + kurzer Profilbezug + Anhang-Hinweis + Gesprächswunsch + Grußformel + {{candidate_name}} (Absätze durch \\n\\n getrennt).",
+    "PFLICHT-PLATZHALTER: JEDE Variante MUSS sowohl im 'subject' als auch im 'body' zwingend BEIDE Platzhalter {{company_name}} UND {{position}} enthalten (sowie {{greeting}} und {{candidate_name}} im 'body').",
+    "Aufbau pro Variante: {{greeting}} + individueller Einstieg (mit {{company_name}} und {{position}}) + kurzer Profilbezug + Anhang-Hinweis + Gesprächswunsch + Grußformel + {{candidate_name}} (Absätze durch \\n\\n getrennt).",
     'Ausgabe: NUR JSON { "variants": [ { "subject": string, "body": string } ] }.',
     `Anhänge: ${attachments}`,
   ]

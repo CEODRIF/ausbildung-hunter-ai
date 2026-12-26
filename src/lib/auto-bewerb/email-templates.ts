@@ -35,7 +35,7 @@ export const AUTO_BEWERB_EMAIL_TEMPLATES: EmailTemplatePreset[] = [
       fr: "Moderne et direct",
       ar: "حديث ومباشر",
     },
-    subject: "Bewerbung um einen Ausbildungsplatz als {{position}} – {{candidate_name}}",
+    subject: "Bewerbung um einen Ausbildungsplatz als {{position}} bei {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 Ihre Ausschreibung für den Ausbildungsplatz als {{position}} bei {{company_name}} hat mein großes Interesse geweckt. Gerne möchte ich mein Engagement, meine Zuverlässigkeit und meine hohe Lernbereitschaft in Ihrem Team einbringen.
@@ -98,7 +98,7 @@ mit freundlichen Grüßen
       fr: "Court et percutant",
       ar: "مختصر واحترافي",
     },
-    subject: "Bewerbung Ausbildung {{position}} | {{company_name}} – {{candidate_name}}",
+    subject: "Bewerbung Ausbildung als {{position}} | {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 gerne bewerbe ich mich um die ausgeschriebene Ausbildungsstelle als {{position}} bei {{company_name}}.
@@ -119,7 +119,7 @@ Mit freundlichen Grüßen
       fr: "Équipe et perspective",
       ar: "العمل الجماعي والطموح",
     },
-    subject: "Ihre Stellenanzeige: Ausbildung {{position}} – {{candidate_name}}",
+    subject: "Ihre Stellenanzeige: Ausbildung als {{position}} bei {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 mit großem Interesse habe ich Ihre Ausbildungsstelle als {{position}} bei {{company_name}} gesehen. Ich möchte den Beruf von Grund auf fundiert erlernen und Ihr Team von Anfang an engagiert und verlässlich unterstützen.
@@ -140,7 +140,7 @@ Mit freundlichen Grüßen
       fr: "Engagé et clair",
       ar: "جدي وواضح",
     },
-    subject: "Bewerbungsunterlagen: Ausbildungsplatz {{position}} bei {{company_name}}",
+    subject: "Bewerbungsunterlagen: Ausbildungsplatz als {{position}} bei {{company_name}}",
     body: `{{greeting}}
 
 sehr gerne möchte ich meine Ausbildung als {{position}} bei {{company_name}} absolvieren. Zuverlässigkeit, Sorgfalt und echtes Interesse an praktischer Arbeit zeichnen mich besonders aus.
@@ -186,7 +186,7 @@ Mit freundlichen Grüßen
       fr: "Accent expérience",
       ar: "تركيز على الخبرة",
     },
-    subject: "Ihre Stelle als {{position}} – Bewerbung von {{candidate_name}}",
+    subject: "Ihre Stelle als {{position}} bei {{company_name}} – Bewerbung von {{candidate_name}}",
     body: `{{greeting}}
 
 mit großem Interesse bewerbe ich mich um die Position als {{position}} bei {{company_name}}. Durch meine bisherige Praxis, eine saubere und eigenständige Arbeitsweise sowie hohe Belastbarkeit möchte ich schnell einen spürbaren Beitrag in Ihrem Team leisten.
@@ -228,7 +228,7 @@ Mit freundlichen Grüßen
       fr: "Court et direct",
       ar: "مختصر ومباشر",
     },
-    subject: "Bewerbung {{position}} | {{company_name}} – {{candidate_name}}",
+    subject: "Bewerbung als {{position}} | {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 gerne bewerbe ich mich um die ausgeschriebene Position als {{position}} bei {{company_name}}.
@@ -270,7 +270,7 @@ Mit freundlichen Grüßen
       fr: "Engagé et clair",
       ar: "جدي وواضح",
     },
-    subject: "Ihre Ausschreibung: {{position}} bei {{company_name}} – {{candidate_name}}",
+    subject: "Ihre Ausschreibung als {{position}} bei {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 Ihre vakante Position als {{position}} bei {{company_name}} spricht mich sehr an. Gerne bringe ich meine Einsatzbereitschaft, Sorgfalt und praktische Erfahrung gezielt in Ihren Arbeitsalltag ein.
@@ -294,7 +294,7 @@ export const AUTO_BEWERB_EXTRA_ANTI_SPAM_TEMPLATES: EmailTemplatePreset[] = [
     id: "email-ausb-zukunft",
     mode: "ausbildung",
     labels: { de: "Zukunft & Lernwille", en: "Future & growth", fr: "Avenir et apprentissage", ar: "المستقبل والتطور" },
-    subject: "Bewerbung als {{position}} (Ausbildung) – {{candidate_name}}",
+    subject: "Bewerbung als {{position}} (Ausbildung) bei {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 auf der Suche nach einem verlässlichen Ausbildungsbetrieb bin ich auf Ihr Angebot für eine Ausbildung als {{position}} bei {{company_name}} aufmerksam geworden. Es reizt mich sehr, diesen Beruf praxisnah zu erlernen und Schritt für Schritt mehr Verantwortung zu übernehmen.
@@ -310,7 +310,7 @@ Mit freundlichen Grüßen
     id: "email-ausb-persoenlich",
     mode: "ausbildung",
     labels: { de: "Persönlich & wertschätzend", en: "Personal & respectful", fr: "Personnel et soigné", ar: "شخصي ومهني" },
-    subject: "Ausbildungsplatz als {{position}} – Bewerbung von {{candidate_name}}",
+    subject: "Ausbildungsplatz als {{position}} bei {{company_name}} – Bewerbung von {{candidate_name}}",
     body: `{{greeting}}
 
 mit großem Interesse habe ich erfahren, dass Sie bei {{company_name}} einen Ausbildungsplatz als {{position}} anbieten. Verlässlichkeit, freundlicher Umgang im Team und echtes Interesse an den täglichen Aufgaben sind für mich selbstverständlich.
@@ -342,7 +342,7 @@ Mit freundlichen Grüßen
     id: "email-ausb-zielstrebig",
     mode: "ausbildung",
     labels: { de: "Zielstrebig & offen", en: "Goal-driven & open", fr: "Déterminé et ouvert", ar: "طموح ومباشر" },
-    subject: "Bewerbungsunterlagen: Ausbildung als {{position}} – {{candidate_name}}",
+    subject: "Bewerbungsunterlagen: Ausbildung als {{position}} ({{company_name}}) – {{candidate_name}}",
     body: `{{greeting}}
 
 der Beruf als {{position}} begeistert mich sehr, weshalb ich mich mit voller Überzeugung um einen Ausbildungsplatz bei {{company_name}} bewerbe. Ich möchte meine Stärken gezielt einbringen und mich langfristig in Ihrem Betrieb weiterentwickeln.
@@ -374,7 +374,7 @@ Mit freundlichen Grüßen
     id: "email-ausb-kompakt",
     mode: "ausbildung",
     labels: { de: "Kompakt & höflich", en: "Compact & polite", fr: "Compact et courtois", ar: "موجز ومهذب" },
-    subject: "Ausbildung {{position}} bei {{company_name}} | {{candidate_name}}",
+    subject: "Ausbildung als {{position}} bei {{company_name}} | {{candidate_name}}",
     body: `{{greeting}}
 
 hiermit übersende ich Ihnen gerne meine vollständige Bewerbung um eine Ausbildungsstelle als {{position}} bei {{company_name}}. Ich bin lernbereit, engagiert und freue mich darauf, praktische Erfahrung in Ihrem Team zu sammeln.
@@ -438,7 +438,7 @@ Mit freundlichen Grüßen
     id: "email-job-sorgfaeltig",
     mode: "arbeit",
     labels: { de: "Sorgfältig & verbindlich", en: "Careful & dependable", fr: "Soigneux et fiable", ar: "دقيق ومنضبط" },
-    subject: "Bewerbungsunterlagen als {{position}} – {{candidate_name}}",
+    subject: "Bewerbungsunterlagen als {{position}} bei {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 vielen Dank für die Möglichkeit, mich bei {{company_name}} als {{position}} zu bewerben. Ich arbeite strukturiert, lösungsorientiert und lege großen Wert auf hohe Qualität sowie ein kollegiales Miteinander.
@@ -470,7 +470,7 @@ Mit freundlichen Grüßen
     id: "email-job-kompakt",
     mode: "arbeit",
     labels: { de: "Kompakt & seriös", en: "Compact & formal", fr: "Compact et sérieux", ar: "موجز ورسمي" },
-    subject: "Position {{position}} | {{company_name}} – {{candidate_name}}",
+    subject: "Position als {{position}} | {{company_name}} – {{candidate_name}}",
     body: `{{greeting}}
 
 gerne übersende ich Ihnen meine Bewerbungsunterlagen für die vakante Stelle als {{position}} bei {{company_name}}. Zuverlässigkeit, Engagement und eine professionelle Arbeitsweise sind für mich selbstverständlich.

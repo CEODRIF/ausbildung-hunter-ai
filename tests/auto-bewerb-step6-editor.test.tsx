@@ -470,10 +470,10 @@ describe("Step 6 (100% automatic layout — zero manual email editor)", () => {
     expect(document.querySelector('[role="textbox"]')).toBeNull();
 
     // Live auto-generated preview for the first company (candidate name +
-    // company substituted from verified data):
-    expect(screen.getByText("Mustapha Drif")).toBeInTheDocument();
-    const previewSubjects = screen.getAllByText("Bewerbung um einen Ausbildungsplatz bei Kältebau Nord GmbH");
-    expect(previewSubjects.length).toBeGreaterThanOrEqual(1);
+    // BOTH company name AND field/position substituted from verified data):
+    expect(screen.getAllByText(/Mustapha Drif/).length).toBeGreaterThanOrEqual(1);
+    const previewSubjects = screen.getAllByText(/Anlagenmechaniker SHK.*Kältebau Nord GmbH|Kältebau Nord GmbH.*Anlagenmechaniker SHK/);
+    expect(previewSubjects.length).toBeGreaterThanOrEqual(2); // subject + body
 
     // The companies-and-attachments section is part of Step 6:
     expect(screen.getByText("Unternehmen und Anhänge")).toBeInTheDocument();

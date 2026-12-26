@@ -31,6 +31,8 @@ import {
 import {
   applyAntiFingerprintVariation,
   applySubjectAntiFingerprintVariation,
+  cleanupEmptyPositionArtifacts,
+  isBuiltInAutoEmailTemplate,
   selectAutoVariedTemplateForCompany,
 } from "@/lib/auto-bewerb/deliverability";
 import { cleanRoleTitle } from "@/lib/auto-bewerb/letter-fallback";
@@ -280,7 +282,11 @@ export function Step6Email() {
 
   // Compute every company's exact unique, gender-inflected German email in memory
   // (0 DB queries, 0 AI calls — matches Step 7 server dispatch 1:1).
+  const fallbackProfileRole = String(
+    ws.profile?.extracted?.preferences?.preferred_job_titles?.[0] ?? "",
+  ).trim();
   const companyEmails = useMemo(() => {
+    const isBuiltIn = isBuiltInAutoEmailTemplate(bodyDisplay);
     return ws.companies.map((entry, idx) => {
       const recipient = resolveAutoBewerbRecipient(
         "",
@@ -288,7 +294,11 @@ export function Step6Email() {
         entry.company.ad_extracted,
       );
       const rawPos = String(
-        entry.company.ad_extracted?.jobTitle || entry.company.ad_extracted?.occupation || "",
+        entry.company.ad_extracted?.jobTitle ||
+          entry.company.ad_extracted?.occupation ||
+          entry.cv?.personal?.professionalTitle ||
+          fallbackProfileRole ||
+          "",
       ).trim();
       const position = rawPos ? cleanRoleTitle(rawPos, applicantGender) : "";
       const companyName = stripEmojis(
@@ -312,7 +322,7 @@ export function Step6Email() {
         position: escapePreviewHtml(previewValues.position),
       };
 
-      const enableVariation = ws.companies.length > 1 && idx > 0;
+      const useAutoPool = isBuiltIn || (ws.companies.length > 1 && idx > 0);
       const seed = `${entry.company.id}:${recipient || companyName}`;
       const slotIdx = Math.max(0, (entry.company.slot_no ?? idx + 1) - 1);
       const varied = selectAutoVariedTemplateForCompany({
@@ -320,27 +330,30 @@ export function Step6Email() {
         baseBodyTemplate: bodyDisplay,
         seed,
         mode: presetMode,
-        enableVariation,
-        companyIndex: enableVariation ? slotIdx : undefined,
+        enableVariation: useAutoPool,
+        companyIndex: useAutoPool ? slotIdx : undefined,
       });
 
       const baseSubject = substituteEmailTokens(varied.subjectTemplate, previewValues).trim();
-      const resolvedSubject = enableVariation
-        ? applySubjectAntiFingerprintVariation(baseSubject, {
-            seed,
-            position,
-            companyName,
-            candidateName: ws.candidateName,
-            mode: presetMode,
-            companyIndex: slotIdx,
-          })
-        : baseSubject;
+      const resolvedSubject = cleanupEmptyPositionArtifacts(
+        useAutoPool
+          ? applySubjectAntiFingerprintVariation(baseSubject, {
+              seed,
+              position,
+              companyName,
+              candidateName: ws.candidateName,
+              mode: presetMode,
+              companyIndex: slotIdx,
+            })
+          : baseSubject,
+      );
 
-      const rawHtml = enableVariation
+      const rawHtml = useAutoPool
         ? substituteEmailTokens(varied.bodyTemplate, escapedPreviewValues)
         : substituteEmailTokens(bodyDisplay, escapedPreviewValues);
+      const cleanedHtml = position ? rawHtml : cleanupEmptyPositionArtifacts(rawHtml);
       const safeHtml = sanitizeEmailHtml(
-        enableVariation ? applyAntiFingerprintVariation(rawHtml, seed) : rawHtml,
+        useAutoPool && idx > 0 ? applyAntiFingerprintVariation(cleanedHtml, seed) : cleanedHtml,
       );
 
       return {
@@ -349,13 +362,13 @@ export function Step6Email() {
         companyName: companyName || companyLabel(entry.company).name,
         position,
         recipient,
-        isVaried: enableVariation,
+        isVaried: useAutoPool,
         subject: resolvedSubject,
         html: safeHtml,
         snippet: stripHtmlPreviewSnippet(safeHtml),
       };
     });
-  }, [ws.companies, ws.candidateName, applicantGender, subject, bodyDisplay, presetMode]);
+  }, [ws.companies, ws.candidateName, applicantGender, fallbackProfileRole, subject, bodyDisplay, presetMode]);
 
   if (ws.companies.length === 0) {
     return (

@@ -393,33 +393,33 @@ const AUSBILDUNG_SUBJECT_PATTERNS: ReadonlyArray<
   (ctx: { position: string; companyName: string; candidateName: string }) => string
 > = [
   ({ position, companyName, candidateName }) =>
-    `Bewerbung um einen Ausbildungsplatz als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
+    `Bewerbung um einen Ausbildungsplatz als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName, candidateName }) =>
     `Ausbildung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Bewerbung um eine Ausbildungsstelle als ${position}${companyName ? ` (${companyName})` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ihre Stellenanzeige: Ausbildung als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` | ${companyName}` : ""}`,
+    `Ihre Stellenanzeige: Ausbildung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Bewerbungsunterlagen: Ausbildungsplatz als ${position}${companyName ? ` bei ${companyName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ausbildungsstelle als ${position}${candidateName ? ` – Bewerbung von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
+    `Ausbildungsstelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – Bewerbung von ${candidateName}` : ""}`,
   ({ position, companyName, candidateName }) =>
     `Bewerbung Ausbildung als ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
   ({ position, companyName }) =>
     `Bewerbung um eine Ausbildung als ${position}${companyName ? ` – ${companyName}` : ""}`,
-  ({ position, candidateName }) =>
-    `Bewerbung als ${position} (Ausbildung)${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Bewerbung als ${position} (Ausbildung)${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Interesse an Ihrer Ausbildung als ${position}${companyName ? ` (${companyName})` : ""}`,
   ({ position, companyName, candidateName }) =>
     `Ihre Ausbildungsstelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` | ${candidateName}` : ""}`,
   ({ position, candidateName, companyName }) =>
     `Ausbildungsplatz als ${position}${companyName ? ` – ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
-  ({ position, candidateName }) =>
-    `Bewerbungsunterlagen: Ausbildung als ${position}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName, candidateName }) =>
-    `Ausbildung als ${position}${candidateName ? ` – Bewerbungsunterlagen ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
+    `Bewerbungsunterlagen: Ausbildung als ${position}${companyName ? ` (${companyName})` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Ausbildung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – Unterlagen ${candidateName}` : ""}`,
 ];
 
 const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
@@ -428,7 +428,7 @@ const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
   ({ position, companyName, candidateName }) =>
     `Bewerbung als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ihre Stellenausschreibung als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` (${companyName})` : ""}`,
+    `Ihre Stellenausschreibung als ${position}${companyName ? ` (${companyName})` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Bewerbungsunterlagen für die Position als ${position}${companyName ? ` (${companyName})` : ""}`,
   ({ position, companyName, candidateName }) =>
@@ -436,17 +436,17 @@ const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
   ({ position, companyName, candidateName }) =>
     `Position als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – Bewerbung von ${candidateName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ihre Stelle als ${position}${candidateName ? ` – Unterlagen von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
+    `Ihre Stelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – Unterlagen von ${candidateName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Bewerbung um die Stelle als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
+    `Bewerbung um die Stelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Ihre Ausschreibung als ${position}${companyName ? ` bei ${companyName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Bewerbung als ${position}${candidateName ? ` – ${candidateName}` : ""}${companyName ? ` (${companyName})` : ""}`,
+    `Bewerbung als ${position}${companyName ? ` (${companyName})` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName, candidateName }) =>
     `Stelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` | ${candidateName}` : ""}`,
-  ({ position, candidateName }) =>
-    `Bewerbungsunterlagen als ${position}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Bewerbungsunterlagen als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
   ({ position, companyName }) =>
     `Bewerbung auf die Position als ${position}${companyName ? ` – ${companyName}` : ""}`,
   ({ position, companyName, candidateName }) =>
@@ -559,7 +559,16 @@ export function selectAutoVariedTemplateForCompany(input: {
   };
 }
 
-export { detectEmailApplicationMode };
+/** Clean up any dangling "als  " connectors if an edge-case company ad had no position/field. */
+export function cleanupEmptyPositionArtifacts(text: string): string {
+  return text
+    .replace(/\bals\s+(?=(?:bei|in|für|an|–|-|\||\(|\.|,|!|\?|<\/p>|<br|\s*$))/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([.,!?;:])/g, "$1")
+    .trim();
+}
+
+export { detectEmailApplicationMode, isBuiltInAutoEmailTemplate };
 
 // ---------------------------------------------------------------------------
 // Pre-Send Recipient Hygiene & Deliverability Shield Scoring

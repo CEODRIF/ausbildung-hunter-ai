@@ -67,9 +67,11 @@ import {
 import {
   applyAntiFingerprintVariation,
   applySubjectAntiFingerprintVariation,
+  cleanupEmptyPositionArtifacts,
   computeBatchPacingOffsetsMs,
   detectEmailApplicationMode,
   interleaveByRecipientDomain,
+  isBuiltInAutoEmailTemplate,
   selectAutoVariedTemplateForCompany,
   type BatchPacingMode,
 } from "./deliverability";
@@ -2679,7 +2681,13 @@ export async function prepareAutoBewerbSend(
     .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
     .replace(/\s{2,}/g, " ")
     .trim();
-  const rawPosition = String(app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || "").trim();
+  const snapshotDesiredOccupation = String(
+    (app.profile_snapshot as { preferences?: { preferred_job_titles?: string[] } } | null)?.preferences
+      ?.preferred_job_titles?.[0] ?? "",
+  ).trim();
+  const rawPosition = String(
+    app.ad_extracted?.jobTitle || app.ad_extracted?.occupation || snapshotDesiredOccupation || "",
+  ).trim();
   const position = rawPosition ? cleanRoleTitle(rawPosition, applicantGender) : "";
   const greeting = buildAutoBewerbGreeting(contactPerson);
   const tokenValues: Record<string, string> = {
@@ -2696,27 +2704,31 @@ export async function prepareAutoBewerbSend(
     body: bodyText,
     adText: app.ad_raw,
   });
+  const isBuiltIn = isBuiltInAutoEmailTemplate(bodyText);
+  const useAutoPool = isBuiltIn || Boolean(input.enableAntiFingerprint);
   const variedTemplate = selectAutoVariedTemplateForCompany({
     baseSubjectTemplate: subject,
     baseBodyTemplate: bodyText,
     seed: variationSeed,
     mode: detectedMode,
-    enableVariation: Boolean(input.enableAntiFingerprint),
+    enableVariation: useAutoPool,
     companyIndex,
   });
   // Subject is plain text → substitute tokens, then diversify across German
-  // HR subject patterns for multi-company batches (Ausbildung & Arbeit).
+  // HR subject patterns (guaranteed company name + gendered field/position).
   const rawResolvedSubject = substituteEmailTokens(variedTemplate.subjectTemplate, tokenValues).slice(0, 200);
-  subject = input.enableAntiFingerprint
-    ? applySubjectAntiFingerprintVariation(rawResolvedSubject, {
-        seed: variationSeed,
-        position,
-        companyName,
-        candidateName,
-        mode: detectedMode,
-        companyIndex,
-      })
-    : rawResolvedSubject;
+  subject = cleanupEmptyPositionArtifacts(
+    useAutoPool
+      ? applySubjectAntiFingerprintVariation(rawResolvedSubject, {
+          seed: variationSeed,
+          position,
+          companyName,
+          candidateName,
+          mode: detectedMode,
+          companyIndex,
+        })
+      : rawResolvedSubject,
+  ).slice(0, 200);
   // Body is HTML → substitute HTML-ESCAPED values, apply natural German
   // anti-fingerprint variation for multi-company batches, then sanitize.
   const substitutedHtml = substituteEmailTokens(variedTemplate.bodyTemplate, {
@@ -2726,9 +2738,10 @@ export async function prepareAutoBewerbSend(
     greeting: escapeHtml(greeting),
     position: escapeHtml(position),
   });
+  const cleanedHtml = position ? substitutedHtml : cleanupEmptyPositionArtifacts(substitutedHtml);
   const variedHtml = input.enableAntiFingerprint
-    ? applyAntiFingerprintVariation(substitutedHtml, variationSeed)
-    : substitutedHtml;
+    ? applyAntiFingerprintVariation(cleanedHtml, variationSeed)
+    : cleanedHtml;
   const payloadHtml = sanitizeEmailHtml(variedHtml);
   const payloadText = htmlToText(payloadHtml);
 
