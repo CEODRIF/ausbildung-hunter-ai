@@ -8,9 +8,15 @@ import {
 } from "@/lib/auto-bewerb/deliverability";
 import {
   AUTO_BEWERB_EMAIL_TEMPLATES,
+  getAntiSpamEmailPoolForMode,
   getEmailTemplatesForMode,
   isBuiltInAutoEmailTemplate,
 } from "@/lib/auto-bewerb/email-templates";
+import { resolveIdleEmailAiKeys } from "@/lib/auto-bewerb/idle-ai-keys";
+import {
+  applyApplicantGenderToRole,
+  cleanRoleTitle,
+} from "@/lib/auto-bewerb/letter-fallback";
 import {
   AUTO_BEWERB_EMAIL_DEFAULT_BODY,
   AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT,
@@ -213,6 +219,120 @@ describe("Step 6 Automatic Anti-Spam Multi-Variant Engine (Ausbildung & Arbeit)"
       for (const k of keys) {
         expect(dictionaries[lang].autoBewerb[k]).toBeTruthy();
       }
+    }
+  });
+
+  it("guarantees 12 collision-free email bodies and 12 distinct subjects per 12-company batch for BOTH Ausbildung and Arbeit", () => {
+    expect(getAntiSpamEmailPoolForMode("ausbildung")).toHaveLength(12);
+    expect(getAntiSpamEmailPoolForMode("arbeit")).toHaveLength(12);
+
+    for (const mode of ["ausbildung", "arbeit"] as const) {
+      const basePreset = getEmailTemplatesForMode(mode)[0];
+      const baseBody = `<p>${basePreset.body.replace(/\n\n/g, "</p><p>")}</p>`;
+      const presetIds = new Set<string>();
+      const bodies = new Set<string>();
+      const subjects = new Set<string>();
+
+      for (let idx = 0; idx < 12; idx += 1) {
+        const seed = `${mode}-batch-co-${idx}:hr@company${idx}.de`;
+        const varied = selectAutoVariedTemplateForCompany({
+          baseSubjectTemplate: basePreset.subject,
+          baseBodyTemplate: baseBody,
+          seed,
+          mode,
+          enableVariation: true,
+          companyIndex: idx,
+        });
+        expect(varied.rotatedPresetId).toBeTruthy();
+        presetIds.add(varied.rotatedPresetId!);
+        bodies.add(applyAntiFingerprintVariation(varied.bodyTemplate, seed));
+        const subj = applySubjectAntiFingerprintVariation(
+          mode === "ausbildung"
+            ? "Bewerbung um einen Ausbildungsplatz als Pflegefachfrau"
+            : "Bewerbung als Pflegefachfrau",
+          {
+            seed,
+            position: "Pflegefachfrau",
+            companyName: `Klinik ${idx + 1} GmbH`,
+            candidateName: "Sara Amrani",
+            mode,
+            companyIndex: idx,
+          },
+        );
+        subjects.add(subj);
+        if (mode === "arbeit") {
+          expect(subj).not.toMatch(/ausbildung/i);
+          expect(varied.bodyTemplate).not.toMatch(/ausbildung/i);
+        }
+      }
+
+      expect(presetIds.size).toBe(12);
+      expect(bodies.size).toBe(12);
+      expect(subjects.size).toBe(12);
+    }
+  });
+
+  it("inflects German job and Ausbildung titles cleanly for female vs male across all major professions", () => {
+    const cases: Array<[string, string, string]> = [
+      ["Pflegefachmann/-frau (m/w/d)", "Pflegefachfrau", "Pflegefachmann"],
+      ["Pflege Fachfrau / Pflege Fachmann", "Pflegefachfrau", "Pflegefachmann"],
+      ["Pflegefachperson (m/w/d)", "Pflegefachfrau", "Pflegefachmann"],
+      ["Kfz-Mechatroniker (m/w/d)", "Kfz-Mechatronikerin", "Kfz-Mechatroniker"],
+      ["Fachinformatiker für Systemintegration", "Fachinformatikerin für Systemintegration", "Fachinformatiker für Systemintegration"],
+      ["Physiotherapeut", "Physiotherapeutin", "Physiotherapeut"],
+      ["Hotelfachmann", "Hotelfachfrau", "Hotelfachmann"],
+      ["Kaufmann für Büromanagement", "Kauffrau für Büromanagement", "Kaufmann für Büromanagement"],
+      ["Medizinischer Fachangestellter", "Medizinische Fachangestellte", "Medizinischer Fachangestellter"],
+      ["Steuerfachangestellter", "Steuerfachangestellte", "Steuerfachangestellter"],
+      ["Operationstechnischer Assistent", "Operationstechnische Assistentin", "Operationstechnischer Assistent"],
+      ["Systemadministrator", "Systemadministratorin", "Systemadministrator"],
+      ["Zerspanungsmechaniker", "Zerspanungsmechanikerin", "Zerspanungsmechaniker"],
+      ["Bäcker", "Bäckerin", "Bäcker"],
+      ["Koch", "Köchin", "Koch"],
+    ];
+
+    for (const [raw, expectedFemale, expectedMale] of cases) {
+      expect(cleanRoleTitle(raw, "female")).toBe(expectedFemale);
+      expect(cleanRoleTitle(raw, "male")).toBe(expectedMale);
+      // Direct helper check on already-clean input
+      expect(applyApplicantGenderToRole(expectedMale, "female")).toBe(expectedFemale);
+      expect(applyApplicantGenderToRole(expectedFemale, "male")).toBe(expectedMale);
+    }
+  });
+
+  it("routes Step 6 optional AI drafting to idle/least-loaded Gemini keys in priority order", () => {
+    const prevGrounding = process.env.GEMINI_GROUNDING_API_KEY;
+    const prevSmart = process.env.GEMINI_SMART_INPUT_API_KEY;
+    const prevGemini = process.env.GEMINI_API_KEY;
+    try {
+      process.env.GEMINI_GROUNDING_API_KEY = "key-grounding-idle";
+      process.env.GEMINI_SMART_INPUT_API_KEY = "key-smart-idle";
+      process.env.GEMINI_API_KEY = "key-gemini-light";
+      expect(resolveIdleEmailAiKeys()).toEqual([
+        "key-grounding-idle",
+        "key-smart-idle",
+        "key-gemini-light",
+      ]);
+
+      // Deduplicates identical keys cleanly
+      process.env.GEMINI_SMART_INPUT_API_KEY = "key-grounding-idle";
+      expect(resolveIdleEmailAiKeys()).toEqual([
+        "key-grounding-idle",
+        "key-gemini-light",
+      ]);
+
+      // Returns empty array when none are configured (falls back to primary provider)
+      delete process.env.GEMINI_GROUNDING_API_KEY;
+      delete process.env.GEMINI_SMART_INPUT_API_KEY;
+      delete process.env.GEMINI_API_KEY;
+      expect(resolveIdleEmailAiKeys()).toEqual([]);
+    } finally {
+      if (prevGrounding === undefined) delete process.env.GEMINI_GROUNDING_API_KEY;
+      else process.env.GEMINI_GROUNDING_API_KEY = prevGrounding;
+      if (prevSmart === undefined) delete process.env.GEMINI_SMART_INPUT_API_KEY;
+      else process.env.GEMINI_SMART_INPUT_API_KEY = prevSmart;
+      if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGemini;
     }
   });
 });

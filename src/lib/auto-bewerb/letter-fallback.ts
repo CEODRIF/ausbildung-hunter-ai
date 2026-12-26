@@ -44,10 +44,18 @@ const SINGLE_GENDER_ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["Medizinischer Fachangestellter", "Medizinische Fachangestellte"],
   ["Zahnmedizinischer Fachangestellter", "Zahnmedizinische Fachangestellte"],
   ["Tiermedizinischer Fachangestellter", "Tiermedizinische Fachangestellte"],
+  ["Pharmazeutisch-kaufmännischer Angestellter", "Pharmazeutisch-kaufmännische Angestellte"],
+  ["Pharmazeutisch-technischer Assistent", "Pharmazeutisch-technische Assistentin"],
+  ["Operationstechnischer Assistent", "Operationstechnische Assistentin"],
+  ["Anästhesietechnischer Assistent", "Anästhesietechnische Assistentin"],
+  ["Medizinisch-technischer Assistent", "Medizinisch-technische Assistentin"],
   ["Steuerfachangestellter", "Steuerfachangestellte"],
   ["Rechtsanwaltsfachangestellter", "Rechtsanwaltsfachangestellte"],
+  ["Notarfachangestellter", "Notarfachangestellte"],
   ["Verwaltungsfachangestellter", "Verwaltungsfachangestellte"],
   ["Sozialversicherungsfachangestellter", "Sozialversicherungsfachangestellte"],
+  ["Justizfachangestellter", "Justizfachangestellte"],
+  ["Sport- und Fitnesskaufmann", "Sport- und Fitnesskauffrau"],
   ["Kfz-Mechatroniker", "Kfz-Mechatronikerin"],
   ["Kraftfahrzeugmechatroniker", "Kraftfahrzeugmechatronikerin"],
   ["Anlagenmechaniker", "Anlagenmechanikerin"],
@@ -55,6 +63,9 @@ const SINGLE_GENDER_ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["Zerspanungsmechaniker", "Zerspanungsmechanikerin"],
   ["Konstruktionsmechaniker", "Konstruktionsmechanikerin"],
   ["Feinwerkmechaniker", "Feinwerkmechanikerin"],
+  ["Werkzeugmechaniker", "Werkzeugmechanikerin"],
+  ["Verfahrensmechaniker", "Verfahrensmechanikerin"],
+  ["Produktionsmechaniker", "Produktionsmechanikerin"],
   ["Mechatroniker", "Mechatronikerin"],
   ["Mechaniker", "Mechanikerin"],
   ["Elektroniker", "Elektronikerin"],
@@ -65,14 +76,21 @@ const SINGLE_GENDER_ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["Altenpfleger", "Altenpflegerin"],
   ["Krankenpfleger", "Krankenpflegerin"],
   ["Gesundheits- und Krankenpfleger", "Gesundheits- und Krankenpflegerin"],
+  ["Heilerziehungspfleger", "Heilerziehungspflegerin"],
+  ["Kinderpfleger", "Kinderpflegerin"],
+  ["Tierpfleger", "Tierpflegerin"],
   ["Pflegehelfer", "Pflegehelferin"],
   ["Erzieher", "Erzieherin"],
   ["Verkäufer", "Verkäuferin"],
+  ["Einkäufer", "Einkäuferin"],
   ["Bäcker", "Bäckerin"],
   ["Konditor", "Konditorin"],
+  ["Fleischer", "Fleischerin"],
+  ["Metzger", "Metzgerin"],
   ["Friseur", "Friseurin"],
   ["Koch", "Köchin"],
   ["Arzt", "Ärztin"],
+  ["Kellner", "Kellnerin"],
   ["Tischler", "Tischlerin"],
   ["Schreiner", "Schreinerin"],
   ["Maler", "Malerin"],
@@ -80,16 +98,85 @@ const SINGLE_GENDER_ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["Maurer", "Maurerin"],
   ["Dachdecker", "Dachdeckerin"],
   ["Fliesenleger", "Fliesenlegerin"],
+  ["Zimmerer", "Zimmerin"],
+  ["Klempner", "Klempnerin"],
+  ["Installateur", "Installateurin"],
+  ["Schlosser", "Schlosserin"],
+  ["Stuckateur", "Stuckateurin"],
+  ["Glaser", "Glaserin"],
+  ["Raumausstatter", "Raumausstatterin"],
   ["Gärtner", "Gärtnerin"],
+  ["Florist", "Floristin"],
+  ["Landwirt", "Landwirtin"],
+  ["Forstwirt", "Forstwirtin"],
+  ["Hauswirtschafter", "Hauswirtschafterin"],
+  ["Gebäudereiniger", "Gebäudereinigerin"],
+  ["Augenoptiker", "Augenoptikerin"],
+  ["Optiker", "Optikerin"],
+  ["Hörakustiker", "Hörakustikerin"],
+  ["Zahntechniker", "Zahntechnikerin"],
+  ["Chemikant", "Chemikantin"],
+  ["Pharmakant", "Pharmakantin"],
+  ["Mediengestalter", "Mediengestalterin"],
+  ["Fotograf", "Fotografin"],
+  ["Buchhändler", "Buchhändlerin"],
   ["Fachlagerist", "Fachlageristin"],
   ["Lagerist", "Lageristin"],
+  ["Disponent", "Disponentin"],
+  ["Kommissionierer", "Kommissioniererin"],
   ["Berufskraftfahrer", "Berufskraftfahrerin"],
   ["Sachbearbeiter", "Sachbearbeiterin"],
   ["Mitarbeiter", "Mitarbeiterin"],
+  ["Rezeptionist", "Rezeptionistin"],
+  ["Maschinen- und Anlagenführer", "Maschinen- und Anlagenführerin"],
+  ["Quereinsteiger", "Quereinsteigerin"],
+  ["Praktikant", "Praktikantin"],
+  ["Werkstudent", "Werkstudentin"],
+  ["Auszubildender", "Auszubildende"],
   ["Ingenieur", "Ingenieurin"],
   ["Techniker", "Technikerin"],
   ["Assistent", "Assistentin"],
   ["Helfer", "Helferin"],
+];
+
+/** Universal safe German occupational compound suffixes [masculine, feminine]. */
+const UNIVERSAL_SUFFIX_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ["fachangestellter", "fachangestellte"],
+  ["angestellter", "angestellte"],
+  ["mechatroniker", "mechatronikerin"],
+  ["mechaniker", "mechanikerin"],
+  ["elektroniker", "elektronikerin"],
+  ["informatiker", "informatikerin"],
+  ["techniker", "technikerin"],
+  ["entwickler", "entwicklerin"],
+  ["pfleger", "pflegerin"],
+  ["therapeut", "therapeutin"],
+  ["sanitäter", "sanitäterin"],
+  ["laborant", "laborantin"],
+  ["assistent", "assistentin"],
+  ["berater", "beraterin"],
+  ["betreuer", "betreuerin"],
+  ["gestalter", "gestalterin"],
+  ["administrator", "administratorin"],
+  ["koordinator", "koordinatorin"],
+  ["spezialist", "spezialistin"],
+  ["manager", "managerin"],
+  ["leiter", "leiterin"],
+  ["fahrer", "fahrerin"],
+  ["helfer", "helferin"],
+  ["bauer", "bauerin"],
+  ["pädagoge", "pädagogin"],
+  ["ingenieur", "ingenieurin"],
+  ["architekt", "architektin"],
+  ["ökonom", "ökonomin"],
+  ["lehrer", "lehrerin"],
+  ["trainer", "trainerin"],
+  ["planer", "planerin"],
+  ["prüfer", "prüferin"],
+  ["händler", "händlerin"],
+  ["zusteller", "zustellerin"],
+  ["mitarbeiter", "mitarbeiterin"],
+  ["fachkraft", "fachkraft"],
 ];
 
 function escapeRegExpLiteral(value: string): string {
@@ -117,6 +204,9 @@ export function applyApplicantGenderToRole(
 ): string {
   if (gender !== "male" && gender !== "female") return role;
   let out = role;
+
+  // 0. Normalize spaced German compounds like "Pflege Fachfrau / Pflege Fachmann" → "Pflegefachfrau / Pflegefachmann"
+  out = out.replace(/\b(Pflege|Hotel|Restaurant|Bank|Büro|Industrie|Einzelhandels|Großhandels)\s+(fach(?:frau|mann)|kauf(?:frau|mann))\b/giu, (_, p: string, s: string) => `${p}${s.toLowerCase()}`);
 
   // 1. Abbreviated -mann/-frau & -frau/-mann compounds (e.g. "Kaufmann/-frau", "Pflegefachfrau / -mann")
   out = out.replace(
@@ -205,11 +295,15 @@ export function applyApplicantGenderToRole(
   );
 
   // 6. Single-gender harmonization:
-  //    a) -fachmann <-> -fachfrau, -kaufmann <-> -kauffrau
+  //    a) -fachmann <-> -fachfrau, -kaufmann <-> -kauffrau, Pflegefachperson -> Pflegefachfrau/mann
   if (gender === "female") {
-    out = out.replace(/(\p{L}*(?:fach|kauf))mann\b/giu, "$1frau");
+    out = out
+      .replace(/(\p{L}*(?:fach|kauf))mann\b/giu, "$1frau")
+      .replace(/\bPflegefachperson\b/gu, "Pflegefachfrau");
   } else {
-    out = out.replace(/(\p{L}*(?:fach|kauf))frau\b/giu, "$1mann");
+    out = out
+      .replace(/(\p{L}*(?:fach|kauf))frau\b/giu, "$1mann")
+      .replace(/\bPflegefachperson\b/gu, "Pflegefachmann");
   }
 
   //    b) Curated single-gender German occupation pairs (only whole-word matches)
@@ -218,6 +312,15 @@ export function applyApplicantGenderToRole(
     const target = gender === "female" ? fem : masc;
     const re = new RegExp(`(?<!\\p{L})${escapeRegExpLiteral(source)}(?!\\p{L})`, "gu");
     out = out.replace(re, target);
+  }
+
+  //    c) Universal German occupational compound suffixes (covers thousands of IHK/HWK titles)
+  for (const [mascSuf, femSuf] of UNIVERSAL_SUFFIX_PAIRS) {
+    if (mascSuf === femSuf) continue;
+    const source = gender === "female" ? mascSuf : femSuf;
+    const target = gender === "female" ? femSuf : mascSuf;
+    const re = new RegExp(`(\\p{L}+)${escapeRegExpLiteral(source)}(?!\\p{L})`, "gu");
+    out = out.replace(re, `$1${target}`);
   }
 
   return out.replace(/\s{2,}/g, " ").trim();

@@ -2690,6 +2690,7 @@ export async function prepareAutoBewerbSend(
     position,
   };
   const variationSeed = `${app.id}:${recipient}`;
+  const companyIndex = Math.max(0, (app.slot_no ?? 1) - 1);
   const detectedMode = detectEmailApplicationMode({
     subject,
     body: bodyText,
@@ -2701,6 +2702,7 @@ export async function prepareAutoBewerbSend(
     seed: variationSeed,
     mode: detectedMode,
     enableVariation: Boolean(input.enableAntiFingerprint),
+    companyIndex,
   });
   // Subject is plain text → substitute tokens, then diversify across German
   // HR subject patterns for multi-company batches (Ausbildung & Arbeit).
@@ -2712,6 +2714,7 @@ export async function prepareAutoBewerbSend(
         companyName,
         candidateName,
         mode: detectedMode,
+        companyIndex,
       })
     : rawResolvedSubject;
   // Body is HTML → substitute HTML-ESCAPED values, apply natural German

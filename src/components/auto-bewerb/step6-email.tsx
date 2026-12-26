@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   Briefcase,
   CheckCircle2,
-  Eye,
+  ChevronDown,
   GraduationCap,
   Mail,
   Save,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  UserCheck,
 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
@@ -53,10 +56,89 @@ function plainToHtmlSafe(s: string): string {
     .join("\n");
 }
 
+function escapePreviewHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function stripEmojis(value: string): string {
+  return value
+    .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function stripHtmlPreviewSnippet(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 interface AiEmailVariant {
   subject: string;
   body: string;
 }
+
+const STEP6_UI_COPY = {
+  ar: {
+    genderFemale: "أنثى · صيغة مؤنثة تلقائياً (als …frau / …in)",
+    genderMale: "ذكر · صيغة مذكرة تلقائياً (als …mann / …er)",
+    genderMissing: "حدّد الجنس في الخطوة 1 لتخصيص صيغة المهنة",
+    inboxTitle: "رسائل الشركات الجاهزة تلقائياً (كل شركة برسالة وعنوان مختلفين)",
+    uniqueTag: "رسالة وعنوان فريدان",
+    primaryTag: "القالب الأساسي",
+    manualToggle: "تخصيص القالب والعنوان والمرفقات يدوياً (اختياري)",
+    continueReady: "كل الرسائل جاهزة — متابعة إلى الإرسال (الخطوة 7)",
+    zeroCostNote: "0 استهلاك ذكاء اصطناعي · سريع وخفيف على السيرفر",
+    showEmail: "معاينة الرسالة",
+    hideEmail: "إخفاء",
+  },
+  de: {
+    genderFemale: "Weiblich · automatisch angepasst (als …frau / …in)",
+    genderMale: "Männlich · automatisch angepasst (als …mann / …er)",
+    genderMissing: "Geschlecht in Schritt 1 wählen für perfekte Berufsform",
+    inboxTitle: "Automatisch vorbereitete E-Mails (eigener Betreff & Text je Firma)",
+    uniqueTag: "Einzigartig (Anti-Spam)",
+    primaryTag: "Basisvorlage",
+    manualToggle: "Vorlage, Betreff & Anhänge manuell anpassen (optional)",
+    continueReady: "Alle E-Mails bereit — Weiter zum Versand (Schritt 7)",
+    zeroCostNote: "0 KI-Verbrauch · sofort & ressourcenschonend",
+    showEmail: "Ansehen",
+    hideEmail: "Schließen",
+  },
+  en: {
+    genderFemale: "Female · auto-gendered German roles (als …frau / …in)",
+    genderMale: "Male · auto-gendered German roles (als …mann / …er)",
+    genderMissing: "Set gender in Step 1 for exact German role wording",
+    inboxTitle: "Auto-Prepared Emails (unique subject & message per company)",
+    uniqueTag: "Unique (Anti-Spam)",
+    primaryTag: "Primary template",
+    manualToggle: "Customize template, subject & attachments manually (optional)",
+    continueReady: "All emails ready — Continue to Send (Step 7)",
+    zeroCostNote: "0 AI cost · instant & lightweight",
+    showEmail: "Preview",
+    hideEmail: "Hide",
+  },
+  fr: {
+    genderFemale: "Femme · intitulés adaptés automatiquement (als …frau / …in)",
+    genderMale: "Homme · intitulés adaptés automatiquement (als …mann / …er)",
+    genderMissing: "Définir le genre à l'étape 1 pour adapter les intitulés",
+    inboxTitle: "E-mails préparés automatiquement (objet et texte uniques par entreprise)",
+    uniqueTag: "Unique (Anti-Spam)",
+    primaryTag: "Modèle de base",
+    manualToggle: "Personnaliser manuellement le modèle, l'objet et les pièces jointes",
+    continueReady: "Tous les e-mails sont prêts — Continuer vers l'envoi (Étape 7)",
+    zeroCostNote: "0 coût IA · instantané et léger",
+    showEmail: "Aperçu",
+    hideEmail: "Masquer",
+  },
+} as const;
 
 export function Step6Email() {
   const {
@@ -69,6 +151,7 @@ export function Step6Email() {
     applyingFromAbroad = false,
   } = useAutoBewerb();
   const { t, lang } = useI18n();
+  const ui = STEP6_UI_COPY[lang] ?? STEP6_UI_COPY.de;
   const supported = ws.emailSettingsSupported;
   const s = ws.emailSettings;
 
@@ -85,7 +168,7 @@ export function Step6Email() {
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [draftVariants, setDraftVariants] = useState<AiEmailVariant[]>([]);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
-  const [previewCompanyId, setPreviewCompanyId] = useState<string>("");
+  const [expandedCompanyId, setExpandedCompanyId] = useState<string>("");
 
   const fallbackAccountId =
     ws.emailAccounts.find((a) => a.is_active && !a.requires_reconnect && a.provider === "gmail")?.id ??
@@ -108,6 +191,7 @@ export function Step6Email() {
     attachLetter !== (s?.attachLetter ?? true);
 
   const account = ws.emailAccounts.find((a) => a.id === effectiveAccountId) ?? null;
+  const applicantGender = ws.profile?.extracted?.candidate?.gender ?? null;
 
   const persistGlobalSettings = async (
     next: {
@@ -203,6 +287,87 @@ export function Step6Email() {
     }
   };
 
+  const curatedPresets = getEmailTemplatesForMode(presetMode);
+
+  // Compute every company's exact unique, gender-inflected German email in memory
+  // (0 DB queries, 0 AI calls — matches Step 7 server dispatch 1:1).
+  const companyEmails = useMemo(() => {
+    return ws.companies.map((entry, idx) => {
+      const recipient = resolveAutoBewerbRecipient(
+        "",
+        entry.company.recipient_email,
+        entry.company.ad_extracted,
+      );
+      const rawPos = String(
+        entry.company.ad_extracted?.jobTitle || entry.company.ad_extracted?.occupation || "",
+      ).trim();
+      const position = rawPos ? cleanRoleTitle(rawPos, applicantGender) : "";
+      const companyName = stripEmojis(
+        String(entry.company.ad_extracted?.company || entry.company.company || ""),
+      );
+      const contactPerson = String(entry.company.ad_extracted?.contactPerson ?? "").trim();
+      const greeting = buildAutoBewerbGreeting(contactPerson);
+
+      const previewValues = {
+        candidate_name: ws.candidateName,
+        contact_person: contactPerson,
+        company_name: companyName,
+        greeting,
+        position,
+      };
+      const escapedPreviewValues = {
+        candidate_name: escapePreviewHtml(previewValues.candidate_name),
+        contact_person: escapePreviewHtml(previewValues.contact_person),
+        company_name: escapePreviewHtml(previewValues.company_name),
+        greeting: escapePreviewHtml(previewValues.greeting),
+        position: escapePreviewHtml(previewValues.position),
+      };
+
+      const enableVariation = ws.companies.length > 1 && idx > 0;
+      const seed = `${entry.company.id}:${recipient || companyName}`;
+      const slotIdx = Math.max(0, (entry.company.slot_no ?? idx + 1) - 1);
+      const varied = selectAutoVariedTemplateForCompany({
+        baseSubjectTemplate: subject,
+        baseBodyTemplate: bodyDisplay,
+        seed,
+        mode: presetMode,
+        enableVariation,
+        companyIndex: enableVariation ? slotIdx : undefined,
+      });
+
+      const baseSubject = substituteEmailTokens(varied.subjectTemplate, previewValues).trim();
+      const resolvedSubject = enableVariation
+        ? applySubjectAntiFingerprintVariation(baseSubject, {
+            seed,
+            position,
+            companyName,
+            candidateName: ws.candidateName,
+            mode: presetMode,
+            companyIndex: slotIdx,
+          })
+        : baseSubject;
+
+      const rawHtml = enableVariation
+        ? substituteEmailTokens(varied.bodyTemplate, escapedPreviewValues)
+        : substituteEmailTokens(bodyDisplay, escapedPreviewValues);
+      const safeHtml = sanitizeEmailHtml(
+        enableVariation ? applyAntiFingerprintVariation(rawHtml, seed) : rawHtml,
+      );
+
+      return {
+        id: entry.company.id,
+        index: idx + 1,
+        companyName: companyName || companyLabel(entry.company).name,
+        position,
+        recipient,
+        isVaried: enableVariation,
+        subject: resolvedSubject,
+        html: safeHtml,
+        snippet: stripHtmlPreviewSnippet(safeHtml),
+      };
+    });
+  }, [ws.companies, ws.candidateName, applicantGender, subject, bodyDisplay, presetMode]);
+
   if (ws.companies.length === 0) {
     return (
       <EmptyState
@@ -220,8 +385,13 @@ export function Step6Email() {
 
   const sharedDocNames = ws.attachments.map((a) => a.display_name);
   const drafting = draftingMode !== null;
+  const activeDraftVariant = draftVariants[selectedVariantIdx] ?? null;
+  const activeExpandedId =
+    expandedCompanyId && companyEmails.some((c) => c.id === expandedCompanyId)
+      ? expandedCompanyId
+      : companyEmails[0]?.id ?? "";
 
-  /** One lightweight AI call generates 4 distinct anti-spam German subjects + bodies. */
+  /** Optional 1-call AI pack routed to idle Gemini keys (zero load on primary AI_API_KEY). */
   const generateDraft = async (mode: ApplicationMode) => {
     setDraftingMode(mode);
     setPresetMode(mode);
@@ -291,79 +461,6 @@ export function Step6Email() {
     }
   };
 
-  const curatedPresets = getEmailTemplatesForMode(presetMode);
-  const activeDraftVariant = draftVariants[selectedVariantIdx] ?? null;
-
-  // Live per-company preview: Company #1 shows the primary template; Companies
-  // #2..N preview the exact anti-spam rotated subject & varied German body so
-  // the user sees real per-company uniqueness before Step 7.
-  const previewIndex = Math.max(
-    0,
-    previewCompanyId ? ws.companies.findIndex((c) => c.company.id === previewCompanyId) : 0,
-  );
-  const previewCompany = ws.companies[previewIndex] ?? ws.companies[0];
-  const previewRecipient = resolveAutoBewerbRecipient(
-    "",
-    previewCompany?.company.recipient_email,
-    previewCompany?.company.ad_extracted,
-  );
-  const applicantGender = ws.profile?.extracted?.candidate?.gender ?? null;
-  const rawPreviewPosition = String(
-    previewCompany?.company.ad_extracted?.jobTitle ||
-      previewCompany?.company.ad_extracted?.occupation ||
-      "",
-  ).trim();
-  const previewValues = {
-    candidate_name: ws.candidateName,
-    contact_person: String(previewCompany?.company.ad_extracted?.contactPerson ?? "").trim(),
-    company_name: String(previewCompany?.company.ad_extracted?.company || previewCompany?.company.company || "")
-      .replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, " ")
-      .replace(/\s{2,}/g, " ")
-      .trim(),
-    greeting: buildAutoBewerbGreeting(previewCompany?.company.ad_extracted?.contactPerson),
-    position: rawPreviewPosition ? cleanRoleTitle(rawPreviewPosition, applicantGender) : "",
-  };
-  const escapePreviewHtml = (value: string) =>
-    value
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  const escapedPreviewValues = {
-    candidate_name: escapePreviewHtml(previewValues.candidate_name),
-    contact_person: escapePreviewHtml(previewValues.contact_person),
-    company_name: escapePreviewHtml(previewValues.company_name),
-    greeting: escapePreviewHtml(previewValues.greeting),
-    position: escapePreviewHtml(previewValues.position),
-  };
-
-  const showVariedPreview = ws.companies.length > 1 && previewIndex > 0 && Boolean(previewCompany);
-  const previewSeed = `${previewCompany?.company.id ?? "c"}:${previewRecipient || previewValues.company_name}`;
-  const previewVaried = selectAutoVariedTemplateForCompany({
-    baseSubjectTemplate: subject,
-    baseBodyTemplate: bodyDisplay,
-    seed: previewSeed,
-    mode: presetMode,
-    enableVariation: showVariedPreview,
-  });
-  const basePreviewSubject = substituteEmailTokens(previewVaried.subjectTemplate, previewValues).trim();
-  const previewSubject = showVariedPreview
-    ? applySubjectAntiFingerprintVariation(basePreviewSubject, {
-        seed: previewSeed,
-        position: previewValues.position,
-        companyName: previewValues.company_name,
-        candidateName: previewValues.candidate_name,
-        mode: presetMode,
-      })
-    : basePreviewSubject;
-  const rawPreviewHtml = showVariedPreview
-    ? substituteEmailTokens(previewVaried.bodyTemplate, escapedPreviewValues)
-    : substituteEmailTokens(bodyDisplay, escapedPreviewValues);
-  const previewHtml = sanitizeEmailHtml(
-    showVariedPreview ? applyAntiFingerprintVariation(rawPreviewHtml, previewSeed) : rawPreviewHtml,
-  );
-
   const issues: string[] = [];
   if (supported) {
     if (!bodyDisplay.trim()) issues.push(t("autoBewerb.templateEmptyNote"));
@@ -382,7 +479,7 @@ export function Step6Email() {
     <div className="space-y-4">
       {!supported && <Note kind="error">{t("autoBewerb.emailSettingsMigrationPending")}</Note>}
 
-      {/* 1 — Automatic Anti-Spam Email Center (Ausbildung & Arbeit) */}
+      {/* 1 — Automatic Per-Company Anti-Spam Email Hub */}
       <SectionCard
         title={t("autoBewerb.templateTitle")}
         icon="mail"
@@ -412,80 +509,68 @@ export function Step6Email() {
           </div>
         }
       >
-        {/* Compact Automatic Anti-Spam Status Bar */}
-        <div className="mb-3.5 flex items-start gap-2.5 rounded-xl border border-success/25 bg-success-soft/30 px-3.5 py-2.5">
-          <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success/15 text-success">
-            <ShieldCheck size={15} />
-          </span>
-          <div className="min-w-0 space-y-0.5">
-            <p className="flex flex-wrap items-center gap-2 text-xs font-bold text-ink">
-              <span>{t("autoBewerb.step6AutoTitle")}</span>
+        {/* Compact Automatic Control Strip: Anti-Spam + Step-1 Gender + Mode Switch */}
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-success/25 bg-success-soft/25 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink sm:text-sm">
+                <ShieldCheck size={15} className="text-success" />
+                {t("autoBewerb.step6AutoTitle")}
+              </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
                 <CheckCircle2 size={10} />
                 {t("autoBewerb.step6AutoBadge")}
               </span>
-            </p>
-            <p className="text-[11px] leading-4 text-muted sm:text-xs sm:leading-5">{t("autoBewerb.step6AutoBody")}</p>
-          </div>
-        </div>
+            </div>
 
-        {/* 1-Click Automatic Mode + 6 Curated German Templates (Ausbildung & Arbeit) */}
-        <div className="mb-3.5 rounded-xl border border-line bg-surface-2/35 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink-soft">
-              {t("autoBewerb.emailPresetsTitle")}
-            </span>
-            <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
-              <button
-                type="button"
-                onClick={() => void switchModeAndAutoApply("ausbildung")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  presetMode === "ausbildung"
-                    ? "bg-accent text-white"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                <GraduationCap size={12} />
-                {t("autoBewerb.modeAusbildung")}
-              </button>
-              <button
-                type="button"
-                onClick={() => void switchModeAndAutoApply("arbeit")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  presetMode === "arbeit"
-                    ? "bg-accent text-white"
-                    : "text-muted hover:text-ink"
-                }`}
-              >
-                <Briefcase size={12} />
-                {t("autoBewerb.modeJob")}
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {applicantGender ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                  <UserCheck size={12} />
+                  {applicantGender === "female" ? ui.genderFemale : ui.genderMale}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => goToStep(1)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/60 px-2.5 py-0.5 text-[11px] font-semibold text-warning transition-opacity hover:opacity-90"
+                >
+                  <AlertTriangle size={11} />
+                  {ui.genderMissing}
+                </button>
+              )}
+              <span className="text-[11px] text-muted">{ui.zeroCostNote}</span>
             </div>
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {curatedPresets.map((preset) => {
-              const selected = activePresetId === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => void applyDraft({ subject: preset.subject, body: preset.body }, preset.id, true)}
-                  className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
-                    selected
-                      ? "border-accent bg-accent-soft text-accent"
-                      : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
-                  }`}
-                >
-                  {preset.labels[lang] ?? preset.labels.de}
-                </button>
-              );
-            })}
+
+          {/* 1-Click Ausbildung / Arbeit Switch */}
+          <div className="inline-flex shrink-0 self-start rounded-xl border border-line bg-surface p-1 sm:self-center">
+            <button
+              type="button"
+              onClick={() => void switchModeAndAutoApply("ausbildung")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                presetMode === "ausbildung" ? "bg-accent text-white" : "text-muted hover:text-ink"
+              }`}
+            >
+              <GraduationCap size={13} />
+              {t("autoBewerb.modeAusbildung")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void switchModeAndAutoApply("arbeit")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                presetMode === "arbeit" ? "bg-accent text-white" : "text-muted hover:text-ink"
+              }`}
+            >
+              <Briefcase size={13} />
+              {t("autoBewerb.modeJob")}
+            </button>
           </div>
         </div>
 
-        {/* 1-Call AI Multi-Variant Pack (4 distinct variations generated at once) */}
+        {/* Optional 1-Call Idle-Key AI Variants Drawer */}
         {activeDraftVariant && (
-          <div className="mb-3.5 rounded-xl border border-accent/30 bg-accent-soft/25 p-3.5">
+          <div className="mb-4 rounded-2xl border border-accent/30 bg-accent-soft/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-ink">{t("autoBewerb.emailDraftTitle")}</p>
               {draftVariants.length > 1 && (
@@ -510,8 +595,7 @@ export function Step6Email() {
             <p className="mt-2 text-xs font-semibold text-ink-soft">
               {t("autoBewerb.subjectLabel")}: {activeDraftVariant.subject}
             </p>
-            <p className="mt-0.5 text-[11px] text-muted">{t("autoBewerb.emailDraftSubjectHint")}</p>
-            <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-xs leading-5 text-ink-soft">
+            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-xs leading-5 text-ink-soft">
               {activeDraftVariant.body}
             </pre>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -532,99 +616,203 @@ export function Step6Email() {
           </div>
         )}
 
-        {/* Live per-company preview (shows automatic unique subject & body per company) */}
-        <div className="mb-3.5">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-ink-soft sm:text-sm">
-              <Eye size={14} />
-              <span>{t("autoBewerb.previewTitle")}</span>
-              {showVariedPreview && (
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success">
-                  {t("autoBewerb.step6UniquePreviewBadge")}
-                </span>
-              )}
+        {/* Per-Company Automatic Emails List (Every Company & Its Unique Subject + Gendered Body) */}
+        <div className="mb-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-ink-soft sm:text-sm">{ui.inboxTitle}</p>
+            <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-muted">
+              {companyEmails.length}
             </span>
-            {ws.companies.length > 1 && (
-              <label className="flex items-center gap-2 text-xs text-muted">
-                <span>{t("autoBewerb.previewCompanyLabel")}:</span>
-                <select
-                  value={previewCompany?.company.id ?? ""}
-                  onChange={(e) => setPreviewCompanyId(e.target.value)}
-                  className="max-w-[240px] rounded-xl border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink outline-none focus:border-accent"
+          </div>
+
+          <div className="space-y-2">
+            {companyEmails.map((item) => {
+              const isOpen = item.id === activeExpandedId;
+              return (
+                <div
+                  key={item.id}
+                  className={`overflow-hidden rounded-2xl border transition-colors ${
+                    isOpen ? "border-accent/45 bg-surface" : "border-line bg-surface-2/25 hover:border-line-strong"
+                  }`}
                 >
-                  {ws.companies.map((c, idx) => {
-                    const lbl = companyLabel(c.company);
-                    return (
-                      <option key={c.company.id} value={c.company.id}>
-                        {`${idx + 1}. ${lbl.name}`}
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => setExpandedCompanyId(isOpen ? "__none__" : item.id)}
+                    className="flex w-full items-start justify-between gap-3 px-3.5 py-3 text-start"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold tabular-nums text-accent">
+                          {item.index}
+                        </span>
+                        <span className="truncate text-xs font-bold text-ink sm:text-sm">
+                          {item.companyName}
+                        </span>
+                        {item.position && (
+                          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+                            als {item.position}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            item.isVaried
+                              ? "bg-success-soft text-success"
+                              : "bg-accent-soft/60 text-accent"
+                          }`}
+                        >
+                          {item.isVaried ? ui.uniqueTag : ui.primaryTag}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs font-medium text-ink-soft">
+                        <span className="text-muted">{t("autoBewerb.previewSubject")}:</span>{" "}
+                        {item.subject || "—"}
+                      </p>
+                      {!isOpen && (
+                        <p className="line-clamp-1 text-[11px] text-muted">{item.snippet}</p>
+                      )}
+                    </div>
+                    <span className="mt-1 inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-accent">
+                      <span className="hidden sm:inline">{isOpen ? ui.hideEmail : ui.showEmail}</span>
+                      <ChevronDown
+                        size={14}
+                        className={`transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+                      />
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-line bg-surface-2/20 px-4 py-3.5">
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2 text-xs text-muted">
+                        <span dir="ltr" className="font-mono text-[11px] text-ink-soft">
+                          {item.recipient ? `An: ${item.recipient}` : t("autoBewerb.missingRecipient")}
+                        </span>
+                        <span className="text-[11px]">
+                          {t("autoBewerb.previewAccount")}:{" "}
+                          <strong className="font-medium text-ink-soft">
+                            {account ? account.email : t("autoBewerb.missingAccount")}
+                          </strong>
+                        </span>
+                      </div>
+                      <div
+                        dir="ltr"
+                        className="email-editor text-sm text-ink-soft"
+                        dangerouslySetInnerHTML={{
+                          __html: item.html || `<p>${t("autoBewerb.templateEmptyNote")}</p>`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
-          <div className="rounded-xl border border-line bg-surface-2/25 p-3.5">
-            <div className="space-y-1 border-b border-line pb-2 text-xs text-muted">
-              <p>
-                <span className="font-semibold text-ink-soft">{t("autoBewerb.previewSubject")}:</span>{" "}
-                <span className="text-ink-soft">{previewSubject || "—"}</span>
-              </p>
-              <p>
-                <span className="font-semibold text-ink-soft">{t("autoBewerb.previewAccount")}:</span>{" "}
-                {account ? account.email : t("autoBewerb.missingAccount")}
-              </p>
-            </div>
-            <div
-              className="email-editor mt-2.5 text-sm text-ink-soft"
-              dangerouslySetInnerHTML={{
-                __html: previewHtml || `<p>${t("autoBewerb.templateEmptyNote")}</p>`,
-              }}
-            />
-          </div>
-          <p className="mt-1.5 text-[11px] text-muted">
-            {ws.companies.length > 1
-              ? t("autoBewerb.step6VariedCount", { count: ws.companies.length })
-              : t("autoBewerb.previewCount", { count: ws.companies.length })}
-          </p>
         </div>
 
-        {/* Optional manual customization (Subject + Rich Editor + Attach Flags) */}
-        <div className="rounded-xl border border-line bg-surface-2/20 p-3.5">
-          <p className="mb-3 text-xs font-semibold text-ink-soft">{t("autoBewerb.step6CustomizeTitle")}</p>
-          <div className="grid gap-4 lg:grid-cols-3">
-            {supported && (
-              <div>
-                <Input
-                  label={t("autoBewerb.globalSubjectLabel")}
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  hint={t("autoBewerb.subjectTokenHint")}
-                />
-              </div>
-            )}
-            <div className={supported ? "lg:col-span-2" : ""}>
-              <span className="mb-1.5 block text-sm font-semibold text-ink-soft">{t("autoBewerb.templateLabel")}</span>
-              <EmailRichEditor
-                value={bodyDisplay}
-                onChange={(html) => setTemplateDraft(html)}
-                placeholder={t("autoBewerb.templateEmptyNote")}
-              />
-              <p className="mt-1.5 text-right text-xs text-faint">
-                {bodyDisplay.length} / {AUTO_BEWERB_EMAIL_TEMPLATE_MAX}
-              </p>
-              {templateTooLong && (
-                <div className="mt-2">
-                  <Note kind="error">{t("autoBewerb.templateTooLong")}</Note>
+        {/* Validation Checklist (only shown when something needs attention) */}
+        {supported && issues.length > 0 && (
+          <div className="mb-4 rounded-2xl border border-warning/30 bg-warning-soft/50 p-3">
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-warning">
+              <AlertTriangle size={13} /> {t("autoBewerb.checkListTitle")}
+            </p>
+            <ul className="list-inside list-disc space-y-0.5 text-xs text-ink-soft">
+              {issues.map((it, i) => (
+                <li key={i}>{it}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* 1-Click Save & Continue CTA */}
+        {supported && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-accent-soft/20 px-4 py-3">
+            <span className="text-xs font-medium text-ink-soft">
+              {globalDirty ? t("autoBewerb.unsavedEmailReminder") : ui.continueReady}
+            </span>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={saving || templateTooLong}
+              onClick={() => {
+                if (globalDirty) {
+                  void saveSettings(true);
+                } else {
+                  goToStep(7);
+                }
+              }}
+            >
+              {globalDirty ? <Save size={14} /> : <ArrowRight size={14} className="rtl:rotate-180" />}
+              {globalDirty ? t("autoBewerb.saveAndContinueStep7") : t("autoBewerb.step6AutoContinue")}
+            </Button>
+          </div>
+        )}
+
+        {/* Collapsible Optional Manual Customization (cleanly tucked away so Step 6 stays effortless) */}
+        <details className="group rounded-2xl border border-line bg-surface-2/20">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-ink-soft transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-2">
+              <SlidersHorizontal size={14} className="text-accent" />
+              <span>{ui.manualToggle}</span>
+            </span>
+            <ChevronDown
+              size={14}
+              className="shrink-0 transition-transform duration-150 group-open:rotate-180"
+            />
+          </summary>
+
+          <div className="space-y-4 border-t border-line px-4 py-4">
+            {/* Curated Preset Chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {curatedPresets.map((preset) => {
+                const selected = activePresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => void applyDraft({ subject: preset.subject, body: preset.body }, preset.id, true)}
+                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
+                      selected
+                        ? "border-accent bg-accent-soft text-accent"
+                        : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
+                    }`}
+                  >
+                    {preset.labels[lang] ?? preset.labels.de}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-3">
+              {supported && (
+                <div>
+                  <Input
+                    label={t("autoBewerb.globalSubjectLabel")}
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    hint={t("autoBewerb.subjectTokenHint")}
+                  />
                 </div>
               )}
-              <p className="mt-2 text-xs leading-5 text-muted">{t("autoBewerb.templateHint")}</p>
+              <div className={supported ? "lg:col-span-2" : ""}>
+                <span className="mb-1.5 block text-sm font-semibold text-ink-soft">{t("autoBewerb.templateLabel")}</span>
+                <EmailRichEditor
+                  value={bodyDisplay}
+                  onChange={(html) => setTemplateDraft(html)}
+                  placeholder={t("autoBewerb.templateEmptyNote")}
+                />
+                <p className="mt-1.5 text-right text-xs text-faint">
+                  {bodyDisplay.length} / {AUTO_BEWERB_EMAIL_TEMPLATE_MAX}
+                </p>
+                {templateTooLong && (
+                  <div className="mt-2">
+                    <Note kind="error">{t("autoBewerb.templateTooLong")}</Note>
+                  </div>
+                )}
+                <p className="mt-2 text-xs leading-5 text-muted">{t("autoBewerb.templateHint")}</p>
+              </div>
             </div>
-          </div>
 
-          {supported && (
-            <>
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {supported && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <label className="flex items-center gap-2 text-sm font-medium text-ink-soft">
                   <input
                     type="checkbox"
@@ -644,34 +832,9 @@ export function Step6Email() {
                   {t("autoBewerb.attachLetterLabel")}
                 </label>
               </div>
-
-              {globalDirty && !templateTooLong && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/30 bg-accent-soft/30 px-3.5 py-2.5">
-                  <span className="text-xs font-medium text-ink-soft">
-                    {t("autoBewerb.unsavedEmailReminder")}
-                  </span>
-                  <Button variant="primary" size="sm" onClick={() => void saveSettings(true)} disabled={saving}>
-                    <Save size={14} />
-                    {t("autoBewerb.saveAndContinueStep7")}
-                  </Button>
-                </div>
-              )}
-
-              {issues.length > 0 && (
-                <div className="mt-3 rounded-2xl border border-warning/30 bg-warning-soft/50 p-3">
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-warning">
-                    <AlertTriangle size={13} /> {t("autoBewerb.checkListTitle")}
-                  </p>
-                  <ul className="list-inside list-disc space-y-0.5 text-xs text-ink-soft">
-                    {issues.map((it, i) => (
-                      <li key={i}>{it}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        </details>
       </SectionCard>
 
       {!supported && ws.emailAccounts.length === 0 && (
@@ -700,13 +863,6 @@ export function Step6Email() {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Legacy mode (email-settings migration not applied) — the stored
-// per-company values are displayed READ-ONLY (the send engine still honors
-// them on such databases); editing them is intentionally impossible so the
-// migration unlocks exactly ONE global configuration.
-// ---------------------------------------------------------------------------
 
 function LegacyCompanyList() {
   const { ws } = useAutoBewerb();
@@ -739,8 +895,10 @@ function LegacyCompanyList() {
                 {[r.email_attach_cv ? t("autoBewerb.attachCvPdf") : null, r.email_attach_letter ? t("autoBewerb.attachLetterPdf") : null]
                   .filter(Boolean)
                   .join(", ") || t("autoBewerb.noAttachments")}
+                {issues.length > 0 && (
+                  <span className="ms-2 font-semibold text-warning">· {issues.join(" · ")}</span>
+                )}
               </p>
-              {issues.length > 0 && <p className="mt-0.5 text-xs font-semibold text-warning">{issues.join(" · ")}</p>}
             </li>
           );
         })}

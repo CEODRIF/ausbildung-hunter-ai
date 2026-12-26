@@ -219,7 +219,7 @@ export function countSharedDomainEmails(emails: readonly string[]): number {
 
 import {
   detectEmailApplicationMode,
-  getEmailTemplatesForMode,
+  getAntiSpamEmailPoolForMode,
   isBuiltInAutoEmailTemplate,
   type ApplicationMode,
 } from "./email-templates";
@@ -399,15 +399,27 @@ const AUSBILDUNG_SUBJECT_PATTERNS: ReadonlyArray<
   ({ position, companyName }) =>
     `Bewerbung um eine Ausbildungsstelle als ${position}${companyName ? ` (${companyName})` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ihre Stellenanzeige: Ausbildung ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` | ${companyName}` : ""}`,
+    `Ihre Stellenanzeige: Ausbildung als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` | ${companyName}` : ""}`,
   ({ position, companyName }) =>
-    `Bewerbungsunterlagen: Ausbildungsplatz ${position}${companyName ? ` bei ${companyName}` : ""}`,
+    `Bewerbungsunterlagen: Ausbildungsplatz als ${position}${companyName ? ` bei ${companyName}` : ""}`,
   ({ position, candidateName, companyName }) =>
-    `Ausbildungsstelle ${position}${candidateName ? ` – Bewerbung von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
+    `Ausbildungsstelle als ${position}${candidateName ? ` – Bewerbung von ${candidateName}` : companyName ? ` – ${companyName}` : ""}`,
   ({ position, companyName, candidateName }) =>
-    `Bewerbung Ausbildung ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
+    `Bewerbung Ausbildung als ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
   ({ position, companyName }) =>
     `Bewerbung um eine Ausbildung als ${position}${companyName ? ` – ${companyName}` : ""}`,
+  ({ position, candidateName }) =>
+    `Bewerbung als ${position} (Ausbildung)${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName }) =>
+    `Interesse an Ihrer Ausbildung als ${position}${companyName ? ` (${companyName})` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Ihre Ausbildungsstelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` | ${candidateName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Ausbildungsplatz als ${position}${companyName ? ` – ${companyName}` : ""}${candidateName ? ` (${candidateName})` : ""}`,
+  ({ position, candidateName }) =>
+    `Bewerbungsunterlagen: Ausbildung als ${position}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Ausbildung als ${position}${candidateName ? ` – Bewerbungsunterlagen ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
 ];
 
 const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
@@ -428,7 +440,19 @@ const ARBEIT_SUBJECT_PATTERNS: ReadonlyArray<
   ({ position, candidateName, companyName }) =>
     `Bewerbung um die Stelle als ${position}${candidateName ? ` – ${candidateName}` : companyName ? ` bei ${companyName}` : ""}`,
   ({ position, companyName }) =>
-    `Ihre Ausschreibung: ${position}${companyName ? ` bei ${companyName}` : ""}`,
+    `Ihre Ausschreibung als ${position}${companyName ? ` bei ${companyName}` : ""}`,
+  ({ position, candidateName, companyName }) =>
+    `Bewerbung als ${position}${candidateName ? ` – ${candidateName}` : ""}${companyName ? ` (${companyName})` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Stelle als ${position}${companyName ? ` bei ${companyName}` : ""}${candidateName ? ` | ${candidateName}` : ""}`,
+  ({ position, candidateName }) =>
+    `Bewerbungsunterlagen als ${position}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName }) =>
+    `Bewerbung auf die Position als ${position}${companyName ? ` – ${companyName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Interesse an Ihrer Stelle als ${position}${companyName ? ` (${companyName})` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
+  ({ position, companyName, candidateName }) =>
+    `Position als ${position}${companyName ? ` | ${companyName}` : ""}${candidateName ? ` – ${candidateName}` : ""}`,
 ];
 
 const STANDARD_SUBJECT_RE = /\b(?:bewerbung\w*|ausbildung\w*|stelle\w*|position|unterlagen|ausschreibung)\b/i;
@@ -446,6 +470,8 @@ export function applySubjectAntiFingerprintVariation(
     companyName: string;
     candidateName: string;
     mode: ApplicationMode;
+    /** Optional 0-based slot/company index to guarantee collision-free subject diversity across a batch. */
+    companyIndex?: number;
   },
 ): string {
   const base = resolvedSubject.trim();
@@ -456,7 +482,10 @@ export function applySubjectAntiFingerprintVariation(
   if (!STANDARD_SUBJECT_RE.test(base)) return base;
 
   const patterns = ctx.mode === "arbeit" ? ARBEIT_SUBJECT_PATTERNS : AUSBILDUNG_SUBJECT_PATTERNS;
-  const idx = avalancheHash(`subj:${ctx.seed}:${ctx.mode}`) % patterns.length;
+  const idx =
+    typeof ctx.companyIndex === "number" && Number.isFinite(ctx.companyIndex) && ctx.companyIndex >= 0
+      ? (Math.floor(ctx.companyIndex) + (avalancheHash(`subj-off:${ctx.mode}`) % patterns.length)) % patterns.length
+      : avalancheHash(`subj:${ctx.seed}:${ctx.mode}`) % patterns.length;
   return patterns[idx]({ position: pos, companyName: co, candidateName: cand })
     .replace(/\s{2,}/g, " ")
     .trim()
@@ -479,8 +508,8 @@ function plainPresetBodyToHtml(plain: string): string {
  * works identically for BOTH Ausbildung and Arbeit / Job):
  *
  * - When `enableVariation` is true AND the user uses the automatic/default or
- *   curated template, rotates deterministically across all 6 distinct German
- *   templates for that mode (`ausbildung` or `arbeit`), applies 8 distinct
+ *   curated template, rotates deterministically across all 12 distinct German
+ *   templates for that mode (`ausbildung` or `arbeit`), applies 14 distinct
  *   subject structures, and applies 14 phrase-level micro-variations.
  * - When the user authored a custom template (or AI draft), keeps their custom
  *   content while still diversifying the subject and natural German phrases.
@@ -493,6 +522,8 @@ export function selectAutoVariedTemplateForCompany(input: {
   seed: string;
   mode: ApplicationMode;
   enableVariation: boolean;
+  /** Optional 0-based slot/company index to guarantee zero template collisions in batches up to 12 companies. */
+  companyIndex?: number;
 }): { subjectTemplate: string; bodyTemplate: string; rotatedPresetId: string | null } {
   if (!input.enableVariation || !input.seed) {
     return {
@@ -508,7 +539,7 @@ export function selectAutoVariedTemplateForCompany(input: {
       rotatedPresetId: null,
     };
   }
-  const pool = getEmailTemplatesForMode(input.mode);
+  const pool = getAntiSpamEmailPoolForMode(input.mode);
   if (pool.length === 0) {
     return {
       subjectTemplate: input.baseSubjectTemplate,
@@ -516,7 +547,10 @@ export function selectAutoVariedTemplateForCompany(input: {
       rotatedPresetId: null,
     };
   }
-  const idx = avalancheHash(`tpl:${input.seed}:${input.mode}`) % pool.length;
+  const idx =
+    typeof input.companyIndex === "number" && Number.isFinite(input.companyIndex) && input.companyIndex >= 0
+      ? Math.floor(input.companyIndex) % pool.length
+      : avalancheHash(`tpl:${input.seed}:${input.mode}`) % pool.length;
   const chosen = pool[idx];
   return {
     subjectTemplate: chosen.subject,

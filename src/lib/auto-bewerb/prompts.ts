@@ -333,6 +333,8 @@ export function buildAutoBewerbEmailTemplatePrompt(input: {
   applicationMode?: "ausbildung" | "arbeit";
   /** Optional Step-1 flag: applicant applies from outside Germany. */
   applyingFromAbroad?: boolean;
+  /** Optional Step-1 gender so German phrasing matches the candidate naturally. */
+  gender?: "male" | "female" | null;
 }): string {
   const isJob = input.applicationMode === "arbeit";
   const attachments = [
@@ -349,12 +351,20 @@ export function buildAutoBewerbEmailTemplatePrompt(input: {
     ? "Betreff: modern & überzeugend für eine Arbeitsstelle mit {{position}} und {{company_name}} (z. B. 'Bewerbung als {{position}} bei {{company_name}} – {{candidate_name}}', KEIN 'Ausbildung')."
     : "Betreff: modern & überzeugend für eine Ausbildung mit {{position}} und {{company_name}} (z. B. 'Bewerbung um einen Ausbildungsplatz als {{position}} bei {{company_name}}').";
 
+  const genderLine =
+    input.gender === "female"
+      ? "Geschlecht der Bewerberin: weiblich — schreibe immer 'als {{position}}' (wird automatisch weiblich eingesetzt, z. B. 'als Pflegefachfrau'), niemals '(m/w/d)' oder Doppelformen."
+      : input.gender === "male"
+        ? "Geschlecht des Bewerbers: männlich — schreibe immer 'als {{position}}' (wird automatisch männlich eingesetzt, z. B. 'als Pflegefachmann'), niemals '(m/w/d)' oder Doppelformen."
+        : "";
+
   const abroadLine = input.applyingFromAbroad
     ? "Auslandsbewerbung: Erwähne kurz und selbstbewusst volle Umzugsbereitschaft nach Deutschland und die Bereitschaft zu einem Online-/Videogespräch (sachlich, kein Bitten)."
     : "";
 
   const task = [
     modeTask,
+    genderLine,
     abroadLine,
     "Erlaubte Platzhalter (nur diese verwenden): {{greeting}}, {{company_name}}, {{position}}, {{contact_person}}, {{candidate_name}}.",
     "Aufbau: 1) '{{greeting}}' · 2) moderner, natürlicher Einstieg ohne veraltetes 'hiermit bewerbe ich mich' (mit {{company_name}} und {{position}}) · 3) 1–2 Sätze Motivation nur aus KANDIDATENPROFIL · 4) klarer Verweis auf Anhänge im Anhang · 5) freundlicher Wunsch nach einem persönlichen Gespräch (KEIN Probearbeitstag) + 'Mit freundlichen Grüßen' + '{{candidate_name}}'.",
@@ -384,6 +394,7 @@ export function buildAutoBewerbEmailVariantsPrompt(input: {
   applicationMode?: "ausbildung" | "arbeit";
   applyingFromAbroad?: boolean;
   variantCount?: number;
+  gender?: "male" | "female" | null;
 }): string {
   const isJob = input.applicationMode === "arbeit";
   const count = Math.min(5, Math.max(2, input.variantCount ?? 4));
@@ -397,6 +408,13 @@ export function buildAutoBewerbEmailVariantsPrompt(input: {
     ? `AUFGABE: Erstelle ${count} DEUTLICH UNTERSCHIEDLICHE deutsche Bewerbungs-E-Mails (jeweils eigener Betreff + eigener Text, max. 80 Wörter pro Text) für eine REGULÄRE ARBEITSSTELLE / FESTANSTELLUNG (NIEMALS 'Ausbildung' oder 'Ausbildungsplatz').`
     : `AUFGABE: Erstelle ${count} DEUTLICH UNTERSCHIEDLICHE deutsche Bewerbungs-E-Mails (jeweils eigener Betreff + eigener Text, max. 80 Wörter pro Text) für einen AUSBILDUNGSPLATZ.`;
 
+  const genderLine =
+    input.gender === "female"
+      ? "Geschlecht der Bewerberin: weiblich — schreibe durchgehend 'als {{position}}' (wird automatisch weiblich eingesetzt), niemals '(m/w/d)' oder Doppelformen."
+      : input.gender === "male"
+        ? "Geschlecht des Bewerbers: männlich — schreibe durchgehend 'als {{position}}' (wird automatisch männlich eingesetzt), niemals '(m/w/d)' oder Doppelformen."
+        : "";
+
   const abroadLine = input.applyingFromAbroad
     ? "Auslandsbewerbung: Erwähne kurz und selbstbewusst Umzugsbereitschaft nach Deutschland und Bereitschaft zu einem Videogespräch."
     : "";
@@ -404,6 +422,7 @@ export function buildAutoBewerbEmailVariantsPrompt(input: {
   return [
     "STRICT RULES: Erfinde NIEMALS Fakten oder Firmennamen. NUR Fakten aus KANDIDATENPROFIL.",
     modeRule,
+    genderLine,
     abroadLine,
     "ANTI-SPAM-VIELFALT (wichtig): Jede Variante nutzt einen ANDEREN Betreff-Aufbau, einen ANDEREN Einstiegssatz, eine ANDERE Formulierung für die Anhänge und eine ANDERE Grußformel (z. B. 'Mit freundlichen Grüßen', 'Freundliche Grüße', 'Mit besten Grüßen').",
     "Erlaubte Platzhalter (in jeder Variante verwenden): {{greeting}}, {{company_name}}, {{position}}, {{candidate_name}}.",

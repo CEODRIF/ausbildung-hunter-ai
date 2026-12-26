@@ -20,6 +20,7 @@ import {
 } from "@/lib/auto-bewerb/prompts";
 import { buildDeterministicEmailDraft } from "@/lib/auto-bewerb/email-fallback";
 import { getEmailTemplatesForMode } from "@/lib/auto-bewerb/email-templates";
+import { generateEmailJsonWithIdleKeys } from "@/lib/auto-bewerb/idle-ai-keys";
 import { isSessionProfileActive } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAutoBewerbProfile } from "@/lib/auto-bewerb/engine";
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
   }
 
   const profile = await getAutoBewerbProfile(user.id);
+  const applicantGender = profile?.extracted?.candidate?.gender ?? null;
   const applicationMode: "ausbildung" | "arbeit" =
     body.applicationMode === "arbeit" || body.applicationMode === "job"
       ? "arbeit"
@@ -101,11 +103,13 @@ export async function POST(request: Request) {
         applicationMode,
         applyingFromAbroad,
         variantCount,
+        gender: applicantGender,
       }) + `\n\n${profileBlock}`
     : buildAutoBewerbEmailTemplatePrompt({
         sharedAttachmentNames,
         applicationMode,
         applyingFromAbroad,
+        gender: applicantGender,
       }) + `\n\n${profileBlock}`;
 
   const genOpts = {
@@ -118,20 +122,34 @@ export async function POST(request: Request) {
 
   try {
     let raw: string;
-    try {
-      raw = await provider().generateText(
-        [{ role: "user", content: prompt }],
-        25_000,
-        genOpts,
-      );
-    } catch (firstError) {
-      if (!isRetryableProviderError(firstError)) throw firstError;
-      await wait(EMAIL_RETRY_DELAY_MS);
-      raw = await provider().generateText(
-        [{ role: "user", content: prompt }],
-        15_000,
-        genOpts,
-      );
+    // Prefer idle/least-loaded Gemini keys first (GEMINI_GROUNDING_API_KEY →
+    // GEMINI_SMART_INPUT_API_KEY → GEMINI_API_KEY) so the primary AI_API_KEY
+    // stays free for CV & cover letter generation.
+    const idleResult = await generateEmailJsonWithIdleKeys({
+      systemPrompt: genOpts.systemPrompt,
+      userPrompt: prompt,
+      maxTokens: genOpts.maxTokens,
+      temperature: genOpts.temperature,
+      timeoutMs: 15_000,
+    });
+    if (idleResult) {
+      raw = idleResult.text;
+    } else {
+      try {
+        raw = await provider().generateText(
+          [{ role: "user", content: prompt }],
+          25_000,
+          genOpts,
+        );
+      } catch (firstError) {
+        if (!isRetryableProviderError(firstError)) throw firstError;
+        await wait(EMAIL_RETRY_DELAY_MS);
+        raw = await provider().generateText(
+          [{ role: "user", content: prompt }],
+          15_000,
+          genOpts,
+        );
+      }
     }
 
     const parsedJson = parseJsonObject(raw);
