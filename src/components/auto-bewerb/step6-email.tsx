@@ -10,17 +10,14 @@ import {
   ChevronDown,
   GraduationCap,
   Mail,
-  Save,
+  RefreshCw,
   ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
   UserCheck,
 } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { EmptyState } from "@/components/ui/feedback";
 import { useI18n } from "@/lib/i18n";
 import {
-  AUTO_BEWERB_EMAIL_TEMPLATE_MAX,
   AUTO_BEWERB_EMAIL_DEFAULT_BODY,
   AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT,
   buildAutoBewerbGreeting,
@@ -38,8 +35,7 @@ import {
 } from "@/lib/auto-bewerb/deliverability";
 import { cleanRoleTitle } from "@/lib/auto-bewerb/letter-fallback";
 import { sanitizeEmailHtml } from "@/lib/email-sanitize";
-import { saveEmailSettingsAction, saveEmailTemplateAction } from "@/app/auto-bewerb/actions";
-import { EmailRichEditor } from "./email-rich-editor";
+import { saveEmailSettingsAction } from "@/app/auto-bewerb/actions";
 import { AttachmentManifest } from "./attachment-manifest";
 import { SendingAccountSelect } from "./sending-account-select";
 import { Note, SectionCard, companyLabel, useAutoBewerb } from "./shared";
@@ -90,25 +86,27 @@ const STEP6_UI_COPY = {
     genderFemale: "أنثى · صيغة مؤنثة تلقائياً (als …frau / …in)",
     genderMale: "ذكر · صيغة مذكرة تلقائياً (als …mann / …er)",
     genderMissing: "حدّد الجنس في الخطوة 1 لتخصيص صيغة المهنة",
-    inboxTitle: "رسائل الشركات الجاهزة تلقائياً (كل شركة برسالة وعنوان مختلفين)",
+    inboxTitle: "الرسائل الجاهزة تلقائياً (كل شركة برسالة وعنوان مختلفين)",
     uniqueTag: "رسالة وعنوان فريدان",
-    primaryTag: "القالب الأساسي",
-    manualToggle: "تخصيص القالب والعنوان والمرفقات يدوياً (اختياري)",
-    continueReady: "كل الرسائل جاهزة — متابعة إلى الإرسال (الخطوة 7)",
-    zeroCostNote: "0 استهلاك ذكاء اصطناعي · سريع وخفيف على السيرفر",
-    showEmail: "معاينة الرسالة",
+    primaryTag: "جاهز تلقائياً",
+    continueReady: "الرسائل جاهزة ومضبوطة تلقائياً — متابعة إلى الإرسال",
+    zeroCostNote: "تلقائي 100% · بدون كتابة يدوية · 0 ضغط على السيرفر",
+    refreshVariants: "صيغة جديدة",
+    refreshing: "جاري التحديث...",
+    showEmail: "معاينة",
     hideEmail: "إخفاء",
   },
   de: {
     genderFemale: "Weiblich · automatisch angepasst (als …frau / …in)",
     genderMale: "Männlich · automatisch angepasst (als …mann / …er)",
     genderMissing: "Geschlecht in Schritt 1 wählen für perfekte Berufsform",
-    inboxTitle: "Automatisch vorbereitete E-Mails (eigener Betreff & Text je Firma)",
+    inboxTitle: "Automatisch erstellte E-Mails (eigener Betreff & Text je Firma)",
     uniqueTag: "Einzigartig (Anti-Spam)",
-    primaryTag: "Basisvorlage",
-    manualToggle: "Vorlage, Betreff & Anhänge manuell anpassen (optional)",
-    continueReady: "Alle E-Mails bereit — Weiter zum Versand (Schritt 7)",
-    zeroCostNote: "0 KI-Verbrauch · sofort & ressourcenschonend",
+    primaryTag: "Automatisch bereit",
+    continueReady: "Alle E-Mails automatisch bereit — Weiter zum Versand",
+    zeroCostNote: "100 % automatisch · kein manuelles Schreiben · ressourcenschonend",
+    refreshVariants: "Neue Variante",
+    refreshing: "Aktualisiere...",
     showEmail: "Ansehen",
     hideEmail: "Schließen",
   },
@@ -116,12 +114,13 @@ const STEP6_UI_COPY = {
     genderFemale: "Female · auto-gendered German roles (als …frau / …in)",
     genderMale: "Male · auto-gendered German roles (als …mann / …er)",
     genderMissing: "Set gender in Step 1 for exact German role wording",
-    inboxTitle: "Auto-Prepared Emails (unique subject & message per company)",
+    inboxTitle: "Auto-Generated Emails (unique subject & message per company)",
     uniqueTag: "Unique (Anti-Spam)",
-    primaryTag: "Primary template",
-    manualToggle: "Customize template, subject & attachments manually (optional)",
-    continueReady: "All emails ready — Continue to Send (Step 7)",
-    zeroCostNote: "0 AI cost · instant & lightweight",
+    primaryTag: "Auto-ready",
+    continueReady: "All emails auto-ready — Continue to Send",
+    zeroCostNote: "100% automatic · no manual writing · lightweight",
+    refreshVariants: "New style",
+    refreshing: "Updating...",
     showEmail: "Preview",
     hideEmail: "Hide",
   },
@@ -129,12 +128,13 @@ const STEP6_UI_COPY = {
     genderFemale: "Femme · intitulés adaptés automatiquement (als …frau / …in)",
     genderMale: "Homme · intitulés adaptés automatiquement (als …mann / …er)",
     genderMissing: "Définir le genre à l'étape 1 pour adapter les intitulés",
-    inboxTitle: "E-mails préparés automatiquement (objet et texte uniques par entreprise)",
+    inboxTitle: "E-mails générés automatiquement (objet et texte uniques par entreprise)",
     uniqueTag: "Unique (Anti-Spam)",
-    primaryTag: "Modèle de base",
-    manualToggle: "Personnaliser manuellement le modèle, l'objet et les pièces jointes",
-    continueReady: "Tous les e-mails sont prêts — Continuer vers l'envoi (Étape 7)",
-    zeroCostNote: "0 coût IA · instantané et léger",
+    primaryTag: "Prêt automatiquement",
+    continueReady: "Tous les e-mails sont prêts automatiquement — Continuer",
+    zeroCostNote: "100 % automatique · sans rédaction manuelle · léger",
+    refreshVariants: "Nouveau style",
+    refreshing: "Mise à jour...",
     showEmail: "Aperçu",
     hideEmail: "Masquer",
   },
@@ -155,19 +155,17 @@ export function Step6Email() {
   const supported = ws.emailSettingsSupported;
   const s = ws.emailSettings;
 
-  const [templateDraft, setTemplateDraft] = useState<string | null>(null);
-  const [subject, setSubject] = useState(supported && s ? s.subject || AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT : "");
+  const [bodyOverride, setBodyOverride] = useState<string | null>(null);
+  const [subject, setSubject] = useState(
+    supported && s ? s.subject || AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT : AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT,
+  );
   const [accountId, setAccountId] = useState(s?.accountId ?? "");
   const [attachCv, setAttachCv] = useState(s?.attachCv ?? true);
   const [attachLetter, setAttachLetter] = useState(s?.attachLetter ?? true);
-  const [savingTemplate, setSavingTemplate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingAccount, setSavingAccount] = useState(false);
-  const [draftingMode, setDraftingMode] = useState<ApplicationMode | null>(null);
+  const [refreshingStyle, setRefreshingStyle] = useState(false);
   const [presetMode, setPresetMode] = useState<ApplicationMode>(applicationMode);
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [draftVariants, setDraftVariants] = useState<AiEmailVariant[]>([]);
-  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [expandedCompanyId, setExpandedCompanyId] = useState<string>("");
 
   const fallbackAccountId =
@@ -180,11 +178,9 @@ export function Step6Email() {
       : fallbackAccountId || accountId;
 
   const serverBody = ws.emailTemplate;
-  const bodyDisplay = templateDraft ?? plainToHtmlSafe(serverBody || AUTO_BEWERB_EMAIL_DEFAULT_BODY);
-  const bodyDirty = bodyDisplay !== serverBody;
-  const templateTooLong = bodyDisplay.length > AUTO_BEWERB_EMAIL_TEMPLATE_MAX;
-  const globalDirty =
-    bodyDirty ||
+  const bodyDisplay = bodyOverride ?? plainToHtmlSafe(serverBody || AUTO_BEWERB_EMAIL_DEFAULT_BODY);
+  const needsSync =
+    bodyDisplay !== serverBody ||
     subject !== (s?.subject ?? "") ||
     effectiveAccountId !== (s?.accountId ?? "") ||
     attachCv !== (s?.attachCv ?? true) ||
@@ -214,7 +210,7 @@ export function Step6Email() {
     });
     setSaving(false);
     if (res.ok) {
-      setTemplateDraft(null);
+      setBodyOverride(null);
       if (patchWs) {
         patchWs((prev) => ({
           ...prev,
@@ -240,30 +236,6 @@ export function Step6Email() {
     }
   };
 
-  const saveTemplate = async () => {
-    setSavingTemplate(true);
-    const res = await saveEmailTemplateAction(bodyDisplay);
-    setSavingTemplate(false);
-    if (res.ok) {
-      setTemplateDraft(null);
-      await refresh();
-      notify("success", t("autoBewerb.saved"));
-    } else notify("error", t("autoBewerb.saveError"));
-  };
-
-  const saveSettings = async (continueToStep7 = false) => {
-    await persistGlobalSettings(
-      {
-        body: bodyDisplay,
-        subject,
-        accountId: effectiveAccountId,
-        attachCv,
-        attachLetter,
-      },
-      { continueToStep7 },
-    );
-  };
-
   const selectAccount = async (id: string) => {
     if (id === effectiveAccountId || !s) return;
     const previous = effectiveAccountId;
@@ -287,7 +259,24 @@ export function Step6Email() {
     }
   };
 
-  const curatedPresets = getEmailTemplatesForMode(presetMode);
+  const toggleAttachment = async (which: "cv" | "letter", checked: boolean) => {
+    const nextCv = which === "cv" ? checked : attachCv;
+    const nextLetter = which === "letter" ? checked : attachLetter;
+    setAttachCv(nextCv);
+    setAttachLetter(nextLetter);
+    if (supported) {
+      await persistGlobalSettings(
+        {
+          body: bodyDisplay,
+          subject,
+          accountId: effectiveAccountId,
+          attachCv: nextCv,
+          attachLetter: nextLetter,
+        },
+        { silentToast: true },
+      );
+    }
+  };
 
   // Compute every company's exact unique, gender-inflected German email in memory
   // (0 DB queries, 0 AI calls — matches Step 7 server dispatch 1:1).
@@ -384,65 +373,20 @@ export function Step6Email() {
   }
 
   const sharedDocNames = ws.attachments.map((a) => a.display_name);
-  const drafting = draftingMode !== null;
-  const activeDraftVariant = draftVariants[selectedVariantIdx] ?? null;
   const activeExpandedId =
     expandedCompanyId && companyEmails.some((c) => c.id === expandedCompanyId)
       ? expandedCompanyId
       : companyEmails[0]?.id ?? "";
 
-  /** Optional 1-call AI pack routed to idle Gemini keys (zero load on primary AI_API_KEY). */
-  const generateDraft = async (mode: ApplicationMode) => {
-    setDraftingMode(mode);
-    setPresetMode(mode);
-    setDraftVariants([]);
-    setSelectedVariantIdx(0);
-    try {
-      const res = await fetch("/api/auto-bewerb/generate-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          attachmentNames: sharedDocNames.slice(0, 10),
-          applicationMode: mode,
-          applyingFromAbroad,
-          variantCount: 4,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        subject?: string;
-        body?: string;
-        variants?: AiEmailVariant[];
-      };
-      if (!res.ok || (!data.subject && (!data.variants || data.variants.length === 0))) {
-        notify("error", data.error ?? t("autoBewerb.generateError"));
-      } else {
-        const list =
-          Array.isArray(data.variants) && data.variants.length > 0
-            ? data.variants
-            : data.subject && data.body
-              ? [{ subject: data.subject, body: data.body }]
-              : [];
-        setDraftVariants(list);
-        setSelectedVariantIdx(0);
-      }
-    } catch {
-      notify("error", t("autoBewerb.generateError"));
-    } finally {
-      setDraftingMode(null);
-    }
-  };
-
-  const applyDraft = async (d: { subject: string; body: string }, presetId?: string, autoSave = false) => {
-    const htmlBody = plainToHtmlSafe(d.body);
-    setTemplateDraft(htmlBody);
-    if (supported) setSubject(d.subject);
-    setActivePresetId(presetId ?? null);
-    if (autoSave && supported && effectiveAccountId) {
+  const applyAndSave = async (nextSubject: string, nextBody: string) => {
+    const htmlBody = plainToHtmlSafe(nextBody);
+    setBodyOverride(htmlBody);
+    if (supported) setSubject(nextSubject);
+    if (supported && effectiveAccountId) {
       await persistGlobalSettings(
         {
           body: htmlBody,
-          subject: d.subject,
+          subject: nextSubject,
           accountId: effectiveAccountId,
           attachCv,
           attachLetter,
@@ -454,16 +398,52 @@ export function Step6Email() {
 
   const switchModeAndAutoApply = async (mode: ApplicationMode) => {
     setPresetMode(mode);
-    const modePresets = getEmailTemplatesForMode(mode);
-    const first = modePresets[0];
+    const first = getEmailTemplatesForMode(mode)[0];
     if (first) {
-      await applyDraft({ subject: first.subject, body: first.body }, first.id, true);
+      await applyAndSave(first.subject, first.body);
+    }
+  };
+
+  /** 1-click automatic refresh via idle Gemini keys (no modal, no manual editing). */
+  const regenerateAutomatically = async () => {
+    setRefreshingStyle(true);
+    try {
+      const res = await fetch("/api/auto-bewerb/generate-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          attachmentNames: sharedDocNames.slice(0, 10),
+          applicationMode: presetMode,
+          applyingFromAbroad,
+          variantCount: 4,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        subject?: string;
+        body?: string;
+        variants?: AiEmailVariant[];
+      };
+      const firstVariant =
+        Array.isArray(data.variants) && data.variants.length > 0
+          ? data.variants[0]
+          : data.subject && data.body
+            ? { subject: data.subject, body: data.body }
+            : null;
+      if (!res.ok || !firstVariant) {
+        notify("error", data.error ?? t("autoBewerb.generateError"));
+      } else {
+        await applyAndSave(firstVariant.subject, firstVariant.body);
+      }
+    } catch {
+      notify("error", t("autoBewerb.generateError"));
+    } finally {
+      setRefreshingStyle(false);
     }
   };
 
   const issues: string[] = [];
   if (supported) {
-    if (!bodyDisplay.trim()) issues.push(t("autoBewerb.templateEmptyNote"));
     if (!effectiveAccountId) issues.push(t("autoBewerb.missingAccount"));
     const missingDest = ws.companies.filter(
       (c) => !resolveAutoBewerbRecipient("", c.company.recipient_email, c.company.ad_extracted),
@@ -479,144 +459,79 @@ export function Step6Email() {
     <div className="space-y-4">
       {!supported && <Note kind="error">{t("autoBewerb.emailSettingsMigrationPending")}</Note>}
 
-      {/* 1 — Automatic Per-Company Anti-Spam Email Hub */}
+      {/* 1 — 100% Automatic Per-Company Anti-Spam Emails (Zero Manual Editor) */}
       <SectionCard
         title={t("autoBewerb.templateTitle")}
         icon="mail"
         aside={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="secondary" size="sm" onClick={() => void generateDraft("ausbildung")} disabled={drafting}>
-              <Sparkles size={13} />
-              {draftingMode === "ausbildung" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftAusbildungButton")}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => void switchModeAndAutoApply("ausbildung")}
+                disabled={saving || refreshingStyle}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  presetMode === "ausbildung" ? "bg-accent text-white" : "text-muted hover:text-ink"
+                }`}
+              >
+                <GraduationCap size={13} />
+                {t("autoBewerb.modeAusbildung")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void switchModeAndAutoApply("arbeit")}
+                disabled={saving || refreshingStyle}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  presetMode === "arbeit" ? "bg-accent text-white" : "text-muted hover:text-ink"
+                }`}
+              >
+                <Briefcase size={13} />
+                {t("autoBewerb.modeJob")}
+              </button>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void regenerateAutomatically()}
+              disabled={refreshingStyle || saving}
+            >
+              <RefreshCw size={13} className={refreshingStyle ? "animate-spin" : ""} />
+              {refreshingStyle ? ui.refreshing : ui.refreshVariants}
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => void generateDraft("arbeit")} disabled={drafting}>
-              <Sparkles size={13} />
-              {draftingMode === "arbeit" ? t("autoBewerb.generatingButton") : t("autoBewerb.emailDraftJobButton")}
-            </Button>
-            {supported ? (
-              globalDirty && (
-                <Button variant="primary" size="sm" onClick={() => void saveSettings(false)} disabled={saving || templateTooLong}>
-                  <Save size={13} />
-                  {t("autoBewerb.globalSaveButton")}
-                </Button>
-              )
-            ) : (
-              <Button variant="primary" size="sm" onClick={() => void saveTemplate()} disabled={savingTemplate || !bodyDirty || templateTooLong}>
-                <Save size={13} />
-                {t("autoBewerb.templateSaveButton")}
-              </Button>
-            )}
           </div>
         }
       >
-        {/* Compact Automatic Control Strip: Anti-Spam + Step-1 Gender + Mode Switch */}
-        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-success/25 bg-success-soft/25 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink sm:text-sm">
-                <ShieldCheck size={15} className="text-success" />
-                {t("autoBewerb.step6AutoTitle")}
+        {/* Automatic Status Strip: Anti-Spam + Step-1 Gender */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-success/25 bg-success-soft/25 px-3.5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink sm:text-sm">
+              <ShieldCheck size={15} className="text-success" />
+              {t("autoBewerb.step6AutoTitle")}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
+              <CheckCircle2 size={10} />
+              {t("autoBewerb.step6AutoBadge")}
+            </span>
+            {applicantGender ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                <UserCheck size={12} />
+                {applicantGender === "female" ? ui.genderFemale : ui.genderMale}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
-                <CheckCircle2 size={10} />
-                {t("autoBewerb.step6AutoBadge")}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {applicantGender ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-                  <UserCheck size={12} />
-                  {applicantGender === "female" ? ui.genderFemale : ui.genderMale}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => goToStep(1)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/60 px-2.5 py-0.5 text-[11px] font-semibold text-warning transition-opacity hover:opacity-90"
-                >
-                  <AlertTriangle size={11} />
-                  {ui.genderMissing}
-                </button>
-              )}
-              <span className="text-[11px] text-muted">{ui.zeroCostNote}</span>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => goToStep(1)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-warning/35 bg-warning-soft/60 px-2.5 py-0.5 text-[11px] font-semibold text-warning transition-opacity hover:opacity-90"
+              >
+                <AlertTriangle size={11} />
+                {ui.genderMissing}
+              </button>
+            )}
           </div>
-
-          {/* 1-Click Ausbildung / Arbeit Switch */}
-          <div className="inline-flex shrink-0 self-start rounded-xl border border-line bg-surface p-1 sm:self-center">
-            <button
-              type="button"
-              onClick={() => void switchModeAndAutoApply("ausbildung")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                presetMode === "ausbildung" ? "bg-accent text-white" : "text-muted hover:text-ink"
-              }`}
-            >
-              <GraduationCap size={13} />
-              {t("autoBewerb.modeAusbildung")}
-            </button>
-            <button
-              type="button"
-              onClick={() => void switchModeAndAutoApply("arbeit")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                presetMode === "arbeit" ? "bg-accent text-white" : "text-muted hover:text-ink"
-              }`}
-            >
-              <Briefcase size={13} />
-              {t("autoBewerb.modeJob")}
-            </button>
-          </div>
+          <span className="text-[11px] text-muted">{ui.zeroCostNote}</span>
         </div>
 
-        {/* Optional 1-Call Idle-Key AI Variants Drawer */}
-        {activeDraftVariant && (
-          <div className="mb-4 rounded-2xl border border-accent/30 bg-accent-soft/25 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold text-ink">{t("autoBewerb.emailDraftTitle")}</p>
-              {draftVariants.length > 1 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {draftVariants.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setSelectedVariantIdx(idx)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        selectedVariantIdx === idx
-                          ? "bg-accent text-white"
-                          : "border border-line bg-surface text-ink-soft hover:border-accent/50"
-                      }`}
-                    >
-                      {t("autoBewerb.step6AiVariantLabel", { n: idx + 1 })}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <p className="mt-2 text-xs font-semibold text-ink-soft">
-              {t("autoBewerb.subjectLabel")}: {activeDraftVariant.subject}
-            </p>
-            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-surface p-3 text-xs leading-5 text-ink-soft">
-              {activeDraftVariant.body}
-            </pre>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  void applyDraft(activeDraftVariant, undefined, true);
-                  setDraftVariants([]);
-                }}
-              >
-                {t("autoBewerb.applyDraftToTemplate")}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setDraftVariants([])}>
-                {t("common.close")}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Per-Company Automatic Emails List (Every Company & Its Unique Subject + Gendered Body) */}
+        {/* Per-Company Auto-Generated Emails List */}
         <div className="mb-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold text-ink-soft sm:text-sm">{ui.inboxTitle}</p>
@@ -665,7 +580,7 @@ export function Step6Email() {
                       </div>
                       <p className="truncate text-xs font-medium text-ink-soft">
                         <span className="text-muted">{t("autoBewerb.previewSubject")}:</span>{" "}
-                        {item.subject || "—"}
+                        <span>{item.subject || "—"}</span>
                       </p>
                       {!isOpen && (
                         <p className="line-clamp-1 text-[11px] text-muted">{item.snippet}</p>
@@ -722,119 +637,57 @@ export function Step6Email() {
           </div>
         )}
 
-        {/* 1-Click Save & Continue CTA */}
+        {/* Compact Attachment Toggles + 1-Click Continue to Step 7 */}
         {supported && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/25 bg-accent-soft/20 px-4 py-3">
-            <span className="text-xs font-medium text-ink-soft">
-              {globalDirty ? t("autoBewerb.unsavedEmailReminder") : ui.continueReady}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/25 bg-accent-soft/20 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-soft sm:text-sm">
+                <input
+                  type="checkbox"
+                  checked={attachCv}
+                  onChange={(e) => void toggleAttachment("cv", e.target.checked)}
+                  disabled={saving}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                {t("autoBewerb.attachCvLabel")}
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-soft sm:text-sm">
+                <input
+                  type="checkbox"
+                  checked={attachLetter}
+                  onChange={(e) => void toggleAttachment("letter", e.target.checked)}
+                  disabled={saving}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+                {t("autoBewerb.attachLetterLabel")}
+              </label>
+            </div>
             <Button
               variant="primary"
               size="sm"
-              disabled={saving || templateTooLong}
+              disabled={saving || refreshingStyle}
               onClick={() => {
-                if (globalDirty) {
-                  void saveSettings(true);
+                if (needsSync) {
+                  void persistGlobalSettings(
+                    {
+                      body: bodyDisplay,
+                      subject,
+                      accountId: effectiveAccountId,
+                      attachCv,
+                      attachLetter,
+                    },
+                    { continueToStep7: true, silentToast: true },
+                  );
                 } else {
                   goToStep(7);
                 }
               }}
             >
-              {globalDirty ? <Save size={14} /> : <ArrowRight size={14} className="rtl:rotate-180" />}
-              {globalDirty ? t("autoBewerb.saveAndContinueStep7") : t("autoBewerb.step6AutoContinue")}
+              <ArrowRight size={14} className="rtl:rotate-180" />
+              {t("autoBewerb.step6AutoContinue")}
             </Button>
           </div>
         )}
-
-        {/* Collapsible Optional Manual Customization (cleanly tucked away so Step 6 stays effortless) */}
-        <details className="group rounded-2xl border border-line bg-surface-2/20">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-ink-soft transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
-            <span className="inline-flex items-center gap-2">
-              <SlidersHorizontal size={14} className="text-accent" />
-              <span>{ui.manualToggle}</span>
-            </span>
-            <ChevronDown
-              size={14}
-              className="shrink-0 transition-transform duration-150 group-open:rotate-180"
-            />
-          </summary>
-
-          <div className="space-y-4 border-t border-line px-4 py-4">
-            {/* Curated Preset Chips */}
-            <div className="flex flex-wrap gap-1.5">
-              {curatedPresets.map((preset) => {
-                const selected = activePresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => void applyDraft({ subject: preset.subject, body: preset.body }, preset.id, true)}
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-all ${
-                      selected
-                        ? "border-accent bg-accent-soft text-accent"
-                        : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
-                    }`}
-                  >
-                    {preset.labels[lang] ?? preset.labels.de}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-3">
-              {supported && (
-                <div>
-                  <Input
-                    label={t("autoBewerb.globalSubjectLabel")}
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    hint={t("autoBewerb.subjectTokenHint")}
-                  />
-                </div>
-              )}
-              <div className={supported ? "lg:col-span-2" : ""}>
-                <span className="mb-1.5 block text-sm font-semibold text-ink-soft">{t("autoBewerb.templateLabel")}</span>
-                <EmailRichEditor
-                  value={bodyDisplay}
-                  onChange={(html) => setTemplateDraft(html)}
-                  placeholder={t("autoBewerb.templateEmptyNote")}
-                />
-                <p className="mt-1.5 text-right text-xs text-faint">
-                  {bodyDisplay.length} / {AUTO_BEWERB_EMAIL_TEMPLATE_MAX}
-                </p>
-                {templateTooLong && (
-                  <div className="mt-2">
-                    <Note kind="error">{t("autoBewerb.templateTooLong")}</Note>
-                  </div>
-                )}
-                <p className="mt-2 text-xs leading-5 text-muted">{t("autoBewerb.templateHint")}</p>
-              </div>
-            </div>
-
-            {supported && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label className="flex items-center gap-2 text-sm font-medium text-ink-soft">
-                  <input
-                    type="checkbox"
-                    checked={attachCv}
-                    onChange={(e) => setAttachCv(e.target.checked)}
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                  />
-                  {t("autoBewerb.attachCvLabel")}
-                </label>
-                <label className="flex items-center gap-2 text-sm font-medium text-ink-soft">
-                  <input
-                    type="checkbox"
-                    checked={attachLetter}
-                    onChange={(e) => setAttachLetter(e.target.checked)}
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                  />
-                  {t("autoBewerb.attachLetterLabel")}
-                </label>
-              </div>
-            )}
-          </div>
-        </details>
       </SectionCard>
 
       {!supported && ws.emailAccounts.length === 0 && (

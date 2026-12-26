@@ -406,8 +406,8 @@ describe("SendingAccountSelect (one global selector for the batch)", () => {
 // Step 6 — simplified layout, defaults, persistence, navigation
 // ---------------------------------------------------------------------------
 
-describe("Step 6 (simplified layout)", () => {
-  it("layout order: shared template → companies and attachments → ONE global sending account", () => {
+describe("Step 6 (100% automatic layout — zero manual email editor)", () => {
+  it("layout order: automatic per-company emails → companies and attachments → ONE global sending account", () => {
     setWs(makeWs());
     render(
       <I18nProvider>
@@ -421,20 +421,24 @@ describe("Step 6 (simplified layout)", () => {
     expect(companies.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The sending-account label (the explicit reference wording) — exactly ONE:
     expect(screen.getAllByText("Versand-Konto (für alle E-Mails)").length).toBe(1);
-    // Both AI draft template buttons (Ausbildung + Arbeit) are in the template section:
-    expect(screen.getByRole("button", { name: "KI-Vorlage: Ausbildung" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "KI-Vorlage: Arbeit" })).toBeInTheDocument();
+    // Clean automatic mode switch (Ausbildung / Arbeit) + 1-click refresh button, ZERO manual editor:
+    expect(screen.getByRole("button", { name: "Ausbildung" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Arbeit / Job" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Neue Variante" })).toBeInTheDocument();
+    expect(document.querySelector('[role="textbox"]')).toBeNull();
+    expect(screen.queryByLabelText(/Gemeinsamer Betreff/)).not.toBeInTheDocument();
   });
 
-  it("NO recipient input anywhere in Step 6 — the shared-recipient override is gone, addresses are read-only", () => {
+  it("NO recipient input and NO manual writing box anywhere in Step 6 — addresses are read-only", () => {
     setWs(makeWs());
     render(
       <I18nProvider>
         <Step6Email />
       </I18nProvider>,
     );
-    // No editable e-mail input of any kind on the page:
+    // No editable e-mail input or manual text editor of any kind on the page:
     expect(document.querySelectorAll('input[type="email"]').length).toBe(0);
+    expect(document.querySelector('[role="textbox"]')).toBeNull();
     // The shared-recipient field (label/hint/warning) no longer exists:
     expect(screen.queryByLabelText(/Gemeinsamer Empfänger/)).not.toBeInTheDocument();
     expect(screen.queryByText(/WARNUNG: Der gemeinsame Empfänger/)).not.toBeInTheDocument();
@@ -443,7 +447,7 @@ describe("Step 6 (simplified layout)", () => {
     expect(screen.getByText("bewerbung@tech-sued.de")).toBeInTheDocument();
   });
 
-  it("pre-fills the DEFAULT subject; editor holds the default body; personalized preview renders", () => {
+  it("automatically renders personalized German emails per company with zero manual input fields", () => {
     setWs(
       makeWs({
         emailSettings: {
@@ -461,17 +465,11 @@ describe("Step 6 (simplified layout)", () => {
         <Step6Email />
       </I18nProvider>,
     );
-    // The subject is pre-filled with the concise default ({{company_name}}
-    // kept as a token — personalized per recipient):
-    const subjectInput = screen.getByLabelText(/Gemeinsamer Betreff/) as HTMLInputElement;
-    expect(subjectInput.value).toBe(AUTO_BEWERB_EMAIL_DEFAULT_SUBJECT);
+    // Zero manual subject/body textboxes:
+    expect(screen.queryByLabelText(/Gemeinsamer Betreff/)).not.toBeInTheDocument();
+    expect(document.querySelector('[role="textbox"]')).toBeNull();
 
-    // The editor holds the default body (tokens stay as editable tokens):
-    const box = document.querySelector('[role="textbox"]') as HTMLElement;
-    expect(box.innerHTML).toContain("Meine vollständigen Bewerbungsunterlagen");
-    expect(box.innerHTML).toContain("{{candidate_name}}");
-
-    // Live preview: personalized for the first company (candidate name +
+    // Live auto-generated preview for the first company (candidate name +
     // company substituted from verified data):
     expect(screen.getByText("Mustapha Drif")).toBeInTheDocument();
     const previewSubjects = screen.getAllByText("Bewerbung um einen Ausbildungsplatz bei Kältebau Nord GmbH");
@@ -481,7 +479,7 @@ describe("Step 6 (simplified layout)", () => {
     expect(screen.getByText("Unternehmen und Anhänge")).toBeInTheDocument();
   });
 
-  it("selecting a sending account persists immediately via the EXISTING settings action (saved values; the in-progress draft is NOT flushed)", async () => {
+  it("selecting a sending account persists immediately via the EXISTING settings action", async () => {
     vi.mocked(saveEmailSettingsAction).mockResolvedValue({ ok: true } as never);
     setWs(makeWs({ emailAccounts: [ACCT1, ACCT2] }));
     render(
@@ -489,10 +487,6 @@ describe("Step 6 (simplified layout)", () => {
         <Step6Email />
       </I18nProvider>,
     );
-    // Start an UNSAVED body edit first (the draft must survive the account switch):
-    const box = document.querySelector('[role="textbox"]') as HTMLElement;
-    box.innerHTML = "<p>Mein ungespeicherter <strong>Entwurf</strong></p>";
-    fireEvent.input(box);
 
     // Select the other account:
     fireEvent.click(accountButton());
@@ -561,7 +555,7 @@ describe("Step 6 (simplified layout)", () => {
     expect(screen.getByText("bewerbung@tech-sued.de")).toBeInTheDocument();
   });
 
-  it("a SAVED subject wins over the default; the editor keeps the saved body", () => {
+  it("a SAVED subject and body still render cleanly in the automatic per-company preview", () => {
     setWs(
       makeWs({
         emailTemplate: "<p>Mein gespeicherter <strong>Text</strong></p>",
@@ -580,10 +574,8 @@ describe("Step 6 (simplified layout)", () => {
         <Step6Email />
       </I18nProvider>,
     );
-    const subjectInput = screen.getByLabelText(/Gemeinsamer Betreff/) as HTMLInputElement;
-    expect(subjectInput.value).toBe("Mein individueller Betreff");
-    const box = document.querySelector('[role="textbox"]') as HTMLElement;
-    expect(box.innerHTML).toContain("Mein gespeicherter <strong>Text</strong>");
+    expect(screen.getAllByText("Mein individueller Betreff").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Mein gespeicherter/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("Back and Continue navigation are intact around the redesigned step", () => {

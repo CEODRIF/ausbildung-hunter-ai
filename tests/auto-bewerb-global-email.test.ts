@@ -793,12 +793,13 @@ describe("single global configuration (source contracts)", () => {
     expect(SCHEMA).toContain("Bewerbung um einen Ausbildungsplatz bei {{company_name}}");
   });
 
-  it("Step 6 UI: rich-text editor + live preview + manifest; one global Save; no per-company email save path", () => {
+  it("Step 6 UI: automatic per-company anti-spam preview + manifest (zero manual email editor); no per-company email save path", () => {
     expect(STEP6).toContain("saveEmailSettingsAction");
     expect(STEP6).toContain("resolveAutoBewerbRecipient");
     expect(STEP6).toContain("ws.emailSettingsSupported");
-    // The professional rich-text editor + the attachment manifest:
-    expect(STEP6).toContain("EmailRichEditor");
+    // 100% automatic per-company anti-spam generator + attachment manifest (no manual editor):
+    expect(STEP6).toContain("selectAutoVariedTemplateForCompany");
+    expect(STEP6).not.toContain("EmailRichEditor");
     expect(STEP6).toContain("AttachmentManifest");
     // Client-side sanitization + personalization power the live preview:
     expect(STEP6).toContain("sanitizeEmailHtml");
