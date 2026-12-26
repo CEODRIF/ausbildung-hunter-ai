@@ -159,12 +159,6 @@ export default async function ProfileSettingsPage() {
       desc: t("pages.settingsUsage.subtitle"),
     },
     {
-      icon: "idCard",
-      href: "/settings/billing",
-      title: t("pages.settingsBilling.title"),
-      desc: t("pages.settingsBilling.subtitle"),
-    },
-    {
       icon: "lock",
       href: "/settings/data",
       title: t("pages.settingsData.title"),

@@ -256,39 +256,39 @@ describe("getPlanGate — the server-authoritative mapping", () => {
   });
 });
 
-describe("plan gate — redirect-loop / safe-exit source contract", () => {
+describe("plan gate — auto-free & hidden billing source contract", () => {
   const read = (p: string) => readFileSync(resolve(__dirname, "..", p), "utf8");
 
-  const GATED_TOOL_AREAS = [
+  const TOOL_AREAS = [
     "dashboard",
     "opportunities",
     "bewerbung-scanner",
+    "auto-bewerb",
   ];
 
-  it("every protected tool layout: server gate + redirect + conditional banner", () => {
-    for (const area of GATED_TOOL_AREAS) {
+  it("every protected tool layout auto-activates Free unlimited on entry with no billing redirect or banner", () => {
+    for (const area of TOOL_AREAS) {
       const src = read(`src/app/${area}/layout.tsx`);
-      expect(src, area).toContain("await getPlanGate(user.id)");
-      expect(src, area).toContain(
-        'if (gate.selectionRequired) redirect("/settings/billing")',
-      );
-      expect(src, area).toContain(
-        "topNotice={gate.trialExpired ? <TrialExpiredNotice /> : undefined}",
-      );
+      expect(src, area).toContain("await resolveSubscriptionForRequest(user.id)");
+      expect(src, area).not.toContain('redirect("/settings/billing")');
+      expect(src, area).not.toContain("<TrialExpiredNotice");
     }
   });
 
-  it("safe exit: the settings area (plan selection, account settings, sign-out, support) shows the banner but NEVER redirects on selectionRequired", () => {
+  it("settings layout auto-activates Free unlimited and never exposes billing redirects or trial banners", () => {
     const src = read("src/app/settings/layout.tsx");
-    expect(src).toContain("await getPlanGate(user.id)");
-    expect(src).toContain("<TrialExpiredNotice />");
-    expect(src).not.toContain("selectionRequired) redirect");
+    expect(src).toContain("await resolveSubscriptionForRequest(user.id)");
+    expect(src).not.toContain("<TrialExpiredNotice");
+    expect(src).not.toContain('redirect("/settings/billing")');
   });
 
-  it("the redirect TARGET (/settings/billing) is never gated → a redirect loop is structurally impossible", () => {
+  it("/settings/billing redirects active users straight to /dashboard with no subscription offers", () => {
     const page = read("src/app/settings/billing/page.tsx");
-    expect(page).not.toContain("getPlanGate");
-    expect(page).not.toContain('redirect("/settings/billing")');
+    expect(page).toContain('redirect("/login")');
+    expect(page).toContain("await resolveSubscriptionForRequest(user.id)");
+    expect(page).toContain('redirect("/dashboard")');
+    expect(page).not.toContain("COMMERCIAL_PLANS");
+    expect(page).not.toContain("buildBillingWhatsAppUrl");
     expect(
       existsSync(
         resolve(__dirname, "..", "src/app/settings/billing/layout.tsx"),

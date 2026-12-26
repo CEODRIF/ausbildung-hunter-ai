@@ -142,10 +142,6 @@ const NAV_SECTIONS: NavSection[] = [
     titleKey: "nav.account",
     items: [
       { labelKey: "nav.profile", href: "/settings/profile", icon: "user" },
-      // HIDDEN FROM NAVIGATION (product decision, 2026-11): the Settings
-      // entry (/settings/usage) is no longer listed; the page itself remains
-      // reachable by direct URL, as do the other /settings/* routes.
-      { labelKey: "nav.billing", href: "/settings/billing", icon: "idCard" },
     ],
   },
 ];

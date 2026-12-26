@@ -660,7 +660,7 @@ export function Step7Review() {
       case "sending_unavailable": return t("autoBewerb.sendingUnavailableNote");
       case "batch_too_large": return t("autoBewerb.currentBatchMaxHint");
       case "schema_pending": return t("autoBewerb.batchesPendingNote");
-      case "feature_disabled": return t("autoBewerb.resultFailed", { code: "plan_upgrade_required" });
+      case "feature_disabled": return t("autoBewerb.resultFailed", { code: "feature_unavailable" });
       case "quota_exhausted": return t("autoBewerb.resultFailed", { code: "daily_limit_reached" });
       case "rate_limited": return t("autoBewerb.resultFailed", { code: "too_many_requests" });
       default: return t("autoBewerb.resultFailed", { code });

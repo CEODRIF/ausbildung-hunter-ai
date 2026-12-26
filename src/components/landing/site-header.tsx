@@ -38,7 +38,6 @@ import {
 const LINKS = [
   { href: "#how", key: "v2.nav.how" },
   { href: "/opportunities", key: "v2.nav.jobs" },
-  { href: "#plans", key: "v2.nav.pricing" },
   { href: "#faq", key: "v2.nav.faq" },
 ] as const;
 

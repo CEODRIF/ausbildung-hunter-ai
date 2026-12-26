@@ -50,10 +50,10 @@ export const ALL_ITEMS: FaqItem[] = [
       ar: "هل المنصّة مجانية؟",
     },
     answer: {
-      de: "Ja, es gibt einen kostenlosen Plan, mit dem Sie die Kernfunktionen nutzen können. Darüber hinaus stehen Pläne zur Verfügung, die vom Plattform-Betreiber zugewiesen werden.",
-      en: "Yes, there is a free plan with which you can use the core features. Beyond that, plans are available that are assigned by the platform owner.",
-      fr: "Oui, il existe un plan gratuit avec lequel vous pouvez utiliser les fonctions de base. Au-delà, des plans sont disponibles, attribués par le propriétaire de la plateforme.",
-      ar: "نعم، يوجد خطة مجانية تتيح لك استخدام الوظائف الأساسية. وإلى جانبها توجد خطط يسندها مالك المنصّة.",
+      de: "Ja, die Plattform ist kostenlos nutzbar und aktiviert die Kernfunktionen automatisch direkt nach der Registrierung.",
+      en: "Yes, the platform is free to use and activates the core features automatically right after registration.",
+      fr: "Oui, la plateforme est gratuite et active automatiquement les fonctionnalités principales dès l’inscription.",
+      ar: "نعم، المنصّة مجانية وتُفعِّل لك الوظائف الأساسية تلقائياً فور إنشاء حسابك والدخول.",
     },
   },
   {

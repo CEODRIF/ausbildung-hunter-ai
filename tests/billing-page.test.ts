@@ -66,85 +66,23 @@ const LOADING = read("src/app/settings/billing/loading.tsx");
 // Page: server-derived billing status (fail closed)
 // ---------------------------------------------------------------------------
 
-describe("billing page — server-derived status", () => {
-  it("derives the billing status server-side with one lookup", () => {
-    expect(PAGE).toContain("getBillingStatus(user.id)");
-  });
-
+describe("billing page — hidden from users (redirects to /dashboard)", () => {
   it("is force-dynamic and redirects unauthenticated/locked users to /login", () => {
     expect(PAGE).toContain('export const dynamic = "force-dynamic"');
     expect(PAGE).toContain('redirect("/login")');
   });
 
-  it("fails closed on lookup errors: degraded card, offers stay visible", () => {
-    // getBillingStatus fails closed via .catch(() => null) → degraded state
-    expect(PAGE).toContain("getBillingStatus(user.id).catch(");
-    // The degraded view renders the localized error card with a retry link.
-    expect(PAGE).toContain('t("billing.offers.errorTitle")');
-    expect(PAGE).toContain('t("billing.offers.errorBody")');
-    expect(PAGE).toContain('t("billing.offers.retry")');
-    // A per-user lookup that cannot be verified must say so explicitly
-    // (no paid entitlements are presented while it fails).
-    expect(PAGE).toContain("billing.lookupFailed ?");
-    expect(PAGE).toContain('t("billing.currentPlan.lookupFailed")');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Page: offers from the typed catalogue only
-// ---------------------------------------------------------------------------
-
-describe("billing page — offer cards", () => {
-  it("builds offer cards exclusively from the typed plan catalogue", () => {
-    expect(PAGE).toContain("COMMERCIAL_PLAN_IDS.map((planId)");
-    expect(PAGE).toContain("COMMERCIAL_PLANS[planId]");
-    // Price is formatted from the catalogue's cents value — never from a
-    // client-supplied source.
-    expect(PAGE).toContain("plan.priceCents");
-    expect(PAGE).toContain("billing.offers.freePrice");
+  it("ensures automatic Free unlimited activation and redirects active users to /dashboard", () => {
+    expect(PAGE).toContain("await resolveSubscriptionForRequest(user.id)");
+    expect(PAGE).toContain('redirect("/dashboard")');
   });
 
-  it("accepts no client input of any kind (no searchParams, no formData)", () => {
+  it("accepts no client input and exposes no subscription/pricing offers or WhatsApp purchase CTA", () => {
     expect(PAGE).not.toContain("searchParams");
     expect(PAGE).not.toContain("formData");
-  });
-
-  it("shows usage rows for every feature id with quota-kind semantics", () => {
-    expect(PAGE).toContain("ALL_FEATURE_IDS");
-    expect(PAGE).toContain("FEATURE_QUOTA_KIND");
-    // Features without a limit keep the no-limit copy...
-    expect(PAGE).toContain('t("billing.usage.noLimit")');
-    // ...upload size shows the TRUE enforceable cap — the platform ceiling
-    // (10 MB) is applied BEFORE the plan cap on every upload path, so the
-    // nominal matrix value is never promised on its own (P0 quota audit,
-    // upload-size copy).
-    expect(PAGE).toContain("Math.min(entitlement.limit, UPLOAD_PLATFORM_CAP_MB)");
-    // Everything else renders through the ONE shared indicator (P0 quota
-    // audit): same component, state rules and tokens as every other quota
-    // surface. The reset label follows the quota kind (per_day → daily
-    // reset, per_cycle → plan expiry). The disabled / unknown / limit-
-    // reached states are pinned by the component contract in
-    // tests/quota-indicator.test.tsx.
-    expect(PAGE).toContain("<QuotaIndicator");
-    expect(PAGE).toContain("quotaDataFromEntitlement(");
-    expect(PAGE).toContain("makeQuotaLabels(t)");
-    expect(PAGE).toContain("t(`quota.${resetKey}`)");
-    expect(PAGE).toContain('kind === "per_day"');
-    expect(PAGE).toContain('kind === "per_cycle"');
-  });
-
-  it("routes trial through server action and paid plans through WhatsApp purchase CTA", () => {
-    expect(PAGE).toContain("<TrialActivationForm />");
-    expect(PAGE).toContain("buildBillingWhatsAppUrl(");
-    expect(PAGE).toContain("BILLING_WHATSAPP_NUMBER_DISPLAY");
-  });
-
-  it("flags mock payments via server state, not a client flag", () => {
-    expect(PAGE).toContain("billing?.mockPaymentsEnabled ?");
-    expect(PAGE).toContain('t("billing.checkout.demoBanner")');
-  });
-
-  it("does not render its own <main> (layout owns the document shell)", () => {
+    expect(PAGE).not.toContain("COMMERCIAL_PLANS");
+    expect(PAGE).not.toContain("buildBillingWhatsAppUrl");
+    expect(PAGE).not.toContain("<TrialActivationForm");
     expect(PAGE).not.toContain("<main");
   });
 });
@@ -299,14 +237,7 @@ describe("billing dictionaries — 4-language parity", () => {
 const { canonicalCommercialPlanId, LEGACY_TO_COMMERCIAL } =
   await import("@/lib/billing/commercial-plans");
 
-describe("billing page — active-plan display (server-derived only)", () => {
-  it("derives the current offer card from the canonical plan mapping, only while the row is ACTIVE", () => {
-    expect(PAGE).toContain("canonicalCommercialPlanId(billing.planId)");
-    expect(PAGE).toMatch(
-      /billing\.status === "active"\s*\?\s*canonicalCommercialPlanId/,
-    );
-  });
-
+describe("commercial plan canonical mapping (backend admin/entitlements)", () => {
   it("canonicalCommercialPlanId maps only documented pairs (fail-closed otherwise)", () => {
     expect(canonicalCommercialPlanId("plus")).toBe("premium_10d");
     expect(canonicalCommercialPlanId("pro")).toBe("premium_monthly");
@@ -320,30 +251,5 @@ describe("billing page — active-plan display (server-derived only)", () => {
       plus: "premium_10d",
       pro: "premium_monthly",
     });
-  });
-
-  it("highlights the active card in green with an 'active plan' label and a NON-PURCHASING current-plan state", () => {
-    expect(PAGE).toContain("border-success ring-1 ring-success/30");
-    expect(PAGE).toContain('t("billing.offers.yourActivePlan")');
-    // The current-plan state is a plain div (aria-disabled), not a link:
-    expect(PAGE).toContain('aria-disabled="true"');
-    expect(PAGE).toContain('t("billing.offers.current")');
-    // The purchase Link is now conditional (only non-current offers):
-    expect(PAGE).toMatch(/\) : isCurrent \? \(/);
-  });
-
-  it("shows the persisted start/end dates and remaining time on the active card", () => {
-    expect(PAGE).toContain('t("billing.currentPlan.periodStart")');
-    expect(PAGE).toContain('t("billing.currentPlan.periodEnd")');
-    expect(PAGE).toContain('t("billing.offers.remaining")');
-    expect(PAGE).toContain('t("billing.offers.remainingDays"');
-    expect(PAGE).toContain('t("billing.offers.remainingHours"');
-    expect(PAGE).toContain('t("billing.currentPlan.remaining")');
-  });
-
-  it("the paid-active trial hint covers admin plus/pro rows (canonical mapping, not just premium ids)", () => {
-    expect(PAGE).toContain(
-      'canonicalPlan === "premium_10d" || canonicalPlan === "premium_monthly"',
-    );
   });
 });

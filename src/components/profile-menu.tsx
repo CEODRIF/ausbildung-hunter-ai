@@ -27,7 +27,6 @@ const ITEMS: Array<{ href: string; labelKey: string; icon: IconName }> = [
   { href: "/settings/email", labelKey: "nav.emailAssistant", icon: "mail" },
   { href: "/dashboard/cover-letter", labelKey: "nav.coverLetter", icon: "edit" },
   { href: "/dashboard/deckblatt", labelKey: "nav.deckblattStudio", icon: "spark" },
-  { href: "/settings/billing", labelKey: "nav.billing", icon: "idCard" },
 ];
 
 function LogoutSubmitButton({
@@ -65,10 +64,9 @@ function LogoutSubmitButton({
 
 export function ProfileMenu({
   profile,
-  currentPlanLabel,
 }: {
   profile: Profile;
-  currentPlanLabel: string | null;
+  currentPlanLabel?: string | null;
 }) {
   const { t, lang, setLang, supportedLanguages } = useI18n();
   const [open, setOpen] = useState(false);
@@ -131,22 +129,6 @@ export function ProfileMenu({
               <p className="truncate text-xs text-muted">{profile.email}</p>
             </div>
           </div>
-
-          {/* current plan — billing remains one click away for plan management */}
-          <Link
-            href="/settings/billing"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            aria-label={
-              currentPlanLabel
-                ? `${t("billing.currentPlanLabel")}: ${currentPlanLabel}`
-                : t("billing.planSelectionRequired")
-            }
-            className="btn-neon mt-1.5 flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-bold text-white"
-          >
-            <Icon name="spark" size={14} />
-            {currentPlanLabel ?? t("billing.planSelectionRequired")}
-          </Link>
 
           {/* destinations */}
           <div className="mt-1.5 space-y-0.5">

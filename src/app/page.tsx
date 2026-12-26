@@ -331,62 +331,6 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* --------------------------------------------------------- plans -- */}
-      <section id="plans" className="section-pad bg-background">
-        <div className="shell-x mx-auto max-w-7xl">
-          <div className="max-w-2xl">
-            <p className="text-xs font-bold tracking-[0.16em] text-accent uppercase">
-              {t("v2.pricing.eyebrow")}
-            </p>
-            <h2 className="display-title mt-3 text-3xl text-ink sm:text-4xl">
-              {t("v2.pricing.title")}
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-muted sm:text-base">
-              {t("v2.pricing.subtitle")}
-            </p>
-          </div>
-
-          {/* Plan NAMES only — prices and entitlements live in the billing
-              area (real, server-resolved data). Nothing is invented here. */}
-          <div className="mt-10 grid gap-4 sm:grid-cols-3">
-            {(["free", "plus", "pro"] as const).map((tier) => (
-              <div
-                key={tier}
-                className={`rounded-3xl border p-6 ${
-                  tier === "plus"
-                    ? "border-accent/40 bg-surface shadow-[var(--shadow-float)]"
-                    : "border-line bg-surface shadow-[var(--shadow-card)]"
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-lg font-bold text-ink">{t(`v2.pricing.${tier}`)}</h3>
-                  {tier === "plus" && (
-                    <span className="rounded-full bg-accent-soft px-2.5 py-1 text-[10px] font-bold tracking-wide text-accent uppercase">
-                      {t("v2.pricing.plusText")}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-sm leading-6 text-muted">
-                  {t(`v2.pricing.${tier}Text`)}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-xl text-xs leading-5 text-faint">
-              {t("v2.pricing.note")}
-            </p>
-            <Link href="/settings/billing" className="inline-flex shrink-0">
-              <span className="inline-flex items-center gap-2 rounded-full border border-accent/45 px-5 py-2.5 text-sm font-bold text-accent transition-colors hover:bg-accent-soft">
-                {t("v2.pricing.cta")}
-                <ArrowRight size={15} strokeWidth={2.2} className="rtl:rotate-180" />
-              </span>
-            </Link>
-          </div>
-        </div>
-      </section>
-
       {/* ----------------------------------------------------------- faq -- */}
       <LandingFaq />
 

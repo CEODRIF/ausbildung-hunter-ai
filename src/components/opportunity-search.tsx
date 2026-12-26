@@ -1961,7 +1961,6 @@ export function OpportunitySearch({
                       unit={t("quota.unitSearches")}
                       resetLabel={t("quota.resetsDaily")}
                       labels={makeQuotaLabels(t)}
-                      upgradeHint={t("quota.upgrade")}
                     />
                   ) : null}
                   {mode === "scan" && scanTruncated && (

@@ -18,15 +18,9 @@ export default async function UsageSettingsPage() {
     <div className="px-4 py-6 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-3xl">
         <p className="text-sm leading-6 text-muted">
-          {t("account.usageNote1")}
-          <Link href="/settings/billing" className="font-semibold text-accent">
-            {t("account.usageNoteLinkBilling")}
-          </Link>
-          {t("account.usageNote2")}
           <Link href="/settings/data" className="font-semibold text-accent">
             {t("account.usageNoteLinkData")}
           </Link>
-          .
         </p>
         <Card className="mt-4 p-6">
           {/* Shared green quota indicator (P0 quota audit): same component
@@ -43,7 +37,6 @@ export default async function UsageSettingsPage() {
               unit={t("quota.unitEmails")}
               resetLabel={t("quota.resetsDaily")}
               labels={makeQuotaLabels(t)}
-              upgradeHint={t("quota.upgrade")}
             />
           </div>
           <div className="grid gap-5 sm:grid-cols-3">

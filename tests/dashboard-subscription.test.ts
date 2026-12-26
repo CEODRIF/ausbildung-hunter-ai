@@ -203,41 +203,27 @@ describe("dashboard data — subscription summary (source contract)", () => {
 // 3. Dashboard card — conditional, linked, state-aware
 // ---------------------------------------------------------------------------
 
-describe("dashboard subscription card (source contract)", () => {
-  it("renders only when the summary resolved (no guessed billing state)", () => {
-    expect(DASH_CARD).toContain("{subscription && (");
-    expect(DASH_CARD).toContain("<SubscriptionCard");
-    expect(DASH_CARD).toContain("subscription={subscription}");
+describe("dashboard subscription card (hidden from regular users)", () => {
+  it("does not render SubscriptionCard in the user dashboard sidebar", () => {
+    expect(DASH_CARD).not.toContain("<SubscriptionCard");
   });
 
-  it("links to /settings/billing for management", () => {
-    expect(DASH_CARD).toContain('href="/settings/billing"');
-    expect(DASH_CARD).toContain('t("dash.subscription.manage")');
+  it("removes billing nav link from AppShell and ProfileMenu", () => {
+    const PROFILE_MENU = read("src/components/profile-menu.tsx");
+    expect(APP_SHELL).not.toContain('labelKey: "nav.billing"');
+    expect(PROFILE_MENU).not.toContain('href: "/settings/billing"');
+    expect(PROFILE_MENU).not.toContain('href="/settings/billing"');
   });
 
-  it("reuses the billing.currentPlan status vocabulary for all states", () => {
+  it("keeps SubscriptionCard exportable and state-aware for internal/reference use", () => {
     expect(DASH_CARD).toContain('"statusActive"');
     expect(DASH_CARD).toContain('"statusCanceled"');
     expect(DASH_CARD).toContain('"statusExpired"');
     expect(DASH_CARD).toContain('"statusNone"');
     expect(DASH_CARD).toContain("billing.currentPlan.${statusKey}");
-  });
-
-  it("explains lapsed and missing states; lookup failure says no entitlements", () => {
     expect(DASH_CARD).toContain('t("dash.subscription.none")');
     expect(DASH_CARD).toContain('t("dash.subscription.lapsed")');
     expect(DASH_CARD).toContain('t("billing.currentPlan.lookupFailed")');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. Shell navigation — billing is a first-class account entry
-// ---------------------------------------------------------------------------
-
-describe("app shell nav — billing entry", () => {
-  it("nav.billing points to /settings/billing", () => {
-    expect(APP_SHELL).toContain('labelKey: "nav.billing"');
-    expect(APP_SHELL).toContain('href: "/settings/billing"');
   });
 });
 

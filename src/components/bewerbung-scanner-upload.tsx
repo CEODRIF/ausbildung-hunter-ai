@@ -238,7 +238,6 @@ export function BewerbungScannerUpload({
                   unit={t("quota.unitScans")}
                   resetLabel={t("quota.resetsOnExpiry")}
                   labels={makeQuotaLabels(t)}
-                  upgradeHint={t("quota.upgrade")}
                 />
               </div>
             ) : null}

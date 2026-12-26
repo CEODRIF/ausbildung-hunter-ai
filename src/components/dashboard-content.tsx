@@ -52,7 +52,6 @@ export function DashboardContent({ data }: { data: DashboardData }) {
   const {
     profile,
     usageSnapshot,
-    subscription,
     emailAccount,
     matching,
     candidateProfile,
@@ -249,7 +248,6 @@ export function DashboardContent({ data }: { data: DashboardData }) {
               unit={t("account.emailsUnit")}
               resetLabel={t("quota.resetsDaily")}
               labels={quotaLabels}
-              upgradeHint={t("quota.upgrade")}
               variant="bar"
             />
           }
@@ -321,13 +319,6 @@ export function DashboardContent({ data }: { data: DashboardData }) {
           <div className="[&>div]:mt-0">
             <EmailAccountCard account={emailAccount} />
           </div>
-          {subscription && (
-            <SubscriptionCard
-              subscription={subscription}
-              t={t}
-              locale={locale}
-            />
-          )}
         </aside>
       </section>
     </div>

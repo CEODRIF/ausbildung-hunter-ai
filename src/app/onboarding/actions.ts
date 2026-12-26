@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { isSessionProfileActive } from "@/lib/auth";
+import { activateTrial } from "@/lib/billing/trial";
 import { createClient } from "@/lib/supabase/server";
 
 export async function saveGoal(
@@ -23,5 +24,8 @@ export async function saveGoal(
     .eq("id", user.id);
   if (error)
     return { error: "We could not save your choice. Please try again." };
+  // Automatically activate Free unlimited for new users (idempotent; never
+  // downgrades an admin-assigned or paid plan).
+  await activateTrial(user.id).catch(() => undefined);
   redirect("/dashboard");
 }
