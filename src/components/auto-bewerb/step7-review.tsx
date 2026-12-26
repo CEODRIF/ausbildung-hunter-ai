@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Ban,
@@ -148,7 +148,10 @@ function StatTile({
 export function Step7Review() {
   const { ws, refresh, notify, goToStep, patchWs, attachmentBundleMode = "separate" } = useAutoBewerb();
   const isMergedBundle = attachmentBundleMode === "merged";
-  const activeSharedAttachments = filterAttachmentsForBundleMode(ws.attachments, attachmentBundleMode);
+  const activeSharedAttachments = useMemo(
+    () => filterAttachmentsForBundleMode(ws.attachments, attachmentBundleMode),
+    [ws.attachments, attachmentBundleMode],
+  );
   const { t, lang } = useI18n();
   const locale = { de: "de-DE", en: "en-GB", fr: "fr-FR", ar: "ar-EG" }[lang] ?? "de-DE";
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -246,6 +249,7 @@ export function Step7Review() {
   // schedule — zero server/DB waste). Actual delivery runs independently on the
   // server even if the user closes the browser or navigates to another page.
   const pollInFlightRef = useRef(false);
+  const lastPollFingerprintRef = useRef<string>("");
   useEffect(() => {
     if (
       !hasActiveBackgroundSending ||
@@ -269,8 +273,26 @@ export function Step7Review() {
         const data = (await res.json()) as AutoBewerbLiveSendStatus;
         if (!data || !Array.isArray(data.companies) || cancelled) return;
 
-        const statusById = new Map(data.companies.map((c) => [c.id, c]));
         const historyList = Array.isArray(data.sendHistory) ? data.sendHistory : [];
+        const liveBatches = Array.isArray(data.batches) ? data.batches : null;
+
+        // Change-detection fingerprint: skip patchWs completely when nothing
+        // changed between ticks so 100-company lists stay silky smooth (0 wasted re-renders).
+        const fp = [
+          data.companies.map((c) => `${c.id}:${c.status}:${c.sent_at ?? ""}:${c.last_failure_code ?? ""}`).join("|"),
+          liveBatches ? liveBatches.map((b) => `${b.id}:${b.status}:${b.completed_at ?? ""}`).join("|") : "",
+          data.sendStats
+            ? `${data.sendStats.sentToday},${data.sendStats.processing},${data.sendStats.scheduled},${data.sendStats.failed}`
+            : "",
+          String(historyList.length),
+          historyList[0]?.companyId ?? "",
+          data.capacity ? `${data.capacity.reserved}/${data.capacity.capacity}` : "",
+        ].join("#");
+        if (fp === lastPollFingerprintRef.current) return;
+        lastPollFingerprintRef.current = fp;
+
+        const statusById = new Map(data.companies.map((c) => [c.id, c]));
+        const batchStatusById = liveBatches ? new Map(liveBatches.map((b) => [b.id, b])) : null;
 
         // Detect any company that belonged to our active list and just finished
         // sending so it turns green ("Sent") right in front of the user.
@@ -280,12 +302,17 @@ export function Step7Review() {
         if (newlySent.length > 0) {
           setSessionSent((prev) => {
             const byId = new Map(prev.map((item) => [item.companyId, item]));
-            for (const item of newlySent) byId.set(item.companyId, item);
-            return Array.from(byId.values());
+            let changed = false;
+            for (const item of newlySent) {
+              if (!byId.has(item.companyId)) changed = true;
+              byId.set(item.companyId, item);
+            }
+            return changed ? Array.from(byId.values()) : prev;
           });
         }
 
         patchWs((prev) => {
+          let companiesChanged = prev.companies.length !== data.companies.length;
           const updatedCompanies = prev.companies
             .filter((v) => statusById.has(v.company.id))
             .map((v) => {
@@ -298,6 +325,7 @@ export function Step7Review() {
               ) {
                 return v;
               }
+              companiesChanged = true;
               return {
                 ...v,
                 company: {
@@ -309,9 +337,33 @@ export function Step7Review() {
                 },
               };
             });
+
+          let batchesChanged = false;
+          const updatedBatches = batchStatusById
+            ? prev.batches.map((b) => {
+                const liveB = batchStatusById.get(b.id);
+                if (
+                  !liveB ||
+                  (b.status === liveB.status &&
+                    b.started_at === liveB.started_at &&
+                    b.completed_at === liveB.completed_at)
+                ) {
+                  return b;
+                }
+                batchesChanged = true;
+                return {
+                  ...b,
+                  status: liveB.status,
+                  started_at: liveB.started_at,
+                  completed_at: liveB.completed_at,
+                };
+              })
+            : prev.batches;
+
           return {
             ...prev,
-            companies: updatedCompanies,
+            companies: companiesChanged ? updatedCompanies : prev.companies,
+            batches: batchesChanged ? updatedBatches : prev.batches,
             sendStats: data.sendStats ?? prev.sendStats,
             sendHistory:
               historyList.length > 0 || (prev.sendHistory?.length ?? 0) > 0
@@ -653,7 +705,121 @@ export function Step7Review() {
     setBatchMeta(res);
     setBatchErrors(res.errors ?? null);
     setSelected(new Set());
-    void refresh(true);
+
+    // Instant zero-lag UI update: apply the exact server batch response directly
+    // via patchWs instead of re-downloading megabytes of all 100 CVs & cover
+    // letters via full refreshWorkspaceAction(). The lightweight 2s live poller
+    // (/api/auto-bewerb/send-status, <80ms) keeps everything synced in real time.
+    if (patchWs) {
+      lastPollFingerprintRef.current = "";
+      const sentIds = new Set(
+        items.filter((i) => i.ok && i.dispatchStatus === "sent").map((i) => i.companyId),
+      );
+      const queuedIds = new Set(
+        items.filter((i) => i.ok && i.dispatchStatus !== "sent").map((i) => i.companyId),
+      );
+      const nowIso = new Date().toISOString();
+      const targetQueuedStatus: AutoBewerbCompanyView["company"]["status"] = res.scheduledAt
+        ? "scheduled"
+        : "sending";
+
+      patchWs((prev) => {
+        const nextCompanies = prev.companies
+          .filter((v) => !sentIds.has(v.company.id))
+          .map((v) => {
+            if (!queuedIds.has(v.company.id)) return v;
+            return {
+              ...v,
+              company: {
+                ...v.company,
+                status: targetQueuedStatus,
+                scheduled_at: res.scheduledAt ?? v.company.scheduled_at,
+                last_failure_code: null,
+              },
+            };
+          });
+        const nextSentToday = (prev.sendStats.sentToday ?? 0) + sentIds.size;
+        const nextProcessing = res.scheduledAt
+          ? prev.sendStats.processing ?? 0
+          : (prev.sendStats.processing ?? 0) + queuedIds.size;
+        const nextScheduled = res.scheduledAt
+          ? (prev.sendStats.scheduled ?? 0) + queuedIds.size
+          : prev.sendStats.scheduled ?? 0;
+        const nextTotalToday = (prev.sendStats.totalToday ?? 0) + sentIds.size;
+        const nextCapacity = prev.capacity
+          ? {
+              ...prev.capacity,
+              reserved: Math.max(0, prev.capacity.reserved - sentIds.size),
+              available: Math.min(
+                prev.capacity.capacity,
+                prev.capacity.available + sentIds.size,
+              ),
+            }
+          : prev.capacity;
+
+        const nextBatches =
+          res.batchId && !prev.batches.some((b) => b.id === res.batchId)
+            ? [
+                {
+                  id: res.batchId,
+                  user_id: prev.companies[0]?.company.user_id ?? "",
+                  batch_no: res.batchNo ?? prev.batches.length + 1,
+                  snapshot: {
+                    items: items
+                      .filter((i) => i.ok)
+                      .map((i) => {
+                        const match = prev.companies.find((c) => c.company.id === i.companyId);
+                        const lbl = match ? companyLabel(match.company) : { name: "", job: "" };
+                        return {
+                          companyId: i.companyId,
+                          company: lbl.name,
+                          position: lbl.job,
+                          cvPdfName: null,
+                          letterPdfName: null,
+                          sharedDocs: [],
+                        };
+                      }),
+                    subject: prev.emailSettings?.subject ?? "",
+                    accountId: resolvedGlobalAccount?.id ?? "",
+                    accountEmail: resolvedGlobalAccount?.email ?? "",
+                    attachCv: prev.emailSettings?.attachCv ?? true,
+                    attachLetter: prev.emailSettings?.attachLetter ?? true,
+                    sharedDocs: [],
+                    bundleMode: attachmentBundleMode,
+                  } as unknown as typeof prev.batches[number]["snapshot"],
+                  account_id: resolvedGlobalAccount?.id ?? "",
+                  status: (res.status ?? (res.scheduledAt ? "scheduled" : "sending")) as AutoBewerbBatchStatus,
+                  scheduled_at: res.scheduledAt ?? null,
+                  started_at: res.scheduledAt ? null : nowIso,
+                  completed_at: res.status === "completed" ? nowIso : null,
+                  created_at: nowIso,
+                  updated_at: nowIso,
+                  sentCount: sentIds.size,
+                  failedCount: items.filter((i) => !i.ok).length,
+                  pendingCount: queuedIds.size,
+                },
+                ...prev.batches,
+              ]
+            : prev.batches;
+
+        return {
+          ...prev,
+          companies: nextCompanies,
+          batches: nextBatches,
+          sendStats: {
+            ...prev.sendStats,
+            sentToday: nextSentToday,
+            processing: nextProcessing,
+            scheduled: nextScheduled,
+            totalToday: nextTotalToday,
+          },
+          capacity: nextCapacity,
+        };
+      });
+    } else {
+      void refresh(true);
+    }
+
     if (res.windowDeferred) {
       notify("info", t("autoBewerb.windowDeferredNote", { label: ws.sendingWindow?.label ?? windowLabel() }));
       return;
@@ -833,6 +999,14 @@ export function Step7Review() {
                 ? t("autoBewerb.batchStatusFailed")
                 : t("autoBewerb.batchStatusCancelled");
 
+  const resultsByCompanyId = useMemo(() => {
+    const map = new Map<string, AutoBewerbBatchItemResult>();
+    if (results) {
+      for (const item of results) map.set(item.companyId, item);
+    }
+    return map;
+  }, [results]);
+
   if (ws.companies.length === 0 && (ws.sendHistory?.length ?? 0) === 0) {
     return (
       <EmptyState
@@ -848,7 +1022,7 @@ export function Step7Review() {
     );
   }
 
-  const resultFor = (id: string) => results?.find((r) => r.companyId === id) ?? null;
+  const resultFor = (id: string) => resultsByCompanyId.get(id) ?? null;
 
   // Live progress bar ratio (derived strictly from persisted server counters).
   const activePipelineTotal = ws.sendStats.sentToday + ws.sendStats.processing + ws.sendStats.scheduled;
@@ -1018,6 +1192,7 @@ export function Step7Review() {
                   return (
                     <li
                       key={r.id}
+                      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 96px" }}
                       className={`rounded-2xl border p-3 transition-colors ${
                         isSent
                           ? "border-success/35 bg-success-soft/20"
@@ -1246,6 +1421,7 @@ export function Step7Review() {
                 {visibleSessionSent.map((h) => (
                   <li
                     key={`session-sent-${h.companyId}`}
+                    style={{ contentVisibility: "auto", containIntrinsicSize: "auto 64px" }}
                     className="rounded-2xl border border-success/35 bg-success-soft/20 p-3"
                   >
                     <div className="flex items-center justify-between gap-3">

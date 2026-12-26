@@ -71,4 +71,10 @@ describe("Zero-load server-side background drain handoff", () => {
       "Bearer 0123456789abcdef0123456789abcdef",
     );
   });
+
+  it("allocates sufficient chain hops (>= 180) to drain 100-company batches with micro-pauses without stalling at ~95/100", async () => {
+    const mod = await import("@/lib/auto-bewerb/background-drain");
+    expect(mod.MAX_BACKGROUND_CHAIN_HOPS).toBeGreaterThanOrEqual(180);
+    expect(mod.MAX_CHAIN_WAIT_WINDOW_MS).toBeGreaterThanOrEqual(180_000);
+  });
 });

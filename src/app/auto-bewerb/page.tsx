@@ -7,6 +7,7 @@ import { getAutoBewerbWorkspace } from "@/lib/auto-bewerb/engine";
 import type { AutoBewerbWorkspace } from "@/lib/auto-bewerb/schema";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export const metadata: Metadata = {
   title: "Bewerbungszentrale",

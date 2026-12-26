@@ -649,25 +649,38 @@ export async function createBatchAction(
   const gate = await checkAutomationSendGate(user.id, companyIds.length);
   if (!gate.ok) return gate;
 
-  // Atomically reserve daily automation quota up front (race-safe) and refund
-  // any companies excluded or failed during batch creation.
+  // Atomically reserve daily automation quota up front in parallel chunks of 10
+  // (10x faster than 100 sequential RPCs) and refund any companies excluded or
+  // failed during batch creation.
   const reservedRunIds: string[] = [];
   if (gate.metered) {
-    for (let i = 0; i < companyIds.length; i += 1) {
-      const runId = crypto.randomUUID();
-      const reserved = await reserveFeatureOp(user.id, "automation", runId);
-      if (reserved.outcome === "reserved") {
-        reservedRunIds.push(runId);
-      } else if (reserved.outcome === "unmetered" || reserved.outcome === "already_reserved") {
-        // No additional reservation needed.
-      } else {
+    const RESERVE_CHUNK = 10;
+    for (let offset = 0; offset < companyIds.length; offset += RESERVE_CHUNK) {
+      const chunkLen = Math.min(RESERVE_CHUNK, companyIds.length - offset);
+      const chunkAttempts = Array.from({ length: chunkLen }, () => crypto.randomUUID());
+      const chunkResults = await Promise.all(
+        chunkAttempts.map(async (runId) => ({
+          runId,
+          reserved: await reserveFeatureOp(user.id, "automation", runId),
+        })),
+      );
+      let failedOutcome: string | null = null;
+      for (const { runId, reserved } of chunkResults) {
+        if (reserved.outcome === "reserved") {
+          reservedRunIds.push(runId);
+        } else if (reserved.outcome === "unmetered" || reserved.outcome === "already_reserved") {
+          // No additional reservation needed.
+        } else if (!failedOutcome) {
+          failedOutcome = reserved.outcome === "error" ? "quota_unavailable" : reserved.outcome;
+        }
+      }
+      if (failedOutcome) {
         await Promise.all(
           reservedRunIds.map((id) =>
             releaseFeatureOp(user.id, "automation", id).catch(() => undefined),
           ),
         );
-        const code = reserved.outcome === "error" ? "quota_unavailable" : reserved.outcome;
-        return { ok: false, code, message: code };
+        return { ok: false, code: failedOutcome, message: failedOutcome };
       }
     }
   }

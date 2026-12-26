@@ -22,11 +22,12 @@ import { after } from "next/server";
  *    comfortably draining 100 companies) so a misbehaving row can never loop.
  */
 
-export const MAX_BACKGROUND_CHAIN_HOPS = 60;
+export const MAX_BACKGROUND_CHAIN_HOPS = 180;
 /** Only chain another background slice when the next queued attempt is due soon
- *  (e.g. active 15–42 s drip). Future scheduled batches (tomorrow 07:30) stay
- *  asleep in Postgres until the cron wakes them — zero wasted serverless ticks. */
-export const MAX_CHAIN_WAIT_WINDOW_MS = 120_000;
+ *  (covers 15–42 s drip, 20–35 s micro-pauses, and transient retry backoffs up
+ *  to 3 minutes). Future scheduled batches (tomorrow 07:30) stay asleep in
+ *  Postgres until the cron wakes them — zero wasted serverless ticks. */
+export const MAX_CHAIN_WAIT_WINDOW_MS = 180_000;
 
 export function resolveAppOrigin(requestOrigin?: string | null): string | null {
   const trustedCandidates = [
@@ -110,4 +111,30 @@ export function scheduleAutoBewerbBackgroundDrain(options?: {
   } catch {
     /* outside Next.js request scope (e.g. Vitest) — harmless no-op */
   }
+}
+
+let lastCoalescedDrainKickMs = 0;
+const COALESCED_DRAIN_COOLDOWN_MS = 10_000;
+
+/** Direct self-healing background drain kick with a 10 s in-process cooldown
+ *  (safe to await inside an already-running Next.js `after()` callback). */
+export async function triggerAutoBewerbBackgroundDrainCoalesced(options?: {
+  hop?: number;
+  requestOrigin?: string | null;
+}): Promise<boolean> {
+  const now = Date.now();
+  if (now - lastCoalescedDrainKickMs < COALESCED_DRAIN_COOLDOWN_MS) return false;
+  lastCoalescedDrainKickMs = now;
+  return triggerAutoBewerbBackgroundDrain(options);
+}
+
+/** Self-healing background drain kick scheduled via Next.js `after()`. */
+export function scheduleAutoBewerbBackgroundDrainCoalesced(options?: {
+  hop?: number;
+  requestOrigin?: string | null;
+}): void {
+  const now = Date.now();
+  if (now - lastCoalescedDrainKickMs < COALESCED_DRAIN_COOLDOWN_MS) return;
+  lastCoalescedDrainKickMs = now;
+  scheduleAutoBewerbBackgroundDrain(options);
 }

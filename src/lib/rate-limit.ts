@@ -172,7 +172,7 @@ export const RATE_LIMITS: Record<
   dashboard_recommendations: { max: 20, windowSeconds: 60 },
   // AUTO-Bewerb Step 7 live send-status poll (every 2s = 30/min max): 60/min
   // leaves headroom for two open tabs while capping automated polling abuse.
-  auto_bewerb_status: { max: 60, windowSeconds: 60 },
+  auto_bewerb_status: { max: 120, windowSeconds: 60 },
   // Remote MCP Server (/api/mcp) per authenticated user: 60/min supports fluid
   // multi-step AI tool calls while protecting Supabase & Vercel Free quotas.
   mcp_request: { max: 60, windowSeconds: 60 },

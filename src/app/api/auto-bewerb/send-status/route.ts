@@ -5,6 +5,7 @@ import { checkRateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /**
  * Lightweight live send-status endpoint polled every 2 seconds by Step 7.
