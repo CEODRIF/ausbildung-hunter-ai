@@ -485,7 +485,7 @@ export function Step2Companies() {
     if (res.ok) {
       if (wasSelected) selectCompany(null);
       notify("success", t("autoBewerb.saved"));
-      void refresh(true);
+      if (!patchWs) void refresh(true);
     } else {
       void refresh(true);
       notify(
@@ -522,10 +522,13 @@ export function Step2Companies() {
       const skippedCount = res.value.protectedIds.length + res.value.sendingIds.length;
       if (skippedCount > 0) {
         notify("info", t("autoBewerb.bulkDeletePartialProtected", { deleted: deletedCount, skipped: skippedCount }));
-      } else if (deletedCount > 0) {
-        notify("success", t("autoBewerb.bulkDeleteSuccess", { count: deletedCount }));
+        void refresh(true);
+      } else {
+        if (deletedCount > 0) {
+          notify("success", t("autoBewerb.bulkDeleteSuccess", { count: deletedCount }));
+        }
+        if (!patchWs) void refresh(true);
       }
-      void refresh(true);
     } else {
       void refresh(true);
       notify("error", t("autoBewerb.saveError"));
@@ -1019,6 +1022,7 @@ function CompanyCard({
 
   return (
     <div
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 76px" }}
       className={`rounded-2xl border transition-colors ${
         checked
           ? "border-danger/50 bg-danger-soft/20"

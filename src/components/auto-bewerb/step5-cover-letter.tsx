@@ -330,7 +330,7 @@ export function Step5CoverLetter() {
     }
 
     setBulk((b) => (b ? { ...b, finished: true, currentId: null } : b));
-    void refresh(true);
+    if (!patchWs) void refresh(true);
     void loadAllowance();
   };
 
@@ -351,7 +351,7 @@ export function Step5CoverLetter() {
     const failure = await generateOne(c);
     if (failure === null) {
       clearCompanyState(c.company.id);
-      void refresh(true);
+      if (!patchWs) void refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
     } else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {
       clearCompanyState(c.company.id);
@@ -395,7 +395,11 @@ export function Step5CoverLetter() {
     setSaving(false);
     if (res.ok) {
       setDraft("letter", previewView.company.id, null);
-      await refresh();
+      if (patchWs) {
+        applySavedLetter(previewView.company.id, previewDraft, res.value.version);
+      } else {
+        await refresh();
+      }
       notify("success", t("autoBewerb.docSavedVersion", { version: res.value.version }));
     } else notify("error", t("autoBewerb.saveError"));
   };
@@ -406,7 +410,19 @@ export function Step5CoverLetter() {
     const res = await markDocumentReviewedAction(previewView.company.id, "cover_letter");
     setReviewing(false);
     if (res.ok) {
-      await refresh();
+      if (patchWs) {
+        const nowIso = new Date().toISOString();
+        patchWs((prev) => ({
+          ...prev,
+          companies: prev.companies.map((entry) =>
+            entry.company.id === previewView.company.id
+              ? { ...entry, company: { ...entry.company, letter_reviewed_at: nowIso } }
+              : entry,
+          ),
+        }));
+      } else {
+        await refresh();
+      }
       notify("success", t("autoBewerb.docReviewedNote"));
     } else notify("error", t("autoBewerb.saveError"));
   };
@@ -544,7 +560,11 @@ export function Step5CoverLetter() {
             const st = stateOf(c);
             const { name, job } = companyLabel(c.company);
             return (
-              <li key={c.company.id} className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
+              <li
+                key={c.company.id}
+                className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4"
+                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 68px" }}
+              >
                 {/* Company */}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">{name}</p>

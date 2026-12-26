@@ -166,9 +166,8 @@ export function computeStepState(ws: AutoBewerbWorkspace): {
     {
       done:
         ws.emailSettingsSupported && ws.emailSettings
-          ? ws.emailSettings.body.trim().length > 0 &&
-            ws.emailSettings.subject.trim().length > 0 &&
-            Boolean(ws.emailSettings.accountId) &&
+          ? (Boolean(ws.emailSettings.accountId) ||
+              ws.emailAccounts.some((a) => a.is_active && !a.requires_reconnect)) &&
             companies.length > 0 &&
             companies.every(
               (c) =>

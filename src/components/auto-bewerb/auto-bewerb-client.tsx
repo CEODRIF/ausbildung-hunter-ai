@@ -9,8 +9,16 @@ import type {
   AutoBewerbWorkspace,
 } from "@/lib/auto-bewerb/schema";
 import type { CvDocument } from "@/lib/templates/cv";
-import type { ApplicationMode } from "@/lib/auto-bewerb/email-templates";
-import { refreshWorkspaceAction, saveProfileExtractAction } from "@/app/auto-bewerb/actions";
+import {
+  getEmailTemplatesForMode,
+  isBuiltInAutoEmailTemplate,
+  type ApplicationMode,
+} from "@/lib/auto-bewerb/email-templates";
+import {
+  refreshWorkspaceAction,
+  saveEmailSettingsAction,
+  saveProfileExtractAction,
+} from "@/app/auto-bewerb/actions";
 import {
   AutoBewerbContext,
   StepShell,
@@ -216,21 +224,65 @@ export function AutoBewerbClient({ initial }: { initial: AutoBewerbWorkspace }) 
       // If a verified Step-1 profile exists, persist preferences.target silently
       // so server-side CV/letter/email generators always agree with the toggle.
       const existing = ws.profile?.extracted;
-      if (existing && existing.preferences?.target !== mode) {
-        const updated = {
-          ...existing,
-          preferences: {
-            ...existing.preferences,
-            target: mode,
-          },
-        };
-        patchWs((prev) =>
-          prev.profile ? { ...prev, profile: { ...prev.profile, extracted: updated } } : prev,
-        );
-        void saveProfileExtractAction(updated);
+      const updatedProfile =
+        existing && existing.preferences?.target !== mode
+          ? {
+              ...existing,
+              preferences: {
+                ...existing.preferences,
+                target: mode,
+              },
+            }
+          : null;
+
+      // Also keep Step 6's built-in email subject/body synced with the chosen
+      // mode so jumping straight to Step 7 never dispatches the previous mode.
+      const currentSettings = ws.emailSettings;
+      const shouldSyncEmail =
+        ws.emailSettingsSupported &&
+        currentSettings &&
+        (!currentSettings.body.trim() || isBuiltInAutoEmailTemplate(currentSettings.body));
+      const modePreset = shouldSyncEmail ? getEmailTemplatesForMode(mode)[0] : null;
+      const nextEmailHtml = modePreset
+        ? modePreset.body
+            .split(/\n{2,}/)
+            .map((p) => `<p>${p.trim().replace(/\n/g, "<br>")}</p>`)
+            .join("\n")
+        : null;
+
+      if (updatedProfile || (modePreset && nextEmailHtml && currentSettings)) {
+        patchWs((prev) => ({
+          ...prev,
+          ...(updatedProfile && prev.profile
+            ? { profile: { ...prev.profile, extracted: updatedProfile } }
+            : {}),
+          ...(modePreset && nextEmailHtml && prev.emailSettings
+            ? {
+                emailTemplate: nextEmailHtml,
+                emailSettings: {
+                  ...prev.emailSettings,
+                  subject: modePreset.subject,
+                  body: nextEmailHtml,
+                },
+              }
+            : {}),
+        }));
+      }
+      if (updatedProfile) {
+        void saveProfileExtractAction(updatedProfile);
+      }
+      if (modePreset && nextEmailHtml && currentSettings) {
+        void saveEmailSettingsAction({
+          body: nextEmailHtml,
+          recipient: currentSettings.recipient,
+          subject: modePreset.subject,
+          accountId: currentSettings.accountId,
+          attachCv: currentSettings.attachCv,
+          attachLetter: currentSettings.attachLetter,
+        });
       }
     },
-    [patchWs, ws.profile?.extracted],
+    [patchWs, ws.emailSettings, ws.emailSettingsSupported, ws.profile?.extracted],
   );
 
   // Page-load catch-up: only hit the server immediately on mount when there

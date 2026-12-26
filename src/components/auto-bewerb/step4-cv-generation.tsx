@@ -303,8 +303,9 @@ export function Step4CvGeneration() {
     }
 
     setBulk((b) => (b ? { ...b, finished: true, currentId: null } : b));
-    // ONE silent reconciliation at the end instead of N full refreshes inside the loop.
-    void refresh(true);
+    // Every saved CV was already patched into ws via applySavedCv; only fall
+    // back to a full workspace reload when patchWs is unavailable.
+    if (!patchWs) void refresh(true);
     void loadAllowance();
   };
 
@@ -329,7 +330,7 @@ export function Step4CvGeneration() {
     const failure = await generateOne(c);
     if (failure === null) {
       clearCompanyState(c.company.id);
-      void refresh(true);
+      if (!patchWs) void refresh(true);
       notify("success", t("autoBewerb.generatedNote"));
     } else if (failure.code === "quota_exhausted" || failure.code === "page_daily_limit") {
       clearCompanyState(c.company.id);
@@ -374,7 +375,11 @@ export function Step4CvGeneration() {
     setSaving(false);
     if (res.ok) {
       setDraft("cv", previewView.company.id, null);
-      await refresh();
+      if (patchWs) {
+        applySavedCv(previewView.company.id, previewDraft, res.value.version);
+      } else {
+        await refresh();
+      }
       notify("success", t("autoBewerb.docSavedVersion", { version: res.value.version }));
     } else notify("error", t("autoBewerb.saveError"));
   };
@@ -385,7 +390,19 @@ export function Step4CvGeneration() {
     const res = await markDocumentReviewedAction(previewView.company.id, "cv");
     setReviewing(false);
     if (res.ok) {
-      await refresh();
+      if (patchWs) {
+        const nowIso = new Date().toISOString();
+        patchWs((prev) => ({
+          ...prev,
+          companies: prev.companies.map((entry) =>
+            entry.company.id === previewView.company.id
+              ? { ...entry, company: { ...entry.company, cv_reviewed_at: nowIso } }
+              : entry,
+          ),
+        }));
+      } else {
+        await refresh();
+      }
       notify("success", t("autoBewerb.docReviewedNote"));
     } else notify("error", t("autoBewerb.saveError"));
   };
@@ -526,7 +543,11 @@ export function Step4CvGeneration() {
             const st = stateOf(c);
             const { name, job } = companyLabel(c.company);
             return (
-              <li key={c.company.id} className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4">
+              <li
+                key={c.company.id}
+                className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4"
+                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 68px" }}
+              >
                 {/* Company */}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-ink">{name}</p>

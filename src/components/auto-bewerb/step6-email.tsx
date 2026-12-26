@@ -150,6 +150,7 @@ export function Step6Email() {
     goToStep,
     patchWs,
     applicationMode = "ausbildung",
+    setApplicationMode,
     applyingFromAbroad = false,
   } = useAutoBewerb();
   const { t, lang } = useI18n();
@@ -411,6 +412,7 @@ export function Step6Email() {
 
   const switchModeAndAutoApply = async (mode: ApplicationMode) => {
     setPresetMode(mode);
+    setApplicationMode?.(mode);
     const first = getEmailTemplatesForMode(mode)[0];
     if (first) {
       await applyAndSave(first.subject, first.body);

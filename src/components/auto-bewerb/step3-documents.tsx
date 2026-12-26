@@ -144,18 +144,29 @@ export function Step3Documents() {
 
   const doRename = async () => {
     if (!renaming || !renameValue.trim()) return;
+    const targetId = renaming.id;
+    const nextName = renameValue.trim();
     setBusy(true);
     const res = await fetch("/api/auto-bewerb/upload-document", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ attachmentId: renaming.id, name: renameValue.trim() }),
+      body: JSON.stringify({ attachmentId: targetId, name: nextName }),
     }).then((r) => r.json().catch(() => ({}))).then((d: { error?: string }) => d);
     setBusy(false);
     setRenaming(null);
     if ("error" in res && res.error) notify("error", res.error);
     else {
+      if (patchWs) {
+        patchWs((prev) => ({
+          ...prev,
+          attachments: prev.attachments.map((a) =>
+            a.id === targetId ? { ...a, display_name: nextName } : a,
+          ),
+        }));
+      } else {
+        void refresh(true);
+      }
       notify("success", t("autoBewerb.saved"));
-      void refresh(true);
     }
   };
 
@@ -175,9 +186,13 @@ export function Step3Documents() {
       .then((r) => r.json().catch(() => ({})))
       .catch(() => ({ error: t("autoBewerb.saveError") }))) as { error?: string };
     setBusy(false);
-    if (data.error) notify("error", data.error);
-    else notify("success", t("autoBewerb.saved"));
-    void refresh(true);
+    if (data.error) {
+      notify("error", data.error);
+      void refresh(true);
+    } else {
+      notify("success", t("autoBewerb.saved"));
+      if (!patchWs) void refresh(true);
+    }
   };
 
   return (

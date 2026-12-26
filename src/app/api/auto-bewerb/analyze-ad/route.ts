@@ -34,6 +34,7 @@ import { getAutoBewerbCompany, getAutoBewerbProfile } from "@/lib/auto-bewerb/en
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /**
  * AUTO BEWERB — Step 2: job-advertisement analysis + profile match.

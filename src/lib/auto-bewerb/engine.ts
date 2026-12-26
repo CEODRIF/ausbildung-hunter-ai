@@ -2445,7 +2445,10 @@ export interface AutoBewerbBatchPrepCache {
   settingsPromise?: Promise<AutoBewerbEmailSettings | null>;
   fallbackTemplatePromise?: Promise<string>;
   letterheadPromise?: Promise<Record<string, string | null | undefined>>;
-  applicantGenderPromise?: Promise<"male" | "female" | null>;
+  applicantProfileMetaPromise?: Promise<{
+    gender: "male" | "female" | null;
+    targetMode: "ausbildung" | "arbeit" | null;
+  }>;
   libraryRowsPromise?: Promise<AutoBewerbAttachmentRow[]>;
   signatureImagePromise?: Promise<Awaited<ReturnType<typeof getAutoBewerbSignatureImage>>>;
   photoDataUrlPromises: Map<string, Promise<string | null>>;
@@ -2562,15 +2565,30 @@ async function fetchProfileLetterhead(userId: string): Promise<Record<string, st
 /** Fetch the applicant's gender from Step 1 (auto_bewerb_profiles.extracted.candidate.gender)
  *  so German job titles (e.g. "Pflegefachfrau / Pflegefachmann") inflect accurately
  *  to match the candidate in e-mail subjects, bodies, and DIN-5008 cover letters. */
-async function fetchApplicantGender(userId: string): Promise<"male" | "female" | null> {
+async function fetchApplicantProfileMeta(userId: string): Promise<{
+  gender: "male" | "female" | null;
+  targetMode: "ausbildung" | "arbeit" | null;
+}> {
   const { data } = await createAdminClient()
     .from("auto_bewerb_profiles")
     .select("extracted")
     .eq("user_id", userId)
     .maybeSingle();
-  const extracted = (data as { extracted?: { candidate?: { gender?: unknown } } } | null)?.extracted;
+  const extracted = (
+    data as {
+      extracted?: {
+        candidate?: { gender?: unknown };
+        preferences?: { target?: unknown };
+        goal?: unknown;
+      };
+    } | null
+  )?.extracted;
   const g = extracted?.candidate?.gender;
-  return g === "male" || g === "female" ? g : null;
+  const t = extracted?.preferences?.target ?? extracted?.goal;
+  return {
+    gender: g === "male" || g === "female" ? g : null,
+    targetMode: t === "ausbildung" || t === "arbeit" ? t : null,
+  };
 }
 
 export async function prepareAutoBewerbSend(
@@ -2680,14 +2698,15 @@ export async function prepareAutoBewerbSend(
   // Per-recipient personalization (Step 6): the SAME shared template is used
   // for every company, personalized at send time from VERIFIED data only.
   // Missing values render EMPTY — never a leftover placeholder, never invented.
-  const [pr, applicantGender] = await Promise.all([
+  const [pr, profileMeta] = await Promise.all([
     prepCache
       ? (prepCache.letterheadPromise ??= fetchProfileLetterhead(userId))
       : fetchProfileLetterhead(userId),
     prepCache
-      ? (prepCache.applicantGenderPromise ??= fetchApplicantGender(userId))
-      : fetchApplicantGender(userId),
+      ? (prepCache.applicantProfileMetaPromise ??= fetchApplicantProfileMeta(userId))
+      : fetchApplicantProfileMeta(userId),
   ]);
+  const applicantGender = profileMeta.gender;
   const candidateName = String(pr.full_name ?? "").trim();
   const headerInfo = resolveCompanyHeaderInfo({
     extract: app.ad_extracted,
@@ -2717,12 +2736,13 @@ export async function prepareAutoBewerbSend(
   };
   const variationSeed = `${app.id}:${recipient}`;
   const companyIndex = Math.max(0, (app.slot_no ?? 1) - 1);
+  const isBuiltIn = isBuiltInAutoEmailTemplate(bodyText);
   const detectedMode = detectEmailApplicationMode({
+    explicitMode: isBuiltIn ? (profileMeta.targetMode ?? undefined) : undefined,
     subject,
     body: bodyText,
     adText: app.ad_raw,
   });
-  const isBuiltIn = isBuiltInAutoEmailTemplate(bodyText);
   const useAutoPool = isBuiltIn || Boolean(input.enableAntiFingerprint);
   const variedTemplate = selectAutoVariedTemplateForCompany({
     baseSubjectTemplate: subject,
@@ -4650,12 +4670,15 @@ export async function processDueAutoBewerbAttemptsForUser(userId: string, limit 
   const due = (ts: string | null): boolean => ts === null || new Date(ts).getTime() <= nowMs;
   // Order by next_attempt_at ASC NULLS FIRST (never created_at) and filter due
   // rows directly in Postgres so out-of-order parallel inserts never hide due items.
-  const { data: rows } = await admin
+  let attemptsQuery = admin
     .from("auto_bewerb_send_attempts")
     .select("id, batch_id, scheduled_at, next_attempt_at")
     .eq("user_id", userId)
-    .eq("status", "queued")
-    .or(`next_attempt_at.is.null,next_attempt_at.lte.${nowIso}`)
+    .eq("status", "queued");
+  if (typeof attemptsQuery.or === "function") {
+    attemptsQuery = attemptsQuery.or(`next_attempt_at.is.null,next_attempt_at.lte.${nowIso}`);
+  }
+  const { data: rows } = await attemptsQuery
     .order("next_attempt_at", { ascending: true, nullsFirst: true })
     .limit(50);
   const dueRows = ((rows ?? []) as Array<{ id: string; batch_id: string | null; scheduled_at: string | null; next_attempt_at: string | null }>)

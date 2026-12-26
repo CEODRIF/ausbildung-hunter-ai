@@ -316,11 +316,12 @@ describe("Step2Companies — search + multi-select bulk delete", () => {
     expect(screen.getByText("Berlin Scheduled GmbH")).toBeInTheDocument();
 
     // Active selected company was deleted -> selectCompany(null) called, success toast shown
+    // Clean delete already patched local workspace + capacity via patchWs (no heavy redundant refresh).
     await waitFor(() => {
       expect(selectCompany).toHaveBeenCalledWith(null);
       expect(notify).toHaveBeenCalledWith("success", "2 Unternehmen gelöscht");
     });
-    expect(refresh).toHaveBeenCalledWith(true);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

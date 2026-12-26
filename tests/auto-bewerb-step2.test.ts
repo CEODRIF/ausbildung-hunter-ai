@@ -155,7 +155,7 @@ describe("Step 2 component — compact collapsed cards with independent expand s
   const step2 = read("src/components/auto-bewerb/step2-companies.tsx");
 
   it("renders full-width stacked compact cards (no 2-column grid)", () => {
-    expect(step2).toContain("flex flex-col gap-4");
+    expect(step2).toMatch(/flex flex-col gap-(?:2\.5|3|4)/);
     expect(step2).not.toContain("grid gap-5 lg:grid-cols-2");
   });
 
@@ -199,14 +199,14 @@ describe("Step 2 component — compact collapsed cards with independent expand s
     const elseIdx = step2.indexOf("} else {", okIdx);
     expect(okIdx).toBeGreaterThanOrEqual(0);
     expect(elseIdx).toBeGreaterThan(okIdx);
-    // Success path: text + preview cleared, then a refresh from the server.
+    // Success path: text + preview cleared, then workspace updated from server result.
     const successBlock = step2.slice(okIdx, elseIdx);
     expect(successBlock).toContain('setAdText("")');
     expect(successBlock).toContain("setPending(null)");
-    expect(successBlock).toContain("await refresh()");
+    expect(successBlock).toMatch(/await (?:refresh\(\)|applySavedCompanyLocally\(res\.value\))/);
     // Failure path: only the error note is set — the text is kept.
     const failureBlock = step2.slice(elseIdx, step2.indexOf("};", elseIdx));
-    expect(failureBlock).toContain("setAddError");
+    expect(failureBlock).toMatch(/setAddError|handleAddError/);
     expect(failureBlock).not.toContain('setAdText("")');
   });
 });

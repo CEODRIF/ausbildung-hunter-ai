@@ -19,11 +19,13 @@ import {
   RefreshCw,
   ScanSearch,
   Trash2,
+  UserCheck,
 } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { optimizeSupportingDocument } from "@/lib/auto-bewerb/document-compress";
 import { isDeckblattAttachment } from "@/lib/auto-bewerb/pdf-bundle";
+import { saveProfileExtractAction } from "@/app/auto-bewerb/actions";
 import { SignatureUpload } from "./signature-upload";
 import { Note, SectionCard, useAutoBewerb } from "./shared";
 
@@ -484,6 +486,54 @@ export function Step1Cv() {
                 ? t("autoBewerb.modeJobHint")
                 : t("autoBewerb.modeAusbildungHint")}
             </p>
+            {extracted && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <UserCheck size={13} className="shrink-0 text-accent" />
+                  {t("autoBewerb.gender")}
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label={t("autoBewerb.gender")}
+                  className="inline-grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2/60 p-0.5"
+                >
+                  {(["male", "female"] as const).map((g) => {
+                    const active = extracted.candidate.gender === g;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          if (active) return;
+                          const updated = {
+                            ...extracted,
+                            candidate: { ...extracted.candidate, gender: g },
+                          };
+                          patchWs?.((prev) =>
+                            prev.profile
+                              ? { ...prev, profile: { ...prev.profile, extracted: updated } }
+                              : prev,
+                          );
+                          void saveProfileExtractAction(updated).then((res) => {
+                            if (res.ok) notify("success", t("autoBewerb.saved"));
+                            else notify("error", t("autoBewerb.saveError"));
+                          });
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                          active
+                            ? "bg-accent text-white shadow-sm"
+                            : "text-ink-soft hover:bg-surface hover:text-ink"
+                        }`}
+                      >
+                        {g === "male" ? t("autoBewerb.genderMale") : t("autoBewerb.genderFemale")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 transition-colors hover:border-accent/40">
               <input
                 type="checkbox"
